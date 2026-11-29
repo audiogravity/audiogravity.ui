@@ -1,0 +1,245 @@
+/**
+ * Unit tests for ag-cast-renderer-card.js.
+ *
+ * Covers:
+ * - _load(): the Cast speakers and the box's outputs out of GET /player/outputs
+ * - _select() / _disconnect(): the requests sent, and the change announced
+ * - _onStatusEvent(): the selected speaker's state, kept in the list
+ * - a swiped speaker is removed only once confirmed
+ * - render: rows, search results, nothing found
+ */
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+vi.mock('lit', () => ({
+    LitElement: class { connectedCallback() {} disconnectedCallback() {} addController() {} },
+    html: (strings, ...values) => ({ strings, values }),
+    nothing: null,
+}));
+vi.mock('../../api.js', () => ({ apiGet: vi.fn(), apiPut: vi.fn(), apiDelete: vi.fn() }));
+vi.mock('../../ag-icons.js', () => ({ iconWifi: '', iconSpeaker: '' }));
+vi.mock('../atoms/ag-status-indicator.js', () => ({}));
+vi.mock('./ag-volume-popover.js', () => ({}));
+vi.mock('../../library-store.js', () => ({ subscribeCastRendererStatus: vi.fn(() => vi.fn()) }));
+vi.mock('../../ui-helpers.js', () => ({ confirmRemoval: vi.fn(async () => false) }));
+
+import { apiGet, apiPut, apiDelete } from '../../api.js';
+import { confirmRemoval } from '../../ui-helpers.js';
+import { AgCastRendererCard } from './ag-cast-renderer-card.js';
+import { AUDIO_OUTPUT_CHANGED, announceOutputChange } from './network-speaker-rows.js';
+
+const SALON = { id: 'cast-1', type: 'cast_renderer', name: 'Salon', friendly_name: 'Salon',
+                model_name: 'Google Nest Mini', host: '10.0.1.171', port: 8009,
+                reachable: true, active: false };
+const DAC = { id: 'mpd_0', type: 'mpd_output', name: 'Abacus', output_id: 0, active: true };
+
+/** A bare instance, no constructor: the swipe controller is stubbed. */
+function makeEl(overrides = {}) {
+    const el = Object.create(AgCastRendererCard.prototype);
+    Object.assign(el, {
+        _known: [], _mpdOutputs: [], _status: null, _volume: null, _loading: false,
+        _loaded: true, _scanning: false, _discovered: null, _switching: null,
+        _swipe: { styleFor: () => '', swiping: false, start() {}, move() {}, end() {} },
+    }, overrides);
+    return el;
+}
+
+/** Recursively stringify a Lit template tree. */
+function str(tpl) {
+    if (tpl == null) return '';
+    if (Array.isArray(tpl)) return tpl.map(str).join('');
+    if (typeof tpl !== 'object') return String(tpl);
+    const parts = tpl.strings ?? [];
+    const vals  = tpl.values ?? [];
+    let out = '';
+    parts.forEach((s, i) => { out += s; if (i < vals.length) out += str(vals[i]); });
+    return out;
+}
+
+beforeEach(() => {
+    vi.clearAllMocks();
+});
+
+describe('AgCastRendererCard._load', () => {
+    it('keeps the Cast speakers and the box outputs, and reads the selected one', async () => {
+        apiGet.mockImplementation(async (url) => url === '/player/outputs'
+            ? [DAC, { ...SALON, active: true }, { id: 'uuid:r', type: 'upnp_renderer' }]
+            : { volume: 42, transport_state: 'PLAYING' });
+        const el = makeEl();
+        await el._load();
+        expect(el._known.map(s => s.id)).toEqual(['cast-1']);
+        expect(el._mpdOutputs.map(o => o.id)).toEqual(['mpd_0']);
+        expect(apiGet).toHaveBeenCalledWith('/cast-renderer/cast-1/status');
+        expect(el._volume).toBe(42);
+        expect(el._loading).toBe(false);
+    });
+
+    it('forgets a stale status when no speaker is selected', async () => {
+        apiGet.mockResolvedValue([DAC, SALON]);
+        const el = makeEl({ _status: { volume: 3 }, _volume: 3 });
+        await el._load();
+        expect(el._status).toBeNull();
+        expect(el._volume).toBeNull();
+    });
+
+    it('a failed load leaves empty lists', async () => {
+        apiGet.mockRejectedValue(new Error('down'));
+        const el = makeEl({ _known: [SALON] });
+        await el._load();
+        expect(el._known).toEqual([]);
+        expect(el._loading).toBe(false);
+    });
+});
+
+describe('AgCastRendererCard selection', () => {
+    it('selecting sends what the core connects with, and announces the change', async () => {
+        apiGet.mockResolvedValue([]);
+        const heard = vi.fn();
+        window.addEventListener(AUDIO_OUTPUT_CHANGED, heard);
+        const el = makeEl();
+        await el._select(SALON);
+        window.removeEventListener(AUDIO_OUTPUT_CHANGED, heard);
+        expect(apiPut).toHaveBeenCalledWith('/cast-renderer/cast-1/connection', {
+            id: 'cast-1', friendly_name: 'Salon', model_name: 'Google Nest Mini',
+            host: '10.0.1.171', port: 8009,
+        });
+        expect(heard).toHaveBeenCalledTimes(1);
+        expect(el._switching).toBeNull();
+    });
+
+    it('selecting the selected speaker sends nothing', async () => {
+        const el = makeEl({ _known: [{ ...SALON, active: true }] });
+        await el._select(SALON);
+        expect(apiPut).not.toHaveBeenCalled();
+    });
+
+    it('a failed selection announces nothing', async () => {
+        apiPut.mockRejectedValue(new Error('503'));
+        const heard = vi.fn();
+        window.addEventListener(AUDIO_OUTPUT_CHANGED, heard);
+        const el = makeEl();
+        await el._select(SALON);
+        window.removeEventListener(AUDIO_OUTPUT_CHANGED, heard);
+        expect(heard).not.toHaveBeenCalled();
+        expect(el._switching).toBeNull();
+    });
+
+    it('disconnect sends the music back to the box first output', async () => {
+        apiGet.mockResolvedValue([]);
+        const el = makeEl({ _mpdOutputs: [{ ...DAC, output_id: 2 }] });
+        await el._disconnect('cast-1');
+        expect(apiPut).toHaveBeenCalledWith('/player/mpd-output/2', {});
+        expect(apiDelete).not.toHaveBeenCalled();
+    });
+
+    it('without a box output, disconnect deselects the speaker alone', async () => {
+        apiGet.mockResolvedValue([]);
+        const el = makeEl();
+        await el._disconnect('cast-1');
+        expect(apiDelete).toHaveBeenCalledWith('/cast-renderer/cast-1/connection');
+    });
+
+    it('skips its own announcement, never the other card\'s', () => {
+        const el = makeEl();
+        el._load = vi.fn();
+        el.connectedCallback();
+        el._load.mockClear();                       // the load on connecting
+        announceOutputChange(el);                   // its own: it has just reloaded
+        expect(el._load).not.toHaveBeenCalled();
+        el._switching = 'cast-1';                   // even while switching itself
+        announceOutputChange({});                   // the UPnP card's
+        expect(el._load).toHaveBeenCalledTimes(1);
+        el.disconnectedCallback();
+    });
+});
+
+describe('AgCastRendererCard removal', () => {
+    it('a swipe removes nothing unless confirmed', async () => {
+        const el = makeEl({ _known: [SALON] });
+        await el._onSwipeRemove('cast-1');
+        expect(confirmRemoval).toHaveBeenCalledWith('Remove speaker', 'Salon', 'Audio Output');
+        expect(apiDelete).not.toHaveBeenCalled();
+    });
+
+    it('confirmed, the speaker is forgotten', async () => {
+        confirmRemoval.mockResolvedValueOnce(true);
+        const el = makeEl({ _known: [SALON] });
+        await el._onSwipeRemove('cast-1');
+        expect(apiDelete).toHaveBeenCalledWith('/cast-renderer/cast-1');
+        expect(el._known).toEqual([]);
+    });
+});
+
+describe('AgCastRendererCard._onStatusEvent', () => {
+    it('keeps the state and the volume, and the reachability in the list', () => {
+        const el = makeEl({ _known: [{ ...SALON, active: true }] });
+        el._onStatusEvent({ renderer_udn: 'cast-1', connected: true, volume: 55, reachable: false });
+        expect(el._volume).toBe(55);
+        expect(el._known[0].reachable).toBe(false);
+    });
+
+    it('a speaker selected from another phone becomes the selected one here', () => {
+        const el = makeEl({ _known: [{ ...SALON }, { ...SALON, id: 'cast-2', active: true }] });
+        el._onStatusEvent({ renderer_udn: 'cast-1', connected: true, reachable: true });
+        expect(el._known.map(s => [s.id, s.active])).toEqual([['cast-1', true], ['cast-2', false]]);
+    });
+
+    it('a speaker it does not know yet reloads the list', () => {
+        const el = makeEl();
+        el._load = vi.fn();
+        el._onStatusEvent({ renderer_udn: 'cast-2' });
+        expect(el._load).toHaveBeenCalled();
+    });
+
+    it('no speaker any more while one is shown selected reloads the list', () => {
+        const el = makeEl({ _known: [{ ...SALON, active: true }] });
+        el._load = vi.fn();
+        el._onStatusEvent({ renderer_udn: null, connected: false });
+        expect(el._load).toHaveBeenCalled();
+    });
+
+    it('the volume slider sends the selected speaker its volume', async () => {
+        const el = makeEl({ _known: [{ ...SALON, active: true }] });
+        await el._onVolumeChange({ detail: { volume: 30 } });
+        expect(apiPut).toHaveBeenCalledWith('/cast-renderer/cast-1/volume', { volume: 30 });
+    });
+});
+
+describe('AgCastRendererCard render', () => {
+    it('nothing before the first load ends', () => {
+        expect(makeEl({ _loading: true, _loaded: false }).render()).toBeNull();
+    });
+
+    it('a reload keeps the rows and the search button in place', () => {
+        const out = str(makeEl({ _loading: true, _known: [SALON] }).render());
+        expect(out).toContain('Salon');
+        expect(out).toContain('Scan Cast speakers');
+    });
+
+    it('the selected speaker shows Disconnect, the others are swipeable', () => {
+        const el = makeEl({ _known: [{ ...SALON, active: true }, { ...SALON, id: 'cast-2', friendly_name: 'Bureau' }],
+                            _status: { transport_state: 'PLAYING' }, _volume: 20 });
+        const out = str(el.render());
+        expect(out).toContain('Salon');
+        expect(out).toContain('playing');
+        expect(out).toContain('Disconnect');
+        expect(out).toContain('Bureau');
+        expect(out).toContain('ag-swipe-wrap');
+        expect(out).toContain('Scan Cast speakers');
+    });
+
+    it('a search lists only the speakers not known yet', () => {
+        const el = makeEl({ _known: [SALON],
+                            _discovered: [SALON, { id: 'cast-3', friendly_name: 'Cuisine', model_name: '' }] });
+        const out = str(el._renderScanSection());
+        expect(out).toContain('Cuisine');
+        expect(out).toContain('Google Cast');  // a model left unnamed
+        expect(out.match(/Salon/g)).toBeNull();
+    });
+
+    it('a search that found nothing new says so', () => {
+        expect(str(makeEl({ _discovered: [] })._renderScanSection()))
+            .toContain('No Cast speaker found on the network');
+        expect(str(makeEl({ _known: [SALON], _discovered: [SALON] })._renderScanSection()))
+            .toContain('No new Cast speaker found');
+    });
+});

@@ -7,14 +7,17 @@ import { iconSmartphone, iconServer, iconCpu, iconAudioWaveform, iconAudioLines,
 import '../atoms/ag-source-badge.js';
 
 /**
- * Pipeline node id → player source id, for the one service the two name
- * differently: the pipeline names the daemon that holds the local PCM
+ * Pipeline node id → player source id, for the services the two name differently.
+ * HQPlayer: the pipeline names the daemon that holds the local PCM
  * (`networkaudiod`), the player names the engine that decides what plays
- * (`src_hqplayer`). Everything else — MPD, Shairport, the UPnP bridge, Roon
- * Bridge — carries the same id on both sides.
+ * (`src_hqplayer`). A network speaker: the pipeline names its service as the box's
+ * are named (`src_…`), the player by its routing handle. Everything else — MPD,
+ * Shairport, the UPnP bridge, Roon Bridge — carries the same id on both sides.
  */
 const PLAYER_SOURCE_ALIAS = {
     src_networkaudiod: 'src_hqplayer',
+    src_upnp_renderer: 'upnp_renderer',
+    src_cast_renderer: 'cast_renderer',
 };
 
 /**

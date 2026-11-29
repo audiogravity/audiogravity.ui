@@ -28,11 +28,29 @@ export function inTransition(controlRecentTime) {
 /**
  * Transport drivers that manage DSD/volume in their own chain — mirrors the
  * backend `_SELF_MANAGED_DSD_DRIVERS` set: HQPlayer (own DSP chain) and a
- * native UPnP renderer (its own DAC/amplifier stage). For these drivers the
- * UI keeps the volume control available during DSD and hides the DSD lock.
+ * native UPnP renderer or a Google Cast speaker (their own DAC/amplifier
+ * stage). For these drivers the UI keeps the volume control available during
+ * DSD and hides the DSD lock.
  * @type {Set<string>}
  */
-const SELF_MANAGED_DSD_DRIVERS = new Set(['src_hqplayer', 'upnp_renderer']);
+const SELF_MANAGED_DSD_DRIVERS = new Set(['src_hqplayer', 'upnp_renderer', 'cast_renderer']);
+
+/**
+ * The output types of a network speaker — mirrors the core's
+ * `core.network_speakers.SPEAKER_KINDS`: a UPnP renderer or a Google Cast speaker.
+ * @type {Set<string>}
+ */
+export const NETWORK_SPEAKER_TYPES = new Set(['upnp_renderer', 'cast_renderer']);
+
+/**
+ * Whether an output entry (`PlayerState.outputs[]`, `GET /player/outputs`) is a
+ * network speaker, of whichever kind.
+ * @param {{type?: string}|null|undefined} output
+ * @returns {boolean}
+ */
+export function isNetworkSpeakerOutput(output) {
+    return NETWORK_SPEAKER_TYPES.has(output?.type);
+}
 
 /**
  * Whether an item/state is played by a self-managed transport driver.

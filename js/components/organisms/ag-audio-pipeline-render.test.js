@@ -36,7 +36,7 @@ vi.mock('../../ag-icons.js', () => ({
 vi.mock('../atoms/ag-pipeline-node.js', () => ({ renderPipelineNode: () => '' }));
 vi.mock('../atoms/ag-pipeline-link.js', () => ({ renderPipelineLink: () => '' }));
 
-const { AgAudioPipeline, steerableServices } = await import('./ag-audio-pipeline.js');
+const { AgAudioPipeline, steerableServices, isNetworkSpeakerNode } = await import('./ag-audio-pipeline.js');
 
 /**
  * A bare instance — no constructor, no lifecycle, no DOM.
@@ -176,5 +176,45 @@ describe('the small buttons\' box reaches the diagram\'s buttons', () => {
         expect(at).toBeGreaterThanOrEqual(0);
         expect(file).toMatch(/\.zoom-btn\s*\{/);
         expect(sheets.findIndex((text) => /\.zoom-btn\s*\{[^}]*--radius-pipeline/.test(text))).toBeGreaterThan(at);
+    });
+});
+
+describe('a network speaker in the diagram', () => {
+    const device = (id, device_type, extra = {}) => ({
+        id, name: id, type: 'device', device_type, status: 'active', ...extra,
+    });
+    const pipeline = (withSpeaker) => ({
+        nodes: [
+            device('streamer_01', 'streamer'),
+            device('dac_01', 'converter'),
+            device('speakers_01', 'output'),
+            ...(withSpeaker ? [device('network_speaker', 'output',
+                                      { metadata: { topology_type: 'network_speaker' } })] : []),
+        ],
+        links: [],
+    });
+    const positionsOf = (p) => {
+        const diagram = el({ pipeline: p, nodePositions: {}, showAnalogSources: true,
+                             showControllers: true });
+        diagram.render();
+        return diagram._currentAutoPositions;
+    };
+
+    it('is told apart by the mark the core puts on it', () => {
+        expect(isNetworkSpeakerNode({ metadata: { topology_type: 'network_speaker' } })).toBe(true);
+        expect(isNetworkSpeakerNode({ metadata: { topology_type: 'output' } })).toBe(false);
+        expect(isNetworkSpeakerNode(null)).toBe(false);
+    });
+
+    it('sits under the converters, apart from the chain you described', () => {
+        const without = positionsOf(pipeline(false));
+        const withIt = positionsOf(pipeline(true));
+        // Your speakers keep their place: the network speaker is not in their column.
+        expect(withIt.speakers_01).toEqual(without.speakers_01);
+        expect(withIt.dac_01).toEqual(without.dac_01);
+        // Under the converter, at the foot of the canvas: its link goes down from the
+        // streamer, not across the converter and the amplifier.
+        expect(withIt.network_speaker.x).toBe(withIt.dac_01.x);
+        expect(withIt.network_speaker.y).toBeGreaterThan(withIt.dac_01.y);
     });
 });

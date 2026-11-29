@@ -943,6 +943,27 @@ export const RECIPES = {
         tab: 'pipeline', needs: [PLAYBACK, 'a track playing on the box'],
         async run(page) { return { clip: fullWindow(page) }; },
     },
+    'cast-speakers': {
+        // The Audio Output section: the box's outputs and UPnP renderers, then the Cast
+        // card with the selected speaker — its Disconnect and its volume — and the search.
+        tab: 'library', height: 2600,
+        needs: [PLAYBACK, 'a Google Cast speaker selected and playing'],
+        async run(page) {
+            await sourcesView(page);
+            // The last section of the view; the window is tall enough to hold it unscrolled.
+            const section = page.locator('.lib-view.active ag-library-sources .lib-hqp-section').last();
+            return { clip: await boxOf(section) };
+        },
+    },
+    'pipeline-network-speaker': {
+        // On a phone the Pipeline tab is the list: the speaker's card, then the chain
+        // from the box to the speaker over the network.
+        tab: 'pipeline', needs: [PLAYBACK, 'an album playing on a Google Cast speaker'],
+        async run(page) {
+            const list = await box(page, 'ag-mobile-pipeline');
+            return { clip: { ...list, height: Math.min(list.height, 620) } };
+        },
+    },
 };
 
 /**

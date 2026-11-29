@@ -19,113 +19,32 @@
  * @dependency css/components/library-sources.css (lib-hqp-* and lib-rdr-* classes)
  */
 
-import { LitElement, html, nothing } from 'lit';
-import { apiGet, apiPut, apiDelete } from '../../api.js';
+import { html, nothing } from 'lit';
+import { apiPut, apiDelete } from '../../api.js';
 import { subscribeRendererStatus } from '../../library-store.js';
-import { iconWifi, iconCast, iconOutput } from '../../ag-icons.js';
-import { SwipeToDismissController, swipeRow } from '../../core/SwipeToDismissController.js';
-import { confirmRemoval } from '../../ui-helpers.js';
+import { iconCast, iconOutput } from '../../ag-icons.js';
 import '../atoms/ag-status-indicator.js';
 import './ag-volume-popover.js';
+import { NetworkSpeakerCard } from './network-speaker-card.js';
+import {
+    speakerRowState, speakerHeader, activeSpeakerCard, idleSpeakerCard, scanButton,
+    discoveredSpeakerCard, noneFound,
+} from './network-speaker-rows.js';
 
-class AgUpnpRendererCard extends LitElement {
+/**
+ * The box's own outputs and the UPnP renderers. Loading, searching, the selected
+ * renderer's state and volume, and removal are the base class's
+ * (network-speaker-card.js), shared with the Google Cast speakers' card.
+ */
+class AgUpnpRendererCard extends NetworkSpeakerCard {
 
-    static properties = {
-        _mpd_outputs: { state: true },  // List<MpdOutput> from GET /player/outputs (type=mpd_output)
-        _known:       { state: true },  // List<RendererEntry> from GET /player/outputs (type=upnp_renderer)
-        _status:      { state: true },  // RendererStatus from SSE (active renderer)
-        _volume:      { state: true },  // optimistic volume for responsive slider
-        _loading:     { state: true },
-        _scanning:    { state: true },
-        _discovered:  { state: true },  // List<DiscoveredRenderer> | null (after scan)
-        _switching:   { state: true },  // id being switched to
-    };
-
-    /** @override Light DOM — inherits global CSS. */
-    createRenderRoot() { return this; }
-
-    constructor() {
-        super();
-        this._mpd_outputs   = [];
-        this._known         = [];
-        this._status        = null;
-        this._volume        = null;
-        this._loading       = true;
-        this._scanning      = false;
-        this._discovered    = null;
-        this._switching     = null;
-        this._swipe = new SwipeToDismissController(this, {
-            onCommit: (udn) => this._onSwipeRemove(udn),
-        });
-    }
-
-    connectedCallback() {
-        super.connectedCallback();
-        this._load();
-        this._unsubscribeRenderer = subscribeRendererStatus(this._onStatusEvent.bind(this));
-        // Reload known list when SSE reconnects — the backend publishes renderer_status
-        // right after startup/reconnect, but the event arrives before the SSE stream is
-        // re-established, so we miss it.  Reloading the REST endpoint on reconnect closes
-        // the gap without needing a manual refresh.
-        this._onConnectionStatus = ({ connected }) => { if (connected) this._load(); };
-        if (window.EventEmitter) {
-            window.EventEmitter.on('connection-status', this._onConnectionStatus);
-        }
-    }
-
-    disconnectedCallback() {
-        super.disconnectedCallback();
-        this._unsubscribeRenderer?.();
-        if (window.EventEmitter && this._onConnectionStatus) {
-            window.EventEmitter.off('connection-status', this._onConnectionStatus);
-        }
-        this._onConnectionStatus = null;
-    }
-
-    // ── Derived state ─────────────────────────────────────────────────────────
-
-    /** UDN of the currently active renderer, or null when Local DAC is the output. */
-    get _activeUdn() {
-        return this._known.find(r => r.active)?.udn ?? null;
-    }
-
-    // ── Data fetching ─────────────────────────────────────────────────────────
-
-    /** Load all audio outputs (MPD physical + UPnP renderers) and the active renderer status. */
-    async _load() {
-        this._loading = true;
-        try {
-            const outputs = await apiGet('/player/outputs') ?? [];
-            this._mpd_outputs = outputs.filter(o => o.type === 'mpd_output');
-            this._known       = outputs.filter(o => o.type === 'upnp_renderer');
-            const activeUdn = this._activeUdn;
-            if (activeUdn) {
-                try {
-                    this._status = await apiGet(`/upnp-renderer/${activeUdn}/status`);
-                    this._volume = this._status?.volume ?? null;
-                } catch (_) { /* will arrive via SSE */ }
-            }
-        } catch (e) {
-            console.warn('[renderer] Load failed:', e.message);
-            this._mpd_outputs = [];
-            this._known       = [];
-        } finally {
-            this._loading = false;
-        }
-    }
-
-    /** Scan the network for UPnP MediaRenderer devices. */
-    async _scan() {
-        this._scanning   = true;
-        this._discovered = null;
-        try {
-            this._discovered = await apiGet('/upnp-renderer/discover?timeout=6');
-        } catch (e) {
-            console.warn('[renderer] Discovery failed:', e.message);
-            this._discovered = [];
-        }
-        this._scanning = false;
-    }
+    static outputType      = 'upnp_renderer';
+    static routePrefix     = '/upnp-renderer';
+    static idField         = 'udn';
+    static removeTitle     = 'Remove renderer';
+    static discoverTimeout = 6;
+    /** Read when the card connects, not when the module loads (a page's tests stub the store). */
+    static get subscribeStatus() { return subscribeRendererStatus; }
 
     // ── Output selection ──────────────────────────────────────────────────────
 
@@ -141,6 +60,7 @@ class AgUpnpRendererCard extends LitElement {
             this._status = null;
             this._volume = null;
             await this._load();
+            this._announceChange();
         } catch (e) {
             console.warn('[renderer] MPD output switch failed:', e.message);
         } finally {
@@ -160,6 +80,7 @@ class AgUpnpRendererCard extends LitElement {
             this._status = null;
             this._volume = null;
             await this._load();
+            this._announceChange();
         } catch (e) {
             console.warn('[renderer] Disconnect failed:', e.message);
         } finally {
@@ -172,7 +93,7 @@ class AgUpnpRendererCard extends LitElement {
      * @param {{udn:string, friendly_name:string, location:string, manufacturer:string, model_name:string}} renderer
      */
     async _selectRenderer(renderer) {
-        if (renderer.udn === this._activeUdn) return;
+        if (renderer.udn === this._activeId) return;
         this._switching = renderer.udn;
         try {
             await apiPut(`/upnp-renderer/${renderer.udn}/connection`, {
@@ -183,6 +104,7 @@ class AgUpnpRendererCard extends LitElement {
                 model_name:    renderer.model_name   ?? '',
             });
             await this._load();
+            this._announceChange();
         } catch (e) {
             console.warn('[renderer] Switch failed:', e.message);
         } finally {
@@ -206,6 +128,7 @@ class AgUpnpRendererCard extends LitElement {
                 model_name:    renderer.model_name   ?? '',
             });
             await this._load();
+            this._announceChange();
         } catch (e) {
             console.warn('[renderer] Connect failed:', e.message);
         } finally {
@@ -213,87 +136,16 @@ class AgUpnpRendererCard extends LitElement {
         }
     }
 
-    // ── Swipe-to-delete ───────────────────────────────────────────────────────
-
-    /**
-     * A swipe on a renderer row asks before removing it: carried a little too far,
-     * meaning to scroll, it used to be enough to drop a renderer from the list.
-     * Named as the row names it, which falls back to the UDN.
-     * @param {string} udn - The swiped renderer's UDN.
-     */
-    async _onSwipeRemove(udn) {
-        const renderer = this._known.find(r => r.udn === udn);
-        if (!renderer) return;
-        if (!await confirmRemoval('Remove renderer', renderer.friendly_name || udn, 'Audio Output')) return;
-        await this._removeRenderer(udn);
-    }
-
-    /**
-     * Permanently remove a renderer from the known list via DELETE /upnp-renderer/{udn}.
-     * Optimistic: removes from local list immediately; re-fetches on error.
-     * @param {string} udn
-     */
-    async _removeRenderer(udn) {
-        this._known = this._known.filter(r => r.udn !== udn);
-        try {
-            await apiDelete(`/upnp-renderer/${udn}`);
-        } catch (e) {
-            console.warn('[renderer] Remove failed:', e.message);
-            await this._load();
-        }
-    }
-
-    // ── SSE ───────────────────────────────────────────────────────────────────
-
-    /**
-     * Handle renderer_status SSE events dispatched by sse.js.
-     * @param {object} data
-     */
-    _onStatusEvent(data) {
-        if (!data) return;
-        this._status = data;
-        if (data.volume !== null && data.volume !== undefined) {
-            this._volume = data.volume;
-        }
-        // Sync reachable/active in the known list without a full reload.
-        // When a renderer becomes connected, clear active on all others to avoid stale "double active".
-        if (data.renderer_udn !== undefined) {
-            // If the renderer is not yet in _known (SSE arrived before _load() completed),
-            // trigger a reload instead of silently dropping the active/reachable update.
-            if (!this._known.some(r => r.udn === data.renderer_udn)) {
-                this._load();
-                return;
-            }
-            const isNowActive = !!data.connected;
-            this._known = this._known.map(r => ({
-                ...r,
-                active:    r.udn === data.renderer_udn ? isNowActive : (isNowActive ? false : r.active),
-                reachable: r.udn === data.renderer_udn ? !!(data.reachable ?? r.reachable) : r.reachable,
-            }));
-        }
-    }
-
-    // ── Volume ────────────────────────────────────────────────────────────────
-
-    async _onVolumeChange(e) {
-        const vol = e.detail.volume;
-        const udn = this._activeUdn;
-        this._volume = vol;
-        try {
-            if (udn) await apiPut(`/upnp-renderer/${udn}/volume`, { volume: vol });
-        } catch (err) {
-            console.warn('[renderer] Volume failed:', err.message);
-        }
-    }
-
     // ── Render ────────────────────────────────────────────────────────────────
 
     render() {
-        if (this._loading) {
+        // Only before the first load: a reload — the other card changed the output —
+        // keeps the rows in place rather than collapsing them under the finger.
+        if (!this._loaded) {
             return html`<div class="lib-empty" style="padding:12px 0">Loading…</div>`;
         }
         return html`
-            ${this._mpd_outputs.map(o => this._renderMpdRow(o))}
+            ${this._mpdOutputs.map(o => this._renderMpdRow(o))}
             ${this._known.map(r => this._renderRendererRow(r))}
             ${this._renderScanSection()}
         `;
@@ -345,80 +197,33 @@ class AgUpnpRendererCard extends LitElement {
      */
     _renderRendererRow(renderer) {
         const { udn, friendly_name, reachable, active } = renderer;
-        const isSwitching = this._switching === udn;
-
-        const statusState = active && reachable ? 'up' : active && !reachable ? 'pending' : 'down';
-        const statusLabel = active && reachable ? 'Active' : active ? 'Reconnecting' : 'Idle';
-
-        const state = this._status?.transport_state ?? null;
-        const desc  = active
-            ? (!reachable ? 'reconnecting…' : state ? state.replace(/_/g, ' ').toLowerCase() : 'idle')
-            : (reachable ? 'available' : 'offline');
-
-        const vol = active ? (this._volume ?? this._status?.volume ?? null) : null;
-
-        // Shared header grid used by both active and inactive rows.
-        const header = html`
-            <div class="lib-hqp-card-hd">
-                <div class="lib-hqp-ic lib-rdr-ic">
-                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none"
-                         stroke="currentColor" stroke-width="1.5">${iconCast}</svg>
-                </div>
-                <div class="lib-hqp-col">
-                    <div class="lib-hqp-name">${friendly_name || udn}</div>
-                    <div class="lib-hqp-desc">${desc}</div>
-                </div>
-                ${isSwitching
-                    ? html`<span class="lib-hqp-desc">Switching…</span>`
-                    : html`<ag-status-indicator
-                            .state=${statusState}
-                            .label=${statusLabel}>
-                       </ag-status-indicator>`
-                }
-            </div>
-        `;
+        const switching = this._switching === udn;
+        const { desc, state, label } = speakerRowState({
+            active, reachable, transportState: this._status?.transport_state ?? null,
+        });
+        const header = speakerHeader({
+            icon: iconCast, name: friendly_name || udn, desc, switching, state, label,
+        });
 
         if (active) {
             // Active renderer — no swipe, just the card with Disconnect + Volume.
-            return html`
-                <div class="lib-hqp-card connected">
-                    ${header}
-                    <div class="lib-hqp-actions">
-                        <button class="action-btn compact secondary"
-                                @click=${e => {
-                                    e.stopPropagation();
-                                    const first = this._mpd_outputs[0];
-                                    if (first) this._selectMpdOutput(first);
-                                    else this._disconnectRenderer(udn);
-                                }}>
-                            Disconnect
-                        </button>
-                        ${reachable && vol !== null ? html`
-                            <ag-volume-popover
-                                style="margin-left:auto"
-                                .volume=${vol}
-                                @volume-change=${this._onVolumeChange}>
-                            </ag-volume-popover>
-                        ` : nothing}
-                    </div>
-                </div>
-            `;
+            return activeSpeakerCard({
+                header,
+                reachable,
+                volume: this._volume ?? this._status?.volume ?? null,
+                onVolumeChange: e => this._onVolumeChange(e),
+                onDisconnect: () => {
+                    const first = this._mpdOutputs[0];
+                    if (first) this._selectMpdOutput(first);
+                    else this._disconnectRenderer(udn);
+                },
+            });
         }
-
         // Inactive renderer — swipeable via the shared swipeRow directive.
-
-        return html`
-            <div class="ag-swipe-wrap lib-rdr-swipe-wrap">
-                <div class="ag-swipe-reveal" aria-hidden="true">Remove</div>
-                <div class="lib-hqp-card"
-                     ${swipeRow(this._swipe, udn)}
-                     @click=${!isSwitching ? () => {
-                         if (!this._swipe.swiping) this._selectRenderer(renderer);
-                     } : undefined}>
-                    ${header}
-                </div>
-            </div>
-        `;
+        return idleSpeakerCard({
+            header, swipe: this._swipe, id: udn, switching,
+            onSelect: () => this._selectRenderer(renderer),
+        });
     }
 
     /** Scan button + discovered renderers not yet in the known list. */
@@ -429,42 +234,19 @@ class AgUpnpRendererCard extends LitElement {
 
         return html`
             <div class="lib-hqp-discover">
-                <button class="action-btn compact"
-                        @click=${this._scan}
-                        ?disabled=${this._scanning}>
-                    ${this._scanning
-                        ? 'Scanning…'
-                        : html`<svg viewBox="0 0 24 24" width="14" height="14" fill="none"
-                                    stroke="currentColor" stroke-width="2">${iconWifi}</svg>
-                               Scan renderers`
-                    }
-                </button>
+                ${scanButton({ scanning: this._scanning, label: 'Scan renderers', onScan: () => this._scan() })}
 
                 ${newFound.map(r => r.is_local
                     ? this._renderLocalDeviceRow(r)
-                    : html`
-                    <div class="lib-hqp-card"
-                         style="cursor:pointer; margin-top:var(--spacing-xs)"
-                         @click=${() => this._connectNew(r)}>
-                        <div class="lib-hqp-card-hd">
-                            <div class="lib-hqp-ic lib-rdr-ic">
-                                <svg viewBox="0 0 24 24" width="20" height="20" fill="none"
-                                     stroke="currentColor" stroke-width="1.5">${iconCast}</svg>
-                            </div>
-                            <div class="lib-hqp-col">
-                                <div class="lib-hqp-name">${r.friendly_name}</div>
-                                <div class="lib-hqp-desc">${r.manufacturer || ''} ${r.model_name || ''}</div>
-                            </div>
-                            <ag-status-indicator state="down" label="Available"></ag-status-indicator>
-                        </div>
-                    </div>
-                `)}
+                    : discoveredSpeakerCard({
+                        icon: iconCast, name: r.friendly_name,
+                        desc: `${r.manufacturer || ''} ${r.model_name || ''}`,
+                        onSelect: () => this._connectNew(r),
+                    }))}
 
-                ${this._discovered !== null && newFound.length === 0 && !this._scanning ? html`
-                    <div class="lib-empty" style="padding:8px 0">
-                        ${this._known.length > 0 ? 'No new renderer found' : 'No UPnP renderer found on the network'}
-                    </div>
-                ` : nothing}
+                ${this._discovered !== null && newFound.length === 0 && !this._scanning
+                    ? noneFound(this._known.length > 0 ? 'No new renderer found' : 'No UPnP renderer found on the network')
+                    : nothing}
             </div>
         `;
     }

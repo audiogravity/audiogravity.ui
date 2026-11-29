@@ -139,6 +139,9 @@ export function handleWorkerMessage(e) {
         case 'renderer_status':
             window.dispatchEvent(new CustomEvent('renderer-status-update', { detail: data }));
             break;
+        case 'cast_renderer_status':
+            window.dispatchEvent(new CustomEvent('cast-renderer-status-update', { detail: data }));
+            break;
         case 'usb_drive':
             // Whatever page is open: a drive plugged in or pulled out, and whether
             // it is mounted, in the core's own words.

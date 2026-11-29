@@ -378,6 +378,21 @@ describe('a card names where the audio comes from, not just what carries it', ()
         expect(el._showOrigin(stream)).toBe(true);
     });
 
+    it.each([
+        ['src_cast_renderer', 'Google Cast', 'cast_renderer'],
+        ['src_upnp_renderer', 'UPnP speaker', 'upnp_renderer'],
+    ])('joins a network speaker across its two ids too (%s)', (nodeId, label, handle) => {
+        // The pipeline names the speaker's service as the box's are named (src_…); the
+        // player names it by its routing handle.
+        const el = view(pipelineWith(nodeId, label, handle), [
+            { source_id: handle, playing: true, origin: 'library', protocol: 'cast' },
+        ]);
+        const [stream] = el._getActiveStreams();
+
+        expect(stream.title).toBe('Hot Slob');
+        expect(stream.origin).toBe('library');
+    });
+
     it('stays quiet when the provider would only repeat the transport', () => {
         const el = view(pipelineWith('src_shairport-sync', 'AirPlay', 'shairport-sync'), [
             { source_id: 'src_shairport-sync', playing: true, origin: 'airplay', protocol: 'mpris' },

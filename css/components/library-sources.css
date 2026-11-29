@@ -371,6 +371,13 @@ body.dark-mode .lib-src-mark-dark { display: block; }
     align-self: flex-start;
 }
 
+/* The Google Cast speakers' card, under the UPnP renderers' in Audio Output: set off
+   from the "Scan renderers" button above it by the gap the discover column uses. */
+ag-cast-renderer-card {
+    display: block;
+    margin-top: var(--spacing-sm);
+}
+
 .lib-hqp-card {
     border: 1px solid var(--border-color);
     margin-bottom: 10px;

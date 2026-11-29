@@ -34,7 +34,7 @@ import '../atoms/ag-library-playlist-btn.js';
 import { requestPlaylistAdd } from '../molecules/ag-playlist-picker.js';
 import { subscribePlayerState } from '../../library-store.js';
 import { coverUrl, fmtDuration, pickPrimaryCoverToken } from '../utils-lit.js';
-import { extractDominantColor, inTransition, showsVolumeControl, showsDsdLock, activeOutput, outputLabel, isOutputStopped, isOutputUnreachable, activeOutputError, outputErrorLabel, applySeekGuard, applyVolumeGuard, seekRefusalRollback, toggleRefusalRollback, playPauseIntent, isLiveStream, hiResLabel } from '../../player-utils.js';
+import { extractDominantColor, inTransition, showsVolumeControl, showsDsdLock, activeOutput, outputLabel, isOutputStopped, isOutputUnreachable, activeOutputError, outputErrorLabel, applySeekGuard, applyVolumeGuard, seekRefusalRollback, toggleRefusalRollback, playPauseIntent, isLiveStream, hiResLabel, isNetworkSpeakerOutput } from '../../player-utils.js';
 import { getSleepTimer, setSleepTimer, cancelSleepTimer } from '../../player-api.js';
 import { iconChevronDoubleDown, iconQueuePlay, iconOutput, iconMusicNote, iconGauge, iconNetwork } from '../../ag-icons.js';
 import { canAddToPlaylist, originBadge, originBadgeName } from '../library-constants.js';
@@ -837,15 +837,15 @@ export class AgNowPlayingFullscreen extends LitElement {
     // Computed state
     // ------------------------------------------------------------------
 
-    /** @returns {boolean} True when the UPnP renderer is the active audio destination. */
+    /** @returns {boolean} True when a network speaker is the active audio destination. */
     get _rendererActive() {
         return !!this._rendererOut;
     }
 
-    /** @returns {object|null} The active network-renderer output entry from PlayerState. */
+    /** @returns {object|null} The active network speaker's output entry (UPnP or Cast) from PlayerState. */
     get _rendererOut() {
         const out = activeOutput(this._state);
-        return out?.type === 'upnp_renderer' ? out : null;
+        return isNetworkSpeakerOutput(out) ? out : null;
     }
 
     /**

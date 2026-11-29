@@ -6,7 +6,7 @@
  * - _renderLocalRow(): active / idle states
  * - _renderRendererRow(): active / idle / reachable / reconnecting
  * - _renderScanSection(): empty / populated / filters out known renderers
- * - _activeUdn getter
+ * - _activeId getter
  * - a swiped renderer is removed only once confirmed
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -56,23 +56,23 @@ function str(tpl) {
 }
 
 // ---------------------------------------------------------------------------
-// _activeUdn
+// _activeId
 // ---------------------------------------------------------------------------
 
-describe('AgUpnpRendererCard._activeUdn', () => {
+describe('AgUpnpRendererCard._activeId', () => {
     it('returns null when no renderer is active', () => {
         const el = makeEl({ _known: [{ udn: 'uuid:r1', active: false }] });
-        expect(el._activeUdn).toBeNull();
+        expect(el._activeId).toBeNull();
     });
 
     it('returns the UDN of the active renderer', () => {
         const el = makeEl({ _known: [{ udn: 'uuid:r1', active: true }] });
-        expect(el._activeUdn).toBe('uuid:r1');
+        expect(el._activeId).toBe('uuid:r1');
     });
 
     it('returns null when _known is empty', () => {
         const el = makeEl({ _known: [] });
-        expect(el._activeUdn).toBeNull();
+        expect(el._activeId).toBeNull();
     });
 });
 

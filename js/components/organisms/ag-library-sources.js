@@ -29,6 +29,7 @@ import '../molecules/ag-pro-lock-card.js';
 import '../atoms/ag-status-indicator.js';
 import '../molecules/ag-library-source-card.js';
 import '../molecules/ag-upnp-renderer-card.js';
+import '../molecules/ag-cast-renderer-card.js';
 import { SwipeToDismissController, swipeRow } from '../../core/SwipeToDismissController.js';
 import { confirmRemoval } from '../../ui-helpers.js';
 import '../molecules/ag-highresaudio-connection.js';
@@ -599,11 +600,15 @@ export class AgLibrarySources extends LitElement {
                 <div class="lib-hqp-section">
                     <div class="lib-hqp-header">
                         <span class="lib-src-lbl">Audio Output</span>
-                        <button class="lib-upnp-rescan" @click=${() => this.querySelector('ag-upnp-renderer-card')?._load()}>
+                        <button class="lib-upnp-rescan" @click=${() => {
+                            this.querySelector('ag-upnp-renderer-card')?._load();
+                            this.querySelector('ag-cast-renderer-card')?._load();
+                        }}>
                             Reload
                         </button>
                     </div>
                     <ag-upnp-renderer-card></ag-upnp-renderer-card>
+                    <ag-cast-renderer-card></ag-cast-renderer-card>
                 </div>
 
                 <div style="height:12px"></div>

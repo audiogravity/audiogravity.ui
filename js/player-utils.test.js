@@ -2,7 +2,7 @@
  * Unit tests for player-utils.js — player helper functions.
  */
 import { describe, it, expect, afterEach } from 'vitest';
-import { TRANSITION_GUARD_MS, inTransition, isDsd, isSelfManagedDriver, volumeActsOnDsd, showsVolumeControl, showsDsdLock } from './player-utils.js';
+import { TRANSITION_GUARD_MS, inTransition, isDsd, isSelfManagedDriver, volumeActsOnDsd, showsVolumeControl, showsDsdLock, isNetworkSpeakerOutput } from './player-utils.js';
 
 describe('TRANSITION_GUARD_MS', () => {
     it('is 8 seconds', () => {
@@ -589,5 +589,23 @@ describe('showsVolumeControl and showsDsdLock — the slider or the padlock', ()
         const roon = { control_id: 'src_roon', can_set_volume: false };
         expect(showsVolumeControl(roon, pcm)).toBe(false);
         expect(showsDsdLock(roon, dsd)).toBe(true);
+    });
+});
+
+
+describe('isNetworkSpeakerOutput', () => {
+    it.each([
+        [{ type: 'upnp_renderer' }, true],
+        [{ type: 'cast_renderer' }, true],   // a Google Cast speaker is one too
+        [{ type: 'local' }, false],
+        [{ type: 'mpd_output' }, false],
+        [null, false],
+        [undefined, false],
+    ])('%o → %s', (output, expected) => {
+        expect(isNetworkSpeakerOutput(output)).toBe(expected);
+    });
+
+    it('a Cast speaker manages DSD and volume in its own chain, as a UPnP renderer does', () => {
+        expect(isSelfManagedDriver({ control_id: 'cast_renderer' })).toBe(true);
     });
 });

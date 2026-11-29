@@ -3,7 +3,7 @@ import { apiGet, apiPost } from '../../api.js';
 import { subscribePlayerState, getOfflinePlayerSnapshot } from '../../library-store.js';
 import { coverUrl, pickPrimaryCoverToken } from '../utils-lit.js';
 import { originBadgeName } from '../library-constants.js';
-import { extractDominantColor, inTransition, showsVolumeControl, showsDsdLock, activeOutput, applyVolumeGuard, playPauseIntent, isLiveStream } from '../../player-utils.js';
+import { extractDominantColor, inTransition, showsVolumeControl, showsDsdLock, activeOutput, applyVolumeGuard, playPauseIntent, isLiveStream, isNetworkSpeakerOutput } from '../../player-utils.js';
 import { iconChevronUp, iconMusicNote, iconSkipBack, iconUpNext, iconPause, iconPlay } from '../../ag-icons.js';
 import '../molecules/ag-progress-bar.js';
 import '../atoms/ag-connector-badge.js';
@@ -204,13 +204,13 @@ export class AgNowPlaying extends LitElement {
         return inTransition(this._controlRecentTime);
     }
 
-    /** @returns {object|null} The active network-renderer output entry, if any. */
+    /** @returns {object|null} The active network speaker's output entry (UPnP or Cast), if any. */
     get _rendererOut() {
         const out = activeOutput({ outputs: this._outputs, active_output_id: this._activeOutputId });
-        return out?.type === 'upnp_renderer' ? out : null;
+        return isNetworkSpeakerOutput(out) ? out : null;
     }
 
-    /** @returns {boolean} True when the UPnP renderer is the active audio destination. */
+    /** @returns {boolean} True when a network speaker is the active audio destination. */
     get _rendererActive() {
         return !!this._rendererOut;
     }

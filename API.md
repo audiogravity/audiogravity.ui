@@ -45,7 +45,8 @@ checks its session again every 15 s and closes with code **4001** once it has en
 
 **Guests** (role `guest`) read everything but `/auth/users*`, the logs and the admin
 routes, and control what is playing: `/player/control`, `/player/source`,
-`/player/sleep-timer`, `/hqplayer/volume` and `/upnp-renderer/{udn}/volume`.
+`/player/sleep-timer`, `/hqplayer/volume`, `/upnp-renderer/{udn}/volume` and
+`/cast-renderer/{id}/volume`.
 Every other write route answers **403** to a guest token.
 
 ---
@@ -72,7 +73,7 @@ Every other write route answers **403** to a guest token.
 ### Audio Pipeline — `/audio_pipeline/*`
 | Method | Path | Description |
 |---|---|---|
-| GET | `/audio_pipeline/current` | Current pipeline state + now playing. The streamer node's `metadata` may carry `unmatched_outputs` — `[{ label, output_type, hw }]`, the outputs currently carrying audio whose connector kind no declared topology port mentions; absent when idle or fully described. Each service of a node's `internal_services` carries `steerable`: `true` when its output can be changed (`POST /steering/switch-output`), `false` when it cannot — the NAA —, `null` when not known: offer the switch unless it is `false`. |
+| GET | `/audio_pipeline/current` | Current pipeline state + now playing. The streamer node's `metadata` may carry `unmatched_outputs` — `[{ label, output_type, hw }]`, the outputs currently carrying audio whose connector kind no declared topology port mentions; absent when idle or fully described. Each service of a node's `internal_services` carries `steerable`: `true` when its output can be changed (`POST /steering/switch-output`), `false` when it cannot — the NAA —, `null` when not known: offer the switch unless it is `false`. While a network speaker (UPnP or Google Cast) is selected, the chain ends with it: a device node `id: "network_speaker"` (`device_type: "output"`, `metadata.topology_type: "network_speaker"`, `metadata.speaker_kind` `upnp_renderer`\|`cast_renderer`, `metadata.speaker_id`, `metadata.reachable`), reached from the streamer by a `link_type: "network"` link (`connector` `upnp`\|`cast`), `active` while the box serves the track it plays — not for a station or a media server's track the speaker fetches itself; its service among the streamer's `internal_services` (`id` the speaker's kind), with `service_now_playing[<kind>]` while it plays or is paused; and a service node `src_upnp_renderer`\|`src_cast_renderer`, `status: "active"` then. |
 
 | GET | `/audio_pipeline/topology/view` | Read `audio-topology.json` (user-declared hi-fi chain) |
 | POST | `/audio_pipeline/topology/save` | Write `audio-topology.json` (auto-backup + hot-reload) |
@@ -416,8 +417,8 @@ and `null` otherwise: a local file, a station, a media server, a playback starte
 Audiogravi<sup>ty</sup>. Same places as `content_source_id`.
 
 A cast is badged with what it **is** — a Qobuz album cast to a speaker reads `origin:
-"qobuz"`, `played_on: "<udn>"` — while `control_id` stays `"upnp_renderer"`, the handle
-commands must be sent to. `external` means a third-party controller drives the device.
+"qobuz"`, `played_on: "<udn>"` — while `control_id` stays `"upnp_renderer"` (a UPnP
+renderer) or `"cast_renderer"` (a Google Cast speaker), the handle commands must be sent to. `external` means a third-party controller drives the device.
 
 A selected-but-stopped renderer yields **no item**: it is carried by
 `PlayerState.outputs[]`, and the state still carries `control_id` so it stays
@@ -527,6 +528,26 @@ Routes are UDN-scoped: `{udn}` is the renderer's Unique Device Name (e.g. `uuid:
 | GET | `/upnp-renderer/{udn}/status` | Live playback state — `transport_state`, `title`, `artist`, `album`, `position`, `duration`, `volume`, `renderer_name`, **`reachable`**, **`queue_position`**, **`queue_total`**, **`queue_next_title`**, **`queue_next_artist`**, **`queue_next_album`**, **`queue_next_cover_token`**, **`queue_next_pro`** (the next track is a streaming service's — see `pro` on `/library/queue`) |
 | PUT | `/upnp-renderer/{udn}/volume` | Set volume 0–100 |
 | NOTIFY / POST | `/upnp-renderer/{udn}/notify` | UPnP GENA SUBSCRIBE/NOTIFY callback (public, no auth; sender IP must match the renderer's own IP) |
+
+### Google Cast speakers — `/cast-renderer/*`
+
+A Google Cast speaker as the output (Starter). One network speaker is selected at a time:
+selecting a Cast speaker deselects a UPnP renderer, and the reverse. `{id}` is the device
+id the discovery gives.
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/cast-renderer/discover` | Cast devices on the network → `[{ id, friendly_name, model_name, host, port }]` — `?timeout=` 1–15 s (default 4). **503** when the box cannot search (avahi unavailable) |
+| GET | `/cast-renderer/known` | Every speaker selected once, with live `active` and `reachable` |
+| DELETE | `/cast-renderer/{id}` | Forget a speaker (deselected first if selected) → **204** |
+| GET | `/cast-renderer/{id}/connection` | The selected speaker → `{ id, friendly_name, model_name, host, port, available, can_seek, volume_supported }`. **404** for a speaker not selected |
+| PUT | `/cast-renderer/{id}/connection` | Select a speaker as the output (persisted) — body `{ id, friendly_name, model_name?, host, port? }`, as the discovery gave it; `id` must match the path (**400** otherwise). **503** when it cannot be reached |
+| DELETE | `/cast-renderer/{id}/connection` | Deselect it; the music goes back to the box. **404** for a speaker not selected |
+| GET | `/cast-renderer/{id}/status` | Live playback state — the same fields as `/upnp-renderer/{udn}/status`, `renderer_udn` holding the Cast id. **404** for a speaker not selected |
+| PUT | `/cast-renderer/{id}/volume` | Set the speaker's own volume 0–100 |
+
+A DSD track is never sent to a Cast speaker: a list holding only DSD is refused (**503**,
+with the reason), DSD tracks in a longer list are left out.
 
 ### Player — `/player/*`
 | Method | Path | Description |
@@ -648,7 +669,7 @@ on the DAC and off otherwise — another player holding the DAC included: the me
 | `control_id` | Routing handle of the active item — send it back on `/player/control`. While nothing plays: the player `play` reaches — the selected renderer, else the box's MPD when it was the last source or none is known — or `null` |
 | `pro` | Controlling what this state names is Pro (Roon, HQPlayer): read on `control_id`, else `source_id` |
 | `sources[].pro` | Browsing, queueing from or controlling this source is Pro ([Editions](#editions--what-a-box-without-pro-is-refused)) |
-| `played_on` | Where the audio comes out: `"local"` or a renderer UDN. Display only |
+| `played_on` | Where the audio comes out: `"local"`, or the network speaker's id (a UPnP renderer's UDN, a Cast device's id). Display only |
 | `outputs[]` | Runtime outputs: the local chain + the selected renderer |
 | `active_output_id` | Id of the entry in `outputs[]` carrying the audio |
 | `queue_next` | `{title, artist, album, cover_token, pro}` — upcoming track of a renderer cast, or of the list AG sent HQPlayer while it plays it (`null` on its last track, or when AG follows no list there); `pro` as on a `/library/queue` item |
@@ -659,7 +680,7 @@ on the DAC and off otherwise — another player holding the DAC included: the me
 | `sources[].running` | On an `input`: `true` while its software runs, `false` when it is installed but stopped (a phone does not see the box — shown **Off**), `null` when the box could not tell. `null` on every other kind. An input whose software is **not installed** is not listed at all. An input installed, removed, started or stopped is reflected in the next `state` event |
 | `sources[].active` | `true` on the entry that is playing and that top-level `source_id` names — the **transport** identity, so the two can be joined. Which **content** it carries is a different question, answered by `sources[].origin`: a station, a Qobuz album and a local file all travel over `src_mpd` |
 
-Each `outputs[]` entry: `{id, type: "local"|"upnp_renderer", name, reachable, active,
+Each `outputs[]` entry: `{id, type: "local"|"upnp_renderer"|"cast_renderer", name, reachable, active,
 transport_state, error}`.
 
 - `transport_state` — `"PLAYING"` | `"PAUSED"` | `"STOPPED"`, or `null` when nothing could be read.
@@ -677,7 +698,9 @@ transport_state, error}`.
 
 `GET /player/outputs` is a **different list**: the full catalogue for *choosing* an
 output (MPD output blocks as `type: "mpd_output"` with an `output_id`, plus known
-renderers), including inactive and unreachable ones. `PlayerState.outputs[]` carries
+network speakers: `type: "upnp_renderer"` with what `PUT /upnp-renderer/{udn}/connection`
+takes, `type: "cast_renderer"` with what `PUT /cast-renderer/{id}/connection` takes),
+including inactive and unreachable ones. `PlayerState.outputs[]` carries
 only what is running. Same entry shape, different contents.
 
 ### HQPlayer — `/hqplayer/*`
@@ -1417,14 +1440,15 @@ The SSE stream at `/sse/dashboard` emits JSON events. Key event types:
 | `profile_metrics` | Profile activation result |
 | `sysinfo` | CPU, memory, disk, network. **`cpu_throttled`**: one flag per entry of `cpu_per_core`, true when that CPU was slowed down since the previous event — for heat (Intel's throttle counters), or on a Raspberry Pi for an under-powered supply, which marks every core. `null` when the box measures neither, or on a Pi while its supply is fine: not measured, never "not throttled" |
 | `renderer_status` | UPnP renderer connection state — see below |
+| `cast_renderer_status` | Google Cast speaker state — the same payload as `renderer_status` (`renderer_udn` holding the Cast id), plus `renderer_host`. A deselected speaker publishes one with `renderer_udn: null` |
 | `usb_drive` | A USB drive plugged into the box or pulled out, as a message ready to show: `event` (`added` or `removed`), `level` (`success`, `info`, `warning` or `error`), `title`, `message`, `url` (the page a tapped notification opens) and `drive` (the drive's name). The same words go out as a push notification |
 
 ---
 
 **`renderer_status`** carries `connected`, `reachable`, `bypassed`, `renderer_name`,
 `renderer_udn`, plus `transport_state`, `title`, `artist`, `position`, `volume`,
-`queue_position`, `queue_total` and `queue_next_*`. **Use it for the connection card
-only**: the player reads the renderer's transport state and upcoming track from
+`queue_position`, `queue_total` and `queue_next_*`. **Use it — and `cast_renderer_status`
+for a Cast speaker — for the connection cards only**: the player reads the renderer's transport state and upcoming track from
 `PlayerState.outputs[]` and `queue_next`, which are the single source of truth.
 
 ---

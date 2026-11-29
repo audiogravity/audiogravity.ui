@@ -107,6 +107,17 @@ export function steerableServices(services) {
     return (services || []).filter(svc => svc.steerable !== false);
 }
 
+/**
+ * Whether a pipeline node is the network speaker the box casts to — a UPnP renderer or
+ * a Google Cast speaker the core adds at the end of the chain, outside the one you
+ * described (`topology_type: "network_speaker"`).
+ * @param {{metadata?: {topology_type?: string}}} node
+ * @returns {boolean}
+ */
+export function isNetworkSpeakerNode(node) {
+    return node?.metadata?.topology_type === 'network_speaker';
+}
+
 export class AgAudioPipeline extends LitElement {
     static properties = {
         pipeline: { type: Object },
@@ -1596,6 +1607,7 @@ export class AgAudioPipeline extends LitElement {
         // never shipped and no longer declares. It can never reach this loop.
         const alsaOutputs = [];
         const devices = [];
+        const networkSpeakers = [];
         const devicesByType = {
             controller: [], server: [], storage: [], streamer: [],
             source: [], converter: [], amplifier: [], output: [], endpoint: [],
@@ -1604,7 +1616,10 @@ export class AgAudioPipeline extends LitElement {
             if (n.type === 'alsa_output') alsaOutputs.push(n);
             else if (n.type === 'device') {
                 devices.push(n);
-                if (n.device_type in devicesByType) devicesByType[n.device_type].push(n);
+                // Placed apart (below): in the speakers' column it moved the chain you
+                // described and its link crossed your converter and amplifier.
+                if (isNetworkSpeakerNode(n)) networkSpeakers.push(n);
+                else if (n.device_type in devicesByType) devicesByType[n.device_type].push(n);
             }
         }
 
@@ -1662,6 +1677,18 @@ export class AgAudioPipeline extends LitElement {
                 n.y = manualPos ? manualPos.y : autoPos.y;
                 positions[n.id] = { x: n.x, y: n.y };
             });
+        });
+
+        // A network speaker the box casts to (UPnP or Google Cast) is not part of the
+        // chain you described: under the converters' column, at the foot of the canvas,
+        // its network link goes straight down from the streamer without crossing the
+        // converter and the amplifier — which it does not go through.
+        networkSpeakers.forEach((n, i) => {
+            const autoPos = { x: deviceColumnX.converter, y: canvasHeight - 60 - i * 140 };
+            const manualPos = this.nodePositions[n.id];
+            n.x = manualPos ? manualPos.x : autoPos.x;
+            n.y = manualPos ? manualPos.y : autoPos.y;
+            positions[n.id] = { x: n.x, y: n.y };
         });
 
         // Pre-build lookup structures for link rendering (computed once, not per-link)

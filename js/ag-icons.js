@@ -613,6 +613,13 @@ export const iconCast = svg`
     <path d="M2 12a9 9 0 0 1 8 8"/>
     <path d="M2 16a5 5 0 0 1 4 4"/>`;
 
+/** A speaker — a Google Cast speaker as the audio output. (Lucide: speaker) */
+export const iconSpeaker = svg`
+    <rect width="16" height="20" x="4" y="2" rx="2"/>
+    <path d="M12 6h.01"/>
+    <circle cx="12" cy="14" r="4"/>
+    <path d="M12 14h.01"/>`;
+
 /** Plug — network connection / I/O. (Lucide: plug) */
 export const iconConnection = svg`
     <path d="M12 22v-5"/>

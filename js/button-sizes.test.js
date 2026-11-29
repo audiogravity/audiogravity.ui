@@ -310,8 +310,14 @@ describe('a radio station\'s Edit and Remove', () => {
 
 describe('Library › Sources\' Scan renderers and Scan network', () => {
     const SCANS = [
-        ['Scan renderers', ['js', 'components', 'molecules', 'ag-upnp-renderer-card.js']],
         ['Scan network', ['js', 'components', 'molecules', 'ag-hqplayer-output.js']],
+    ];
+    // The Audio Output cards draw their scan button with the shared scanButton()
+    // (network-speaker-rows.js): the column opens with the call, and the call's
+    // template opens with the button.
+    const SHARED_SCANS = [
+        ['Scan renderers', ['js', 'components', 'molecules', 'ag-upnp-renderer-card.js']],
+        ['Scan Cast speakers', ['js', 'components', 'molecules', 'ag-cast-renderer-card.js']],
     ];
 
     it('keep the width of their label: their column stretched them across the card, 327px on a phone', () => {
@@ -325,6 +331,16 @@ describe('Library › Sources\' Scan renderers and Scan network', () => {
         const column = tags.findIndex((t) => /class="lib-hqp-discover"/.test(t));
         expect(column, 'no .lib-hqp-discover').toBeGreaterThan(-1);
         expect(tags[column + 1]).toMatch(/^<button\s+class="action-btn compact"/);
+    });
+
+    it.each(SHARED_SCANS)('— %s — opens that column with the shared scan button', (_, file) => {
+        expect(readStylesheet(...file)).toMatch(/class="lib-hqp-discover">\s*\$\{scanButton\(/);
+    });
+
+    it('the shared scan button is the first tag of its template, a compact action button', () => {
+        const source = readStylesheet('js', 'components', 'molecules', 'network-speaker-rows.js');
+        const tags = openingTags(source.slice(source.indexOf('export function scanButton')));
+        expect(tags[0]).toMatch(/^<button\s+class="action-btn compact"/);
     });
 });
 

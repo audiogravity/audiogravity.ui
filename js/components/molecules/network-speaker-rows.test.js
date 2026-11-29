@@ -1,0 +1,92 @@
+/**
+ * Unit tests for network-speaker-rows.js — the rows both Audio Output cards share.
+ */
+import { describe, it, expect, vi } from 'vitest';
+
+vi.mock('lit', () => ({
+    html: (strings, ...values) => ({ strings, values }),
+    nothing: null,
+}));
+vi.mock('../../ag-icons.js', () => ({ iconWifi: 'WIFI' }));
+vi.mock('../atoms/ag-status-indicator.js', () => ({}));
+vi.mock('./ag-volume-popover.js', () => ({}));
+
+import {
+    AUDIO_OUTPUT_CHANGED, announceOutputChange, speakerRowState, speakerHeader,
+    activeSpeakerCard, scanButton, noneFound,
+} from './network-speaker-rows.js';
+
+function str(tpl) {
+    if (tpl == null) return '';
+    if (Array.isArray(tpl)) return tpl.map(str).join('');
+    if (typeof tpl !== 'object') return String(tpl);
+    const parts = tpl.strings ?? [];
+    const vals  = tpl.values ?? [];
+    let out = '';
+    parts.forEach((s, i) => { out += s; if (i < vals.length) out += str(vals[i]); });
+    return out;
+}
+
+describe('speakerRowState', () => {
+    it.each([
+        [{ active: true, reachable: true, transportState: 'PAUSED_PLAYBACK' },
+         { desc: 'paused playback', state: 'up', label: 'Active' }],
+        [{ active: true, reachable: true, transportState: null },
+         { desc: 'idle', state: 'up', label: 'Active' }],
+        [{ active: true, reachable: false, transportState: 'PLAYING' },
+         { desc: 'reconnecting…', state: 'pending', label: 'Reconnecting' }],
+        [{ active: false, reachable: true, transportState: null },
+         { desc: 'available', state: 'down', label: 'Idle' }],
+        [{ active: false, reachable: false, transportState: null },
+         { desc: 'offline', state: 'down', label: 'Idle' }],
+    ])('%o reads as %o', (speaker, expected) => {
+        expect(speakerRowState(speaker)).toEqual(expected);
+    });
+});
+
+describe('the rows', () => {
+    it('a header names the speaker, or says it is switching', () => {
+        const row = { icon: '', name: 'Salon', desc: 'playing', state: 'up', label: 'Active' };
+        expect(str(speakerHeader({ ...row, switching: false }))).toContain('Salon');
+        expect(str(speakerHeader({ ...row, switching: true }))).toContain('Switching…');
+    });
+
+    it('the volume shows only for a reachable speaker that has one', () => {
+        const base = { header: '', onDisconnect: () => {}, onVolumeChange: () => {} };
+        expect(str(activeSpeakerCard({ ...base, reachable: true, volume: 20 }))).toContain('ag-volume-popover');
+        expect(str(activeSpeakerCard({ ...base, reachable: false, volume: 20 }))).not.toContain('ag-volume-popover');
+        expect(str(activeSpeakerCard({ ...base, reachable: true, volume: null }))).not.toContain('ag-volume-popover');
+    });
+
+    it('Disconnect does not reach the card under it', () => {
+        const onDisconnect = vi.fn();
+        const tpl = activeSpeakerCard({ header: '', onDisconnect, reachable: false, volume: null,
+                                        onVolumeChange: () => {} });
+        const click = str(tpl) && tpl.values.find(v => typeof v === 'function');
+        const event = { stopPropagation: vi.fn() };
+        click(event);
+        expect(event.stopPropagation).toHaveBeenCalled();
+        expect(onDisconnect).toHaveBeenCalled();
+    });
+
+    it('the search button says what it searches, or that it is searching', () => {
+        expect(str(scanButton({ scanning: false, label: 'Scan Cast speakers', onScan: () => {} })))
+            .toContain('Scan Cast speakers');
+        expect(str(scanButton({ scanning: true, label: 'Scan Cast speakers', onScan: () => {} })))
+            .toContain('Scanning…');
+    });
+
+    it('nothing found is one line', () => {
+        expect(str(noneFound('No Cast speaker found'))).toContain('No Cast speaker found');
+    });
+});
+
+describe('announceOutputChange', () => {
+    it('dispatches the event both cards listen to', () => {
+        const heard = vi.fn();
+        window.addEventListener(AUDIO_OUTPUT_CHANGED, heard);
+        announceOutputChange();
+        window.removeEventListener(AUDIO_OUTPUT_CHANGED, heard);
+        expect(heard).toHaveBeenCalledTimes(1);
+    });
+});

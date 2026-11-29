@@ -682,35 +682,53 @@ export function getOfflinePlayerSnapshot() {
     }
 }
 
-// ── Renderer status subscription ─────────────────────────────────────────────
+// ── Network speaker status subscriptions ─────────────────────────────────────
 //
-// Single window listener registered once here; components call
-// subscribeRendererStatus(cb) instead of managing the window event themselves.
-// This eliminates the triple-duplication of add/remove window.addEventListener
-// across ag-upnp-renderer-card, ag-now-playing, and ag-now-playing-fullscreen.
-
-const _rendererCallbacks = new Set();
-
-window.addEventListener('renderer-status-update', (e) => {
-    const data = e.detail;
-    if (!data) return;
-    _rendererCallbacks.forEach((cb) => {
-        try { cb(data); } catch (_) { /* never propagate into the dispatch loop */ }
-    });
-});
+// Single window listener per event, registered once here; components call
+// subscribeRendererStatus(cb) / subscribeCastRendererStatus(cb) instead of
+// managing the window event themselves. This eliminates the triple-duplication
+// of add/remove window.addEventListener across ag-upnp-renderer-card,
+// ag-now-playing, and ag-now-playing-fullscreen.
 
 /**
- * Subscribe to renderer_status SSE events dispatched by sse.js.
+ * Register one window listener for `eventName` and hand out subscriptions to it.
+ * @param {string} eventName - The window CustomEvent sse.js dispatches.
+ * @returns {(cb: (data: object) => void) => (() => void)} Subscribe; returns unsubscribe.
+ */
+function windowEventSubscription(eventName) {
+    const callbacks = new Set();
+    window.addEventListener(eventName, (e) => {
+        const data = e.detail;
+        if (!data) return;
+        callbacks.forEach((cb) => {
+            try { cb(data); } catch (_) { /* never propagate into the dispatch loop */ }
+        });
+    });
+    return (cb) => {
+        callbacks.add(cb);
+        return () => callbacks.delete(cb);
+    };
+}
+
+/**
+ * Subscribe to renderer_status SSE events (a UPnP renderer's state) dispatched by sse.js.
  * The callback receives the raw payload object.
  * Returns an unsubscribe function.
  *
  * @param {(data: object) => void} cb - Called on every renderer_status event.
  * @returns {() => void} Unsubscribe function.
  */
-export function subscribeRendererStatus(cb) {
-    _rendererCallbacks.add(cb);
-    return () => _rendererCallbacks.delete(cb);
-}
+export const subscribeRendererStatus = windowEventSubscription('renderer-status-update');
+
+/**
+ * Subscribe to cast_renderer_status SSE events (a Google Cast speaker's state)
+ * dispatched by sse.js. Same payload shape as renderer_status — the core's
+ * `RendererStatus` — plus `renderer_host`.
+ *
+ * @param {(data: object) => void} cb - Called on every cast_renderer_status event.
+ * @returns {() => void} Unsubscribe function.
+ */
+export const subscribeCastRendererStatus = windowEventSubscription('cast-renderer-status-update');
 
 // ---------------------------------------------------------------------------
 // Streaming favorites (album ★) — per-source id cache for accurate star state
