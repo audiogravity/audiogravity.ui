@@ -279,15 +279,17 @@ resolve their destination the same way, and answer with the same statuses:
 |---|---|
 | **501** | The selected output cannot play this content — a source the backend could not classify, or a format HQPlayer cannot decode (the detail names the track and the format). Qobuz, Tidal and HIGHRESAUDIO are not refused here — they reach HQPlayer like every other source |
 | **409** | A network renderer **and** HQPlayer are both selected — turn one off |
-| **503** | The selected output cannot deliver sound right now (HQPlayer's NAA down, an undecodable format, an exchange failure) — **or MPD is not running at all**, see below |
+| **503** | The selected output cannot deliver sound right now (HQPlayer's NAA down, the box's own HQPlayer with no output chosen — `no_output` at `/hqplayer/connection` —, an undecodable format, an exchange failure) — **or MPD is not running at all**, see below |
 
 `/radio/play`, `POST /radio/library` and `POST /radio/favorites` all resolve the station
 first, and all three answer **503** when that resolution fails because the Radio Browser
 catalogue is unreachable or is rate-limiting the box — the detail carries the reason.
 `/radio/play` also answers **503 with MPD's reason** when MPD refuses the station itself
 (malformed URL, MPD saturated). A **404** means the catalogue answered and does not know
-that UUID. A station already saved on the box, or added by hand, resolves without the
-network and is unaffected.
+that UUID, or the station gives no address to play. A station already saved on the box, or
+added by hand, resolves without the network and is unaffected. Every `detail` of
+`/radio/play` — 403, 404, 409, 501, 503 — is a sentence for the listener, meant to be shown
+as it comes.
 
 > **What HQPlayer no longer refuses.** A format it cannot decode is now CONVERTED to FLAC on
 > the way out rather than refused, on three paths: a local-library file, a track a media
@@ -706,7 +708,7 @@ only what is running. Same entry shape, different contents.
 ### HQPlayer — `/hqplayer/*`
 | Method | Path | Description |
 |---|---|---|
-| GET | `/hqplayer/connection` | Connection state — `available` (HQPlayer reachable), `naa_available` (networkaudiod active) + **`use_as_output`** (library playback routed through HQPlayer). Also identifies the instance: `product`, `engine_version`, `major`, and the pairing with the local adapter — `naa_version` and `pairing_ok`. **`local`** is true while the box's own HQPlayer runs (see below); `host`/`port` are then the loopback address it answers on, and **`configured_host`** / **`configured_port`** the instance chosen in the card, kept meanwhile. **`web_port`** is where that local instance serves its own settings page, from its package's declaration — `null` for an HQPlayer on the network (HQPlayer Desktop serves none) and for a package that declares none. A client composes the address itself, with the host it reached this box on: the core cannot know whether the browser came by a name, a LAN address or a tunnel. Worth offering even when `available` is false — that port keeps answering while the control port refuses, which is what an expired vendor trial looks like, and that page is where a licence key is entered |
+| GET | `/hqplayer/connection` | Connection state — `available` (HQPlayer reachable), `naa_available` (networkaudiod active) + **`use_as_output`** (library playback routed through HQPlayer). Also identifies the instance: `product`, `engine_version`, `major`, and the pairing with the local adapter — `naa_version` and `pairing_ok`. **`local`** is true while the box's own HQPlayer runs (see below); `host`/`port` are then the loopback address it answers on, and **`configured_host`** / **`configured_port`** the instance chosen in the card, kept meanwhile. **`web_port`** is where that local instance serves its own settings page, from its package's declaration — `null` for an HQPlayer on the network (HQPlayer Desktop serves none) and for a package that declares none. A client composes the address itself, with the host it reached this box on: the core cannot know whether the browser came by a name, a LAN address or a tunnel. Worth offering even when `available` is false — that port keeps answering while the control port refuses, which is what an expired vendor trial looks like, and that page is where a licence key is entered. **`no_output`** is true while that local instance has no sound card chosen — its configuration says `null`, as its package installs it: it plays nothing, every play routed to it is refused (**503**), and its output is chosen in the Config tab (`hqplayerd`, guided *Audio output*). Always false for an HQPlayer on the network |
 | PUT | `/hqplayer/connection` | Connect to HQPlayer instance — response includes `naa_available`. Each HQPlayer (address and port) keeps its own DSP selection — filter, shaper, mode; not the volume: connecting one sends its own back, and one never connected keeps the selection it has, taken as its own. **400** when the host is this box: its own HQPlayer is not a choice of the card |
 | DELETE | `/hqplayer/connection` | Disconnect and delete the persisted config. **Stops HQPlayer first**, so its NAA releases the local sound card. Answers with the connection that remains: empty, or the box's own HQPlayer while it runs — which it neither stops nor forgets |
 | PUT | `/hqplayer/use-as-output` | Route library playback through HQPlayer — body `{ enabled }` → `{ use_as_output }` |

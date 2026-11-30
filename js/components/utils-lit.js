@@ -579,3 +579,27 @@ export function catalogueErrorMessage(err, fallback) {
     if (err?.status !== 503) return fallback;
     return err.detail || 'The catalogue is unavailable — please try again shortly.';
 }
+
+/** The answers `POST /radio/play` gives on purpose, each in words for the listener. */
+const RADIO_PLAY_REFUSALS = new Set([403, 404, 409, 501, 503]);
+
+/**
+ * The message to show when a station did not start.
+ *
+ * Every refusal `POST /radio/play` answers on purpose is worded by the core for
+ * the listener, with what to do: for want of Pro (403), an unknown station (404),
+ * two outputs selected (409), a format the output cannot take (501), the output or
+ * the catalogue unable to serve now (503) — HQPlayer Embedded with no output chosen
+ * among them. The output's 503 used to carry HQPlayer's bare words ("Device or
+ * resource busy"), so every 503 was shown as one neutral sentence; the core now
+ * says first what failed (2026-11-30), and the words are shown as they come. Not
+ * `catalogueErrorMessage`, which would call a missing detail the catalogue's fault.
+ *
+ * @param {Error & {status?: number, detail?: string}} err - Error thrown by the API client.
+ * @returns {string} The core's words, or a neutral sentence for anything else — a
+ *   proxy's 502, an unexpected 500, a refusal that came without words.
+ */
+export function radioPlayErrorMessage(err) {
+    if (RADIO_PLAY_REFUSALS.has(err?.status) && err.detail) return err.detail;
+    return 'Could not start this station — the catalogue or the selected output did not answer';
+}

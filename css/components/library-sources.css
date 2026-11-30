@@ -442,15 +442,21 @@ ag-cast-renderer-card {
 }
 
 /* Shown when HQPlayer and the local NAA are on different major lines, which
-   does not work. A state on the card, not a notification: it stays true until
-   one of the two is changed, and repeating it would say nothing new. */
-.lib-hqp-pairing {
+   does not work (.lib-hqp-pairing), or when the box's own HQPlayer has no output
+   chosen yet and plays to nothing (.lib-hqp-no-output, 2026-11-30). A state on the
+   card, not a notification: it stays true until it is mended, and repeating it
+   would say nothing new. The words in the text's own colour, as .lib-stats-off:
+   the warning's text colour reads 4.35:1 on its tint over --bg-primary in Slate
+   light — the page under this card, which has no background of its own
+   (computed from the theme's values, 2026-11-30). */
+.lib-hqp-pairing,
+.lib-hqp-no-output {
     margin: 0 14px 10px;
     padding: var(--spacing-sm);
     border: 1px solid var(--color-warning);
     border-radius: var(--radius-sm);
     background: var(--color-warning-bg);
-    color: var(--color-warning-text);
+    color: var(--text-primary);
     font-size: var(--font-size-xs);
     line-height: 1.45;
 }

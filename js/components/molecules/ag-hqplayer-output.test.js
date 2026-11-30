@@ -25,7 +25,7 @@ vi.mock('../atoms/ag-status-indicator.js', () => ({}));
 
 // Import after mocks are in place.
 import { AgHqplayerOutput } from './ag-hqplayer-output.js';
-import { readStylesheet, cssRuleBody } from '../../test-utils.js';
+import { readStylesheet, cssRuleBody, cssRules } from '../../test-utils.js';
 import { AgTimerManager } from '../../timer.js';
 import { apiGet } from '../../api.js';
 
@@ -804,6 +804,63 @@ describe('AgHqplayerOutput — which HQPlayer this is, and whether it pairs', ()
     it('stays quiet when the pairing is unknown — unknown is not broken', () => {
         const el = makeEl({ available: true, naa_available: true, pairing_ok: null });
         expect(renderToString(el._renderCard())).not.toContain('lib-hqp-pairing');
+    });
+});
+
+describe('AgHqplayerOutput._renderCard — the box\'s own HQPlayer with no output yet', () => {
+    // 2026-11-30: as its package installs it, HQPlayer Embedded plays to nothing.
+    // A radio sent to it on the Mac mini read as playing for minutes, the card said
+    // "Connected", and nothing was heard. The core refuses such a play now.
+    const local = (extra = {}) => makeEl({
+        available: true, local: true, host: '127.0.0.1', product: 'Signalyst HQPlayer Embedded',
+        engine_version: '6.2.1', ...extra,
+    });
+
+    it('says it has no output, and where to choose one', () => {
+        const html = renderToString(local({ no_output: true })._renderCard());
+        expect(html).toContain('lib-hqp-no-output');
+        expect(html).toContain('has no output yet');
+        expect(html).toContain('EDIT CONFIG');
+        expect(html).toContain('Audio output');
+    });
+
+    it('does not call it connected', () => {
+        const html = renderToString(local({ no_output: true })._renderCard());
+        expect(html).toContain('No output');
+        expect(html).not.toContain('label="Connected"');
+        expect(html).not.toContain('lib-hqp-card connected');
+    });
+
+    it('stays as before once an output is chosen', () => {
+        const html = renderToString(local({ no_output: false })._renderCard());
+        expect(html).not.toContain('lib-hqp-no-output');
+        expect(html).toContain('Connected');
+    });
+
+    it('never says it of an HQPlayer on the network', () => {
+        // The core never says it of one: its settings are not this box's to read.
+        const html = renderToString(makeEl({
+            available: true, naa_available: true, no_output: true,
+        })._renderCard());
+        expect(html).not.toContain('lib-hqp-no-output');
+        expect(html).toContain('Connected');
+    });
+
+    it('takes a core from before the field for one with an output', () => {
+        expect(renderToString(local()._renderCard())).not.toContain('lib-hqp-no-output');
+    });
+});
+
+describe('the HQPlayer card\'s warnings — read in the text\'s own colour', () => {
+    // The warning's text colour reads 4.35:1 on its tint over --bg-primary in Slate
+    // light (computed from the theme, 2026-11-30): the words take the text's colour,
+    // the tint and the border say it is a warning.
+    it.each(['.lib-hqp-pairing', '.lib-hqp-no-output'])('%s', (selector) => {
+        const rule = cssRules(readStylesheet('css', 'components', 'library-sources.css'))
+            .find(({ selectors }) => selectors.includes(selector));
+        expect(rule, selector).toBeDefined();
+        expect(rule.body).toMatch(/(^|;)\s*color:\s*var\(--text-primary\)/);
+        expect(rule.body).toContain('var(--color-warning-bg)');
     });
 });
 

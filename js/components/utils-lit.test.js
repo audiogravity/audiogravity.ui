@@ -3,7 +3,7 @@
  */
 import { describe, it, expect , vi, afterEach} from 'vitest';
 import {
-    safeToFixed, formatMemory, formatUptime, formatWindowSpan, formatCpuFrequency, slowedBySupply, formatRate, fmtDuration, getActivityLevelForCPU, getActivityLevelForMemory, getActivityLevelForRate, pickPrimaryCoverToken, formatTimestamp, loadConnection, svgIcon, catalogueErrorMessage, fmtIsoDate, isPast, planLabel, loadWithState, trackTitle } from './utils-lit.js';
+    safeToFixed, formatMemory, formatUptime, formatWindowSpan, formatCpuFrequency, slowedBySupply, formatRate, fmtDuration, getActivityLevelForCPU, getActivityLevelForMemory, getActivityLevelForRate, pickPrimaryCoverToken, formatTimestamp, loadConnection, svgIcon, catalogueErrorMessage, radioPlayErrorMessage, fmtIsoDate, isPast, planLabel, loadWithState, trackTitle } from './utils-lit.js';
 
 /** A promise and the hands that settle it, for reads made to end in a chosen order. */
 function deferred() {
@@ -363,6 +363,32 @@ describe('catalogueErrorMessage', () => {
 
     it('does not throw on a null error', () => {
         expect(catalogueErrorMessage(null, 'Search failed')).toBe('Search failed');
+    });
+});
+
+describe('radioPlayErrorMessage', () => {
+    const NEUTRAL = /^Could not start this station/;
+    const refused = (status, detail) => Object.assign(new Error(detail || 'x'), { status, detail });
+
+    it.each([403, 404, 409, 501, 503])('shows the core\'s words for a %i the route answers on purpose',
+        (status) => {
+            const words = 'HQPlayer Embedded has no output yet, so no sound would reach your DAC.';
+            expect(radioPlayErrorMessage(refused(status, words))).toBe(words);
+        });
+
+    it.each([500, 502, 504, undefined])('stays neutral for a %s nobody worded', (status) => {
+        // An unexpected 500, or a proxy between the browser and the core.
+        expect(radioPlayErrorMessage(refused(status, 'Internal Server Error'))).toMatch(NEUTRAL);
+    });
+
+    it('stays neutral for a refusal that came without words', () => {
+        expect(radioPlayErrorMessage(refused(503, undefined))).toMatch(NEUTRAL);
+        expect(radioPlayErrorMessage(null)).toMatch(NEUTRAL);
+    });
+
+    it('never blames MPD, which was working', () => {
+        // The old wording named it while MPD was fine, and sent people looking there.
+        expect(radioPlayErrorMessage(null)).not.toMatch(/MPD/);
     });
 });
 
