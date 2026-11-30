@@ -22,6 +22,11 @@
  * "use as output" setting, so the music goes to it only if that was on. The card
  * follows it starting and stopping from the service-state events.
  *
+ * Until an output is chosen for it in the Config tab (`connection.no_output`),
+ * the box's own HQPlayer plays to nothing — as its package installs it — and the
+ * core refuses a play: the card reads "No output" instead of "Connected", and
+ * says where the output is chosen (2026-11-30).
+ *
  * @element ag-hqplayer-output
  *
  * @fires sources-changed - Bubbles when the HQPlayer connection is created or removed.
@@ -697,8 +702,12 @@ class AgHqplayerOutput extends LitElement {
         const local         = !!this._connection.local;
         const available     = this._connection.available;
         const naaAvailable  = this._connection.naa_available;
-        // This box's own HQPlayer plays straight to the DAC: no NAA to wait for.
-        const fullyConnected = available && (local || naaAvailable);
+        // The box's own HQPlayer as its package installs it plays to nothing: it
+        // takes a play and nothing is heard, and the core refuses one (2026-11-30).
+        const noOutput      = local && this._connection.no_output === true;
+        // This box's own HQPlayer plays straight to the DAC: no NAA to wait for —
+        // once it has a DAC to play to.
+        const fullyConnected = available && (local ? !noOutput : naaAvailable);
         const chosen = this._connection.configured_host
             ? `${this._connection.configured_host}:${this._connection.configured_port}` : null;
 
@@ -721,7 +730,8 @@ class AgHqplayerOutput extends LitElement {
                         : fullyConnected
                             ? html`<ag-status-indicator state="up" label="Connected"></ag-status-indicator>`
                             : available
-                                ? html`<ag-status-indicator state="down" label="NAA offline"></ag-status-indicator>`
+                                ? html`<ag-status-indicator state="down"
+                                       label=${noOutput ? 'No output' : 'NAA offline'}></ag-status-indicator>`
                                 : html`<ag-status-indicator state="down" label="Offline"></ag-status-indicator>`
                     }
                 </div>
@@ -742,6 +752,15 @@ class AgHqplayerOutput extends LitElement {
                         Install the matching line from <strong>Audio Software</strong> —
                         Audiogravity now offers it there. Until then HQPlayer cannot be
                         used as the output.
+                    </div>
+                ` : nothing}
+
+                ${noOutput ? html`
+                    <div class="lib-hqp-no-output" role="status">
+                        <strong>${this._cardName()}</strong> has no output yet, so it plays
+                        nothing. Open <strong>Config</strong>, click <strong>EDIT CONFIG</strong>
+                        on its tile and pick the <strong>Audio output</strong> your DAC is
+                        connected to.
                     </div>
                 ` : nothing}
 

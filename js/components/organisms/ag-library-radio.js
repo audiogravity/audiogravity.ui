@@ -38,7 +38,7 @@ import {
 } from '../../radio-api.js';
 import { RADIO_COUNTRIES, RADIO_GENRES, RADIO_HALLOWEEN_GENRE } from '../library-constants.js';
 import { HalloweenController } from '../../core/HalloweenController.js';
-import { catalogueErrorMessage } from '../utils-lit.js';
+import { catalogueErrorMessage, radioPlayErrorMessage } from '../utils-lit.js';
 import { confirmRemoval } from '../../ui-helpers.js';
 import { scrollParent } from '../../core/keep-in-view.js';
 import { scrollBehavior } from '../../core/scroll-behavior.js';
@@ -309,23 +309,11 @@ export class AgLibraryRadio extends LitElement {
                 detail: { station }, bubbles: true,
             }));
         } catch (err) {
-            // A start refused for want of Pro (403) comes in the core's words for the
-            // listener, with what to do — the box's own HQPlayer holding the DAC, a station
-            // that plays a streaming service's relay — and is shown as it comes (user
-            // decision, 2026-10-16).
-            if (err?.status === 403 && err.detail) {
-                this._error = err.detail;
-                return;
-            }
-            // Deliberately NOT `catalogueErrorMessage`: two unrelated failures
-            // reach this catch as a 503. The catalogue one is worded for a
-            // listener, but the output one carries HQPlayer's own words
-            // ("Device or resource busy"), and that helper shows the detail
-            // verbatim. Naming MPD was worse still — it sent people to inspect
-            // a subsystem that was working — so the message stays neutral until
-            // the core words the output refusal for a listener too.
-            // BACKLOG: core-side wording for the output 503 — see BACKLOG.md.
-            this._error = 'Could not start this station — the catalogue or the selected output did not answer';
+            // A refusal comes in the core's words for the listener, with what to do —
+            // for want of Pro (user decision, 2026-10-16), two outputs selected, the
+            // output unable to play, HQPlayer Embedded with no output chosen
+            // (2026-11-30) — and is shown as it comes (radioPlayErrorMessage).
+            this._error = radioPlayErrorMessage(err);
         }
     };
 

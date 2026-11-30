@@ -31,7 +31,11 @@ vi.mock('../molecules/ag-radio-card.js', () => ({}));
 // Both pull the auth layer in transitively (library-constants → api.js →
 // common.js), which redirects when imported outside a signed-in page. Neither is
 // touched by the handler under test.
-vi.mock('../utils-lit.js', () => ({ catalogueErrorMessage: () => 'error' }));
+vi.mock('../utils-lit.js', async (importOriginal) => ({
+    catalogueErrorMessage: () => 'error',
+    // The real one: what a station that does not start shows is under test here.
+    radioPlayErrorMessage: (await importOriginal()).radioPlayErrorMessage,
+}));
 vi.mock('../library-constants.js', () => ({
     RADIO_COUNTRIES: [],
     RADIO_GENRES: [{ tag: '', label: 'All genres' }, { tag: 'jazz', label: 'Jazz' }],
@@ -321,19 +325,12 @@ describe('catalogue failures on membership actions', () => {
         expect(SOURCE).toMatch(/catch \(err\)\s*\{[\s\S]{0,400}?catalogueErrorMessage\(err, cfg\.errMsg\)/);
     });
 
-    it('does not blame MPD when a station will not start', () => {
-        // `/radio/play` answers 503 for two unrelated reasons — a catalogue
-        // failure, worded for a listener, and an output refusal carrying
-        // HQPlayer's own words — so `catalogueErrorMessage` cannot be used
-        // there: it shows the detail verbatim. What must not come back is the
-        // old wording, which named MPD while MPD was working.
+    it('words a station that will not start with the radio play helper', () => {
+        // Not `catalogueErrorMessage`, which calls a 503 without words the
+        // catalogue's fault: `/radio/play` also answers 503 for the output.
         const onPlay = SOURCE.match(/_onPlay = async[\s\S]*?\n {4}\};/);
         expect(onPlay).not.toBeNull();
-        // Only the displayed string is under test — the comment above it is
-        // free to name MPD in order to explain why the message no longer does.
-        const shown = onPlay[0].match(/this\._error = (['"])(.*?)\1/);
-        expect(shown).not.toBeNull();
-        expect(shown[2]).not.toMatch(/MPD/);
+        expect(onPlay[0]).toContain('radioPlayErrorMessage(err)');
         expect(onPlay[0]).not.toContain('catalogueErrorMessage(');
     });
 });
@@ -386,17 +383,24 @@ describe('ag-library-radio — announcing a station that actually started', () =
         expect(seen).not.toContain('radio-started');
     });
 
-    it('keeps an output failure in HQPlayer\'s own words neutral', async () => {
+    it.each([
+        ['HQPlayer Embedded with no output chosen',
+            'HQPlayer Embedded has no output yet, so no sound would reach your DAC. Choose one '
+            + 'in Config: EDIT CONFIG on its tile, then pick its Audio output.'],
+        ['HQPlayer failing to start it, said first by the core',
+            'HQPlayer could not start this station. Play failed: Device or resource busy'],
+    ])('shows the core\'s words when the output cannot play: %s', async (_, words) => {
+        // 2026-11-30: the core words its output 503 for the listener too, and a
+        // radio sent to an HQPlayer Embedded with no output read as playing.
         const { AgLibraryRadio } = await import('./ag-library-radio.js');
         const { radioPlay } = await import('../../radio-api.js');
-        radioPlay.mockRejectedValue(Object.assign(new Error('Device or resource busy'),
-            { status: 503, detail: 'Device or resource busy' }));
+        radioPlay.mockRejectedValue(Object.assign(new Error(words), { status: 503, detail: words }));
         const el = new AgLibraryRadio();
         el.dispatchEvent = () => {};
 
         await el._onPlay({ detail: { station: { uuid: 'u1' } } });
 
-        expect(el._error).toMatch(/^Could not start this station/);
+        expect(el._error).toBe(words);
     });
 
     it('announces the station once it plays', async () => {

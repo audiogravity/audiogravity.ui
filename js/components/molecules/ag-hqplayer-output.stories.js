@@ -158,3 +158,11 @@ export const LocalInstance = () => seeded(LOCAL, true, LOCAL_STATUS);
  */
 export const LocalInstanceWithChosenOne = () =>
     seeded({ ...LOCAL, configured_host: '10.0.4.200' }, true, LOCAL_STATUS);
+
+/**
+ * HQPlayer Embedded as its package installs it: no output chosen yet, so it plays
+ * to nothing — and the core refuses a play. The card reads "No output" rather than
+ * "Connected", and says where the output is chosen: the Config tab.
+ */
+export const LocalInstanceWithNoOutput = () =>
+    seeded({ ...LOCAL, no_output: true }, true, LOCAL_STATUS);
