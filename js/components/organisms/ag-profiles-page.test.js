@@ -25,7 +25,10 @@ vi.mock('../../common.js', () => ({
 }));
 vi.mock('../../history.js', () => ({ addToHistory: vi.fn() }));
 vi.mock('../../push-manager.js', () => ({ getPushEndpoint: vi.fn() }));
-vi.mock('../../core/FetchController.js', () => ({ FetchController: class {} }));
+// Keeps its options, so a test can run the page's own answer to a fetch.
+vi.mock('../../core/FetchController.js', () => ({
+    FetchController: class { constructor(host, options) { this.options = options; } },
+}));
 vi.mock('@lit/context', () => ({ ContextConsumer: class {} }));
 vi.mock('../../core/app-context.js', () => ({ appContext: {} }));
 vi.mock('../molecules/ag-profile-detail-modal.js', () => ({}));
@@ -202,5 +205,32 @@ describe('profile names in the confirm question', () => {
             expect(message, `critical=${critical}`).not.toContain('&lt;');
             el.disconnectedCallback();
         }
+    });
+});
+
+describe('ag-profiles-page — a profile this box cannot run has no tile', () => {
+    // Decision of 2026-11-30: on the Mac mini running Roon Server, Roon Bridge's
+    // profiles showed greyed, though Roon Bridge cannot be installed beside it.
+    it('leaves it out of the tiles and of the active ones', () => {
+        const page = new AgProfilesPage();
+        page.profilesFetch.options.onSuccess({
+            config: { services: {} },
+            detailedProfiles: [
+                { id: 'mpd', state: 'active', runs_here: true },
+                { id: 'roon', state: 'active', runs_here: false },
+                { id: 'naa', state: 'inactive', is_available: false, runs_here: true },
+            ],
+        });
+        expect(page.profiles.map(p => p.id)).toEqual(['mpd', 'naa']);
+        expect(page.activeProfiles).toEqual(['mpd']);
+    });
+
+    it('keeps every profile when the core says nothing of it', () => {
+        const page = new AgProfilesPage();
+        page.profilesFetch.options.onSuccess({
+            config: { services: {} },
+            detailedProfiles: [{ id: 'mpd', state: 'active' }, { id: 'roon', state: 'inactive' }],
+        });
+        expect(page.profiles.map(p => p.id)).toEqual(['mpd', 'roon']);
     });
 });

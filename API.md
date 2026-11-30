@@ -871,7 +871,9 @@ On the core's own unit (`ag-core-server`), both answer **409** while software is
 
 **`POST /profiles/{profile_id}/activate`** takes an optional body `{ "push_endpoint": "<this device's push endpoint>" }` (at most 2048 characters, like `endpoint` at `/push/subscribe`): the *Profile Activated* push notification then goes to the other subscribed devices only. Without it, or with `null`, every subscribed device gets it. A deactivation sends no notification.
 
-`GET /profiles/configuration` → `{ services, profiles, topology_link }`.
+**Profile `runs_here`** — `false` when the profile starts a service that cannot run on this box (`services_not_here` below): it can never be made available, so show no tile for it. In every profile, `services_to_stop` and `services_status` leave those services out; `services_to_start` keeps them.
+
+`GET /profiles/configuration` → `{ services, profiles, topology_link, services_not_here }`. `services` and `profiles` are the whole of `audio-config.json`. `services_not_here` names the services that cannot run on this box — not installed, and their software has no build for it or a conflicting package is installed (Roon Server on ARM, Roon Bridge beside Roon Server): show no tile for them. A service whose source could not be asked is not named.
 
 ### Performance — `/performance/*`
 | Method | Path | Description |
