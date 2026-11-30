@@ -211,6 +211,24 @@
     }
 }
 
+/**
+ * @state .critical.unavailable
+ * @description A critical tile of missing software keeps no stripe: its left edge is the
+ * other three's — thin, grey, dashed. Dashed at 3 px in --critical-mark, the stripe was the
+ * loudest line of a tile meant to recede (black in Minimal, orange in the others), and the
+ * hover rules above already turned it grey under the pointer. The tile still says CRITICAL
+ * in words — the badge of a service, systemd or config tile, the list of critical services
+ * in a profile's footer — and the stripe comes back with the software (decision of
+ * 2026-11-30).
+ */
+.service-tile.critical.unavailable,
+.profile-tile.critical.unavailable,
+.systemd-tile.critical.unavailable,
+.config-tile.critical.unavailable {
+    border-left-width: 1px;
+    border-left-color: var(--border-color);
+}
+
 /* Profile tiles do not clip their content */
 .profile-tile {
     overflow: visible;

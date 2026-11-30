@@ -55,3 +55,29 @@ describe('a tile of missing software', () => {
         expect(rule[1]).toMatch(/\bopacity\s*:/);
     });
 });
+
+describe('a critical tile of missing software', () => {
+    // Decision of 2026-11-30: dashed at 3 px in --critical-mark, the stripe was the loudest
+    // line of a tile meant to recede. Its left edge is the other three's until the software
+    // is installed; the tile still says CRITICAL in words.
+
+    /** The width and colour of a tile's own border, from its base rule. */
+    function baseBorder(tile) {
+        const rule = rules().find(([selectors, body]) =>
+            selectors.includes(tile) && /(^|;)\s*border\s*:/.test(body));
+        expect(rule, `${tile} base border`).toBeDefined();
+        const [, width, color] = rule[1].match(/(?:^|;)\s*border\s*:\s*(\S+)\s+\S+\s+([^;]+?)\s*(?:;|$)/);
+        return { width, color };
+    }
+
+    for (const tile of ['.service-tile', '.profile-tile', '.systemd-tile', '.config-tile']) {
+        it(`${tile} gets back the left edge of its other sides`, () => {
+            const selector = `${tile}.critical.unavailable`;
+            const rule = rules().find(([selectors]) => selectors.includes(selector));
+            expect(rule, selector).toBeDefined();
+            const { width, color } = baseBorder(tile);
+            expect(rule[1]).toMatch(new RegExp(`border-left-width\\s*:\\s*${width}\\s*(;|$)`));
+            expect(rule[1]).toContain(`border-left-color: ${color}`);
+        });
+    }
+});
