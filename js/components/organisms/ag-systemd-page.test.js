@@ -72,6 +72,22 @@ describe('ag-systemd-page — what the editor is handed', () => {
             ['shairport-sync.service', null],
         ]);
     });
+
+    it('has no card for software this box cannot run', async () => {
+        // Decision of 2026-11-30: Roon Server has no build for ARM.
+        apiGet.mockImplementation(async (path) => (path === '/profiles/configuration'
+            ? {
+                services: {
+                    mpd: { label: 'Music Player Daemon', systemd_unit: 'mpd.service' },
+                    roonserver: { label: 'Roon Server', systemd_unit: 'roonserver.service' },
+                },
+                services_not_here: ['roonserver'],
+            }
+            : { properties: {} }));
+        const services = await new AgSystemdPage().servicesFetch.options.fetchFn();
+        expect(services.map(s => s.id)).toEqual(['mpd']);
+        expect(apiGet).not.toHaveBeenCalledWith('/services/roonserver.service/properties');
+    });
 });
 
 describe('ag-systemd-page — saving a service\'s properties', () => {

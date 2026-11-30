@@ -19,6 +19,7 @@ import { AppState, EventEmitter } from '../../common.js';
 import { addToHistory } from '../../history.js';
 import { getPushEndpoint } from '../../push-manager.js';
 import { FetchController } from '../../core/FetchController.js';
+import { profilesHere } from '../../core/services-here.js';
 import { ContextConsumer } from '@lit/context';
 import { appContext } from '../../core/app-context.js';
 import '../molecules/ag-profile-detail-modal.js';
@@ -80,8 +81,9 @@ export class AgProfilesPage extends LitElement {
             snapshotKey: 'profiles',
             onSuccess: (data) => {
                 this.services = data.config?.services || {};
-                this.profiles = data.detailedProfiles || [];
-                this.activeProfiles = (data.detailedProfiles || [])
+                // Not a tile for a profile this box cannot run (services-here.js).
+                this.profiles = profilesHere(data.detailedProfiles);
+                this.activeProfiles = this.profiles
                     .filter(profile => profile.state === 'active')
                     .map(profile => profile.id);
 

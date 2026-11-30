@@ -27,7 +27,10 @@ vi.mock('../../common.js', () => ({
     EventEmitter: { on: vi.fn(), off: vi.fn(), emit: vi.fn() },
 }));
 vi.mock('../../history.js', () => ({ addToHistory: vi.fn() }));
-vi.mock('../../core/FetchController.js', () => ({ FetchController: class {} }));
+// Keeps its options, so a test can run the page's own fetch.
+vi.mock('../../core/FetchController.js', () => ({
+    FetchController: class { constructor(host, options) { this.options = options; } },
+}));
 vi.mock('../../core/app-context.js', () => ({ appContext: {} }));
 vi.mock('../../utils.js', () => ({ logger: { debug: vi.fn(), error: vi.fn(), log: vi.fn(), warn: vi.fn() } }));
 vi.mock('../atoms/ag-filter-bar.js', () => ({}));
@@ -37,6 +40,7 @@ vi.mock('./ag-card-grid.js', () => ({}));
 vi.mock('../molecules/ag-service-card.js', () => ({}));
 
 import { AgServicesPage } from './ag-services-page.js';
+import { apiGet } from '../../api.js';
 import { EventEmitter } from '../../common.js';
 import { showConfirm } from '../../ui-helpers.js';
 import { flat } from '../../test-utils.js';
@@ -391,5 +395,41 @@ describe('service names in the confirm questions', () => {
             expect(message, handler).toContain('"<b>MPD</b>"');
             expect(message, handler).not.toContain('&lt;');
         }
+    });
+});
+
+describe('software this box cannot run has no tile', () => {
+    // Decision of 2026-11-30: on a Raspberry Pi, Roon Server — no build for ARM —
+    // showed a greyed tile nothing could ever make usable.
+    beforeEach(() => { vi.clearAllMocks(); });
+
+    it('leaves out what the core names, and does not ask for its state', async () => {
+        apiGet.mockImplementation(async (path) => {
+            if (path === '/profiles/configuration') {
+                return {
+                    services: {
+                        mpd: { label: 'Music Player Daemon', systemd_unit: 'mpd.service' },
+                        roonserver: { label: 'Roon Server', systemd_unit: 'roonserver.service' },
+                    },
+                    services_not_here: ['roonserver'],
+                };
+            }
+            return { state: 'active' };
+        });
+        const { servicesList, degraded } = await new AgServicesPage().servicesFetch.options.fetchFn();
+        expect(servicesList.map(s => s.id)).toEqual(['mpd']);
+        expect(degraded).toBe(false);
+        expect(apiGet).not.toHaveBeenCalledWith('/services/roonserver.service');
+    });
+
+    it('shows every service when the core names none', async () => {
+        apiGet.mockImplementation(async (path) => (path === '/profiles/configuration'
+            ? { services: {
+                mpd: { label: 'Music Player Daemon', systemd_unit: 'mpd.service' },
+                roonserver: { label: 'Roon Server', systemd_unit: 'roonserver.service' },
+            } }
+            : { state: 'active' }));
+        const { servicesList } = await new AgServicesPage().servicesFetch.options.fetchFn();
+        expect(servicesList.map(s => s.id)).toEqual(['mpd', 'roonserver']);
     });
 });

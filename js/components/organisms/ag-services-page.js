@@ -20,6 +20,7 @@ import { showToast, showConfirm, handleError } from '../../ui-helpers.js';
 import { AppState, EventEmitter } from '../../common.js';
 import { addToHistory } from '../../history.js';
 import { FetchController } from '../../core/FetchController.js';
+import { servicesHere } from '../../core/services-here.js';
 import { ContextConsumer } from '@lit/context';
 import { appContext } from '../../core/app-context.js';
 import { logger } from '../../utils.js';
@@ -70,7 +71,7 @@ export class AgServicesPage extends LitElement {
             fetchFn: async () => {
                 const config = await apiGet('/profiles/configuration');
                 const servicesConfig = config.services || {};
-                
+
                 const servicesList = [];
                 // Raised when a service could not be read. The loop answers for it rather
                 // than failing, so the caller cannot tell a degraded list from a whole one
@@ -78,7 +79,8 @@ export class AgServicesPage extends LitElement {
                 // when systemd reports no ActiveState, so the value proves nothing. The
                 // flag is set where the degradation actually happens.
                 let degraded = false;
-                for (const [serviceId, serviceConfig] of Object.entries(servicesConfig)) {
+                // Not a tile for software this box cannot run (services-here.js).
+                for (const [serviceId, serviceConfig] of servicesHere(config)) {
                     try {
                         const info = await apiGet(`/services/${serviceConfig.systemd_unit}`);
                         servicesList.push({

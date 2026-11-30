@@ -13,6 +13,7 @@ import {
     getUserFriendlyError,
 } from '../../common.js';
 import { FetchController } from '../../core/FetchController.js';
+import { servicesHere } from '../../core/services-here.js';
 import { ContextConsumer } from '@lit/context';
 import { appContext } from '../../core/app-context.js';
 import './ag-card-grid.js';
@@ -47,10 +48,10 @@ export class AgSystemdPage extends LitElement {
             autoFetch: false,
             fetchFn: async () => {
                 const config = await apiGet('/profiles/configuration');
-                const servicesConfig = config.services || {};
 
                 const servicesList = [];
-                for (const [serviceId, serviceConfig] of Object.entries(servicesConfig)) {
+                // Not a card for software this box cannot run (services-here.js).
+                for (const [serviceId, serviceConfig] of servicesHere(config)) {
                     try {
                         const props = await apiGet(`/services/${serviceConfig.systemd_unit}/properties`);
                         servicesList.push({
