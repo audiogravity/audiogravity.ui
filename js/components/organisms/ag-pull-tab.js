@@ -101,6 +101,10 @@ export class AgPullTab extends LitElement {
      * is read from --pull-tab-height (themes.css), which is also what content running to
      * the bottom of the screen keeps free once the bar is folded (--bottom-clearance):
      * one number, so the reserved room and the touch area cannot drift apart.
+     *
+     * Both buttons carry a `view-transition-name`, like the bar they stand for: a tab
+     * change would otherwise slide the content over them and hide them until it ends
+     * (css/layout.css, View Transitions, where the names are listed).
      */
     render() {
         if (!this._hasItems) return nothing;
@@ -111,7 +115,7 @@ export class AgPullTab extends LitElement {
             <button
                 class="plain-btn"
                 aria-label="Restore Now Playing"
-                style="position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:56px;height:var(--pull-tab-height);display:flex;align-items:flex-end;justify-content:center;z-index:103;-webkit-tap-highlight-color:transparent"
+                style="position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:56px;height:var(--pull-tab-height);display:flex;align-items:flex-end;justify-content:center;z-index:103;-webkit-tap-highlight-color:transparent;view-transition-name:now-playing-pull-tab"
                 @click="${this._restore}"
                 @touchstart="${this._handleTouchStart}"
                 @touchend="${this._handleTouchEnd}"
@@ -121,7 +125,7 @@ export class AgPullTab extends LitElement {
             ${!window.matchMedia('(pointer: coarse)').matches ? html`
             <button
                 aria-label="Restore Now Playing"
-                style="position:fixed;right:0;bottom:var(--footer-height,0px);z-index:103;display:flex;align-items:center;justify-content:center;background:#000;border:1px solid #000;border-right:none;border-radius:var(--radius-sm,4px) 0 0 0;padding:var(--spacing-sm,6px) 6px;color:#fff;cursor:pointer;font-size:var(--font-size-sm)"
+                style="position:fixed;right:0;bottom:var(--footer-height,0px);z-index:103;display:flex;align-items:center;justify-content:center;background:#000;border:1px solid #000;border-right:none;border-radius:var(--radius-sm,4px) 0 0 0;padding:var(--spacing-sm,6px) 6px;color:#fff;cursor:pointer;font-size:var(--font-size-sm);view-transition-name:now-playing-restore"
                 @click="${this._restore}"
             >∧</button>` : nothing}
         `;

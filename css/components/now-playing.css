@@ -24,6 +24,9 @@ ag-now-playing {
     /* Prevent iOS Safari from consuming touch events for native scroll,
        which would block the swipe-to-dismiss gesture recognizer */
     touch-action: none;
+
+    /* Kept above the content while a tab changes (css/layout.css, View Transitions). */
+    view-transition-name: now-playing-bar;
 }
 
 .np-inner {
