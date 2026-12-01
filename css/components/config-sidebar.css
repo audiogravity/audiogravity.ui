@@ -29,6 +29,9 @@
     touch-action: pan-y;
     display: flex;
     flex-direction: column;
+
+    /* Kept above the content while a tab changes (css/layout.css, View Transitions). */
+    view-transition-name: config-panel;
 }
 
 .config-modal.active {
@@ -54,6 +57,9 @@
     color: var(--bg-primary);
     cursor: pointer;
     font-size: var(--font-size-sm);
+
+    /* Kept above the content while a tab changes (css/layout.css, View Transitions). */
+    view-transition-name: config-panel-toggle;
 }
 
 .config-header {

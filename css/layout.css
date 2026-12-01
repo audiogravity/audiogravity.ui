@@ -18,6 +18,9 @@
     justify-content: space-between;
     padding: 0 var(--spacing-lg);
     z-index: var(--z-topbar);
+
+    /* Kept above the content while a tab changes (View Transitions, below). */
+    view-transition-name: topbar;
 }
 
 /* Burger Menu & App Shell Actions */
@@ -201,6 +204,9 @@ body:has(.tabs--vertical) .topbar .connection-status:has(ag-status-indicator[sta
     transition: top var(--transition-normal) ease;
     box-shadow: var(--shadow-sm);
     pointer-events: none;
+
+    /* Kept above the content while a tab changes (View Transitions, below). */
+    view-transition-name: offline-banner;
 }
 
 /* rule 12 exception — em, not a step: this is a glyph beside a label and has to scale
@@ -306,6 +312,10 @@ ag-tabs:not(:defined) {
     /* IE/Edge */
     -webkit-overflow-scrolling: touch;
     user-select: none;
+
+    /* Kept above the content while a tab changes (View Transitions, below) — the bar,
+       and the column it becomes, which closes while the page changes under it. */
+    view-transition-name: main-tabs;
 }
 
 .tabs::-webkit-scrollbar {
@@ -565,6 +575,9 @@ ag-tabs:not(:defined) {
 /* Bouton masquer/afficher sidebar */
 .tab-sidebar-toggle {
     display: none;
+
+    /* Kept above the content while a tab changes (View Transitions, below). */
+    view-transition-name: tab-sidebar-toggle;
 }
 
 body:has(.tabs--vertical) .tab-sidebar-toggle {
@@ -1083,6 +1096,61 @@ body:has(.tabs--vertical.tabs--sidebar-hidden) .tab-sidebar-toggle {
 
 :root.nav-backward::view-transition-new(main-content) {
     animation: 220ms ease-out vtSlideInLeft;
+}
+
+/* The app's fixed controls stay above the content while it slides.
+   On a phone .main-content fills the screen and runs under the top bar, the mini-player,
+   the two side tabs and the panels they open, and a named element is drawn above the
+   rest of the page while a transition runs: the tab sliding out and the one sliding in
+   covered them all, and they faded away until the animation was over (measured in
+   Chromium at 375×812, 2026-12-01). A side tab alone is not enough: its panel — the tab
+   column, which closes as the page changes once a tab is chosen in it, or the settings —
+   faded while the tab stayed sharp. The offline banner, the toasts and the install
+   banner sit over the content the same way (read in the code, not measured).
+   Under a sheet or a window the tab changes without the slide (core/page-in-view.js):
+   the sliding page, and these controls, would be drawn over it.
+   Each is named too, where its own styles are: captured on its own, it is drawn above
+   the content as it always is, and shown live and still — moving if it moves, but no
+   picture of it from before the change, no cross-fade.
+   A fixed control added over the content joins this list. A name must be unique in the
+   page, or the browser skips the whole transition: js/tab-transition-chrome.test.js. */
+::view-transition-old(topbar),
+::view-transition-old(main-tabs),
+::view-transition-old(tab-sidebar-toggle),
+::view-transition-old(config-panel),
+::view-transition-old(config-panel-toggle),
+::view-transition-old(now-playing-bar),
+::view-transition-old(now-playing-pull-tab),
+::view-transition-old(now-playing-restore),
+::view-transition-old(offline-banner),
+::view-transition-old(toast-container),
+::view-transition-old(pwa-install-banner) {
+    display: none;
+}
+
+::view-transition-group(topbar),
+::view-transition-group(main-tabs),
+::view-transition-group(tab-sidebar-toggle),
+::view-transition-group(config-panel),
+::view-transition-group(config-panel-toggle),
+::view-transition-group(now-playing-bar),
+::view-transition-group(now-playing-pull-tab),
+::view-transition-group(now-playing-restore),
+::view-transition-group(offline-banner),
+::view-transition-group(toast-container),
+::view-transition-group(pwa-install-banner),
+::view-transition-new(topbar),
+::view-transition-new(main-tabs),
+::view-transition-new(tab-sidebar-toggle),
+::view-transition-new(config-panel),
+::view-transition-new(config-panel-toggle),
+::view-transition-new(now-playing-bar),
+::view-transition-new(now-playing-pull-tab),
+::view-transition-new(now-playing-restore),
+::view-transition-new(offline-banner),
+::view-transition-new(toast-container),
+::view-transition-new(pwa-install-banner) {
+    animation: none;
 }
 
 /* Bloque les taps accidentels pendant l'animation (220ms) */

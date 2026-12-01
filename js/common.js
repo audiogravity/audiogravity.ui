@@ -15,6 +15,8 @@ import { parseStoredValue } from './core/stored-value.js';
 import { applyUpdates } from './core/sw-update.js';
 import { mountStageBadge, stageOf } from './core/stage-badge.js';
 import { skipNextSplash } from './splash-screen.js';
+import { pageInView } from './core/page-in-view.js';
+import { logger } from './utils.js';
 
 import {
     API_BASE_URL, UI_VERSION, THEMES,
@@ -497,8 +499,10 @@ function initNavigation() {
             });
         };
 
-        // View Transitions API — animate content area only, nav stays static
-        if (document.startViewTransition && AppState.animationsEnabled && previousTab) {
+        // View Transitions API — animate content area only, nav stays static.
+        // Not under a sheet or a window (full-screen player, licence): the sliding page
+        // would be drawn over it, and nobody sees it slide there (core/page-in-view.js).
+        if (document.startViewTransition && AppState.animationsEnabled && previousTab && pageInView()) {
             const tabs = tabsContainer?.tabs?.filter(t => !t.hidden) ?? [];
             const prevIdx = tabs.findIndex(t => t.id === previousTab);
             const nextIdx = tabs.findIndex(t => t.id === tabName);
@@ -506,6 +510,11 @@ function initNavigation() {
 
             document.documentElement.classList.add(dirClass, 'vt-active');
             const transition = document.startViewTransition(updateDOM);
+            // A transition the browser skips still changes the tab, without the slide:
+            // two elements under one name (css/layout.css, View Transitions), a hidden
+            // page, a change that overtakes the last one. Nothing else shows it — a
+            // name given twice would go unseen — so say it, in development.
+            transition.ready.catch((e) => logger.warn('[Tabs] Tab changed without its slide:', e?.name, e?.message));
             transition.finished.finally(() => {
                 document.documentElement.classList.remove('nav-forward', 'nav-backward', 'vt-active');
             });

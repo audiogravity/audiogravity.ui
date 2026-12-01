@@ -18,6 +18,9 @@
     background: var(--bg-secondary);
     border-top: 1px solid var(--border-color);
     animation: pwaBannerSlideUp var(--transition-normal) ease-out;
+
+    /* Kept above the content while a tab changes (css/layout.css, View Transitions). */
+    view-transition-name: pwa-install-banner;
 }
 
 @keyframes pwaBannerSlideUp {
