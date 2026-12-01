@@ -1434,6 +1434,10 @@ end of the body being the end of the connection. Two signed paths, GET and HEAD:
 
 ## SSE events
 
+Every SSE stream stays open while its client listens. After `SSE_KEEPALIVE_INTERVAL` seconds
+without an event (30 by default), `/sse/dashboard`, `/sse/{channel}` and `/player/state` write a
+`: ping` comment line; `/player/levels` writes one every 15 s. An SSE client ignores comment lines.
+
 The SSE stream at `/sse/dashboard` emits JSON events. Key event types:
 
 | Event type | Payload |

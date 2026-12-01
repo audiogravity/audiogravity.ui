@@ -331,7 +331,13 @@ class AudiogravityHandler(SimpleHTTPRequestHandler):
                 # Crucial for SSE: disable buffering
                 self.send_header('Cache-Control', 'no-cache')
                 self.send_header('X-Accel-Buffering', 'no')
-                self.send_header('Connection', 'keep-alive')
+                # The relayed body carries no length and no chunking, so only the
+                # connection closing tells the browser the stream has ended. Sent as
+                # keep-alive, it also made http.server keep the socket open once the
+                # core had closed its side: the browser's EventSource saw neither an
+                # end nor an error, never reconnected, and the screen froze on the
+                # last state it received (measured on a box through this proxy).
+                self.send_header('Connection', 'close')
                 self.end_headers()
                 
                 logger.info(f"Streaming SSE for {path}")

@@ -63,7 +63,15 @@ class _FakeSSEBackend(http.server.BaseHTTPRequestHandler):
         pass
 
     def do_GET(self):
-        if self.path.startswith("/sse"):
+        if self.path.startswith("/sse/ends"):
+            # A stream the core ends after one event, as it does when its
+            # heartbeat loop stops or when the core restarts.
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(_SSE_EVENT)
+            self.wfile.flush()
+        elif self.path.startswith("/sse"):
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream; charset=utf-8")
             self.end_headers()
@@ -144,6 +152,42 @@ def test_sse_is_streamed_immediately(proxy_port):
 
         assert b"event: connected" in body, f"event missing; received: {body!r}"
         assert elapsed < _CLIENT_DEADLINE_SECONDS
+    finally:
+        conn.close()
+
+
+def test_the_end_of_a_relayed_stream_reaches_the_client(proxy_port):
+    """A stream the core ends must end for the browser too.
+
+    The relayed response carries no length and no chunking: only closing the
+    connection tells the client the stream is over. Announced keep-alive, it was
+    left open and silent once the core had closed its side — the browser's
+    EventSource saw neither an end nor an error, never reconnected, and the
+    mini-player kept the track it last received (measured through the proxy on
+    a box: a ping, then nothing for over a minute).
+    """
+    conn = http.client.HTTPConnection("127.0.0.1", proxy_port, timeout=5)
+    try:
+        conn.request("GET", "/api/sse/ends")
+        sock = conn.sock
+        sock.settimeout(_CLIENT_DEADLINE_SECONDS)
+        resp = conn.getresponse()
+
+        assert resp.status == 200
+
+        body = b""
+        try:
+            while True:
+                line = resp.fp.readline()
+                if not line:
+                    break
+                body += line
+        except socket.timeout:
+            pytest.fail("the core ended the stream, the proxy kept the client's connection open")
+
+        assert b"event: connected" in body, f"event missing; received: {body!r}"
+        # What tells the client so: the body ends where the connection does.
+        assert resp.getheader("Connection", "").lower() == "close"
     finally:
         conn.close()
 
