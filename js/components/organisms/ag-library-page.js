@@ -1063,6 +1063,8 @@ export class AgLibraryPage extends LitElement {
     }
 
     async _fetchRoonZoneAndSwitch(sourceId) {
+        // BACKLOG: the first zone Roon lists, not the one playing on the box — see
+        // audiogravity.ops/BACKLOG.md ("Bibliothèque › Roon : « zone_id required »").
         try {
             const zones  = await getRoonZones();
             if (Array.isArray(zones) && zones.length > 0) {

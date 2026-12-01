@@ -567,6 +567,8 @@ export class AgLibraryBrowse extends LitElement {
 
     updated(changed) {
         // Reload on a source switch or when entering/leaving/changing artist mode.
+        // BACKLOG: a Roon zone change does not reload — see audiogravity.ops/BACKLOG.md
+        // ("Bibliothèque › Roon : « zone_id required »").
         if ((changed.has('sourceId') || changed.has('artistId')) && this.sourceId) {
             // For HRA the landing pill depends on the account; the last known
             // subscription state decides here, and _load() re-decides once the

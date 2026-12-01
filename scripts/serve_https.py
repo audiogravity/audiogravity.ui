@@ -352,6 +352,8 @@ class AudiogravityHandler(SimpleHTTPRequestHandler):
                         self.wfile.write(line)
                         if line == b'\r\n' or line == b'\n':
                             self.wfile.flush()
+                # BACKLOG: a backend timeout lands here too and is logged as a client
+                # leaving — see audiogravity.ops/BACKLOG.md ("Relais SSE de l'interface").
                 except (ConnectionResetError, BrokenPipeError, socket.error):
                     logger.info("Client disconnected from SSE stream")
             else:
