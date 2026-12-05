@@ -595,7 +595,9 @@ queue and change while a source plays or sits paused, so read them from every `P
   answers either with an error and stops the music. Both `true` until HQPlayer has named an
   entry.
 - `can_seek` — a length is known (`duration`). `false` on a live stream, and on AirPlay, whose
-  receiver cannot move within a track.
+  receiver cannot move within a track. On Roon, Roon's own word for the zone — `false` when Roon
+  gives none; a `seek` there succeeds only once Roon confirms it, and `elapsed` follows Roon's
+  position second by second while the zone plays.
 
 **`live`** — on the item and on each `sources[]` entry: what plays is a live broadcast — no
 end to count down to, no position to seek to, and `play` after a pause reopens the stream
