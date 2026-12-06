@@ -1285,6 +1285,19 @@ license server is unconfigured/unreachable. **License-independent** like
 (a cross-major jump stays a paid upgrade, never an auto-update). The backend only
 surfaces this — it performs no version comparison and downloads nothing on its own.
 
+**`POST /license/upload`** — multipart field `file`, a `.lic` of 8 KiB at most. Answers the
+same body as `GET /license/status`.
+
+- **400** `Invalid license file format.` — the file is not a JSON object (not JSON, not
+  text, or a JSON string, number or list).
+- **422** — refused, `detail` naming why: an ended term (with its date), another device, a
+  signature that does not verify, a missing or unreadable end date.
+- A licence bound to **another network card of the same box** is accepted: the box is known
+  by that card's identity from then on, so `device_id` in the answer — and in every
+  `/license/status` after it — can differ from the one before the upload.
+- `/license/online-status` is checked again before the answer, for 5 s at most; past that it
+  keeps its last result until the daily check.
+
 
 ### Editions — what a box without Pro is refused
 
