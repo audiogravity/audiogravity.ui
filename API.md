@@ -558,7 +558,7 @@ with the reason), DSD tracks in a longer list are left out.
 | GET | `/player/state/snapshot` | Current `PlayerState` (one-shot) |
 | GET | `/player/levels` | SSE stream of the level meter — the signal level of what the box's MPD plays, as the DAC plays it (below). Pro: **403** without it |
 | POST | `/player/control` | Transport command — body `{ action, value?, control_id?, source_id? }`. A refused command answers **503** rather than silently succeeding — refusals are truthful: no change was confirmed, and the SSE state published right after is the reference; see `/audio_pipeline/control` above. On a box without Pro: **403** when the command reaches Roon or HQPlayer — judged on the device it reaches, once resolved — and **403** with what to do when a `play` cannot sound: the box's own HQPlayer holds the DAC, or only streaming tracks are left in the queue it would play, the box's own or the network speaker's ([Editions](#editions--what-a-box-without-pro-is-refused)) |
-| POST | `/player/source` | Select the active source |
+| POST | `/player/source` | Select the active source — body `{ source_id, zone_id? }`. `zone_id` is the Roon zone chosen with Roon: the player shows it while the box plays no Roon zone of its own — even a zone of another device (`zone_elsewhere`) — until another source or zone is chosen, or the core restarts. Ignored for any other source |
 | GET | `/player/sleep-timer` | Current sleep-timer state |
 | POST | `/player/sleep-timer` | Arm the sleep timer (pause after N minutes) |
 | DELETE | `/player/sleep-timer` | Cancel the sleep timer |
@@ -630,6 +630,14 @@ the DAC.
 - Told for the box's own MPD only, a couple of seconds into the track, in a further `state`
   event; told again when the track starts over.
 - `null` for any other player, a PCM track, before it is told, or when it cannot be.
+
+**`zone_id` / `zone_display_name` / `zone_elsewhere`** — on `PlayerState`, Roon only: the zone
+shown and its name. The zone shown is the box's own — the one on its DAC —, else the zone chosen
+with `/player/source`, else none: never another room's for its rank in Roon's list.
+
+- `zone_elsewhere: true` — the zone shown plays on another device: `output_label` and
+  `signal_path` name the zone, never the box's DAC, and `output_connector` is `null`.
+- `false` otherwise, and for every other source.
 
 **`volume_on_dsd`** — on `PlayerState` (the active item) and on each `sources[]` entry: whether
 the player's own volume acts on the DSD track it plays — its slider, or a padlock in its place.

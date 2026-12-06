@@ -850,6 +850,55 @@ describe('ag-library-page — what the third review caught', () => {
 
 });
 
+describe('ag-library-page — the Roon zone the reader picks goes to the player', () => {
+    // The core shows the zone picked here while the box plays no Roon zone of its
+    // own, even another room's — and never a zone for its rank in Roon's list.
+    beforeEach(() => {
+        vi.clearAllMocks();
+        apiGet.mockResolvedValue([]);
+    });
+
+    it('a zone picked with Roon is posted with it', () => {
+        const el = makeEl();
+
+        el._onSourceChange({ detail: { sourceId: 'src_mono-sgen', zoneId: 'z-salon',
+                                       zoneDisplayName: 'Salon' } });
+
+        expect(apiPost).toHaveBeenCalledWith('/player/source',
+                                             { source_id: 'src_mono-sgen', zone_id: 'z-salon' });
+    });
+
+    it('under the other id Roon goes by too', () => {
+        const el = makeEl();
+
+        el._onSourceChange({ detail: { sourceId: 'src_roon', zoneId: 'z-salon' } });
+
+        expect(apiPost).toHaveBeenCalledWith('/player/source',
+                                             { source_id: 'src_roon', zone_id: 'z-salon' });
+    });
+
+    it('Roon picked without a zone names none, not the first one Roon lists', async () => {
+        // The library still browses through that first zone; the player must not
+        // take it for the reader's choice.
+        getRoonZones.mockResolvedValue([{ zone_id: 'z-first', display_name: 'Cuisine' }]);
+        const el = makeEl();
+
+        el._onSourceChange({ detail: { sourceId: 'src_mono-sgen' } });
+        await vi.waitFor(() => expect(apiPost).toHaveBeenCalled());
+
+        expect(apiPost).toHaveBeenCalledWith('/player/source', { source_id: 'src_mono-sgen' });
+        expect(el._zoneId).toBe('z-first');
+    });
+
+    it('another source carries no zone', () => {
+        const el = makeEl();
+
+        el._onSourceChange({ detail: { sourceId: 'src_radio' } });
+
+        expect(apiPost).toHaveBeenCalledWith('/player/source', { source_id: 'src_radio' });
+    });
+});
+
 describe('ag-library-page — what the fourth review caught', () => {
     beforeEach(() => vi.clearAllMocks());
 

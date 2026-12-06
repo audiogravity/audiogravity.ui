@@ -1056,7 +1056,12 @@ export class AgLibraryPage extends LitElement {
             this._zoneId         = zoneId;
             this._zoneDisplayName = zoneDisplayName;
             this._setView('browse');
-            apiPost('/player/source', { source_id: sourceId }).catch(err =>
+            // A Roon zone reaches this branch only when the reader picked it: the core
+            // shows it while the box plays no zone of its own, even another room's.
+            const body = this._isRoon(sourceId)
+                ? { source_id: sourceId, zone_id: zoneId }
+                : { source_id: sourceId };
+            apiPost('/player/source', body).catch(err =>
                 console.error('[library-page] set source failed:', err)
             );
         }
