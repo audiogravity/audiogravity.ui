@@ -52,7 +52,7 @@ import '../molecules/ag-playlist-details.js';
 import '../molecules/ag-playlist-page.js';
 import { requestPlaylistAdd } from '../molecules/ag-playlist-picker.js';
 import {
-    ROON_IDS, canAddToPlaylist, canCreatePlaylist, canOpenPlaylist,
+    ROON_IDS, ROON_ZONE_NEEDED, canAddToPlaylist, canCreatePlaylist, canOpenPlaylist, needsRoonZone,
 } from '../library-constants.js';
 
 const PAGE_SIZE = 50;
@@ -566,10 +566,12 @@ export class AgLibraryBrowse extends LitElement {
     }
 
     updated(changed) {
-        // Reload on a source switch or when entering/leaving/changing artist mode.
-        // BACKLOG: a Roon zone change does not reload — see audiogravity.ops/BACKLOG.md
-        // ("Bibliothèque › Roon : « zone_id required »").
-        if ((changed.has('sourceId') || changed.has('artistId')) && this.sourceId) {
+        // Reload on a source switch or when entering/leaving/changing artist mode — and
+        // on another Roon zone: Roon's albums are asked through a zone, and picking one
+        // in the sources reloaded nothing, so a grid refused for want of a zone stayed
+        // refused ("zone_id required for Roon") whatever zone was picked afterwards.
+        const zoneChanged = changed.has('zoneId') && this._isRoon;
+        if ((changed.has('sourceId') || changed.has('artistId') || zoneChanged) && this.sourceId) {
             // For HRA the landing pill depends on the account; the last known
             // subscription state decides here, and _load() re-decides once the
             // connection has answered — same expression both times, so the bar and
@@ -1069,6 +1071,10 @@ export class AgLibraryBrowse extends LitElement {
         if (this._isStreaming && !(this._isHighresaudio && !this._hraSubscribed)) {
             this._fav.load(this.sourceId);   // non-blocking — star state fills in
         }
+        // Without a zone the core refuses Roon's albums (400): nothing is asked, the
+        // grid emptied above stays empty and says what to do (render). A page still out
+        // for the zone left is dropped by the token when it answers.
+        if (needsRoonZone(this.sourceId, this.zoneId)) return;
         await loadWithState(this, async () => {
             const page = await this._fetchPage(0, refresh);
             if (token !== this._loadToken) return;   // superseded while we waited
@@ -2290,7 +2296,8 @@ export class AgLibraryBrowse extends LitElement {
             ${this._renderQobuzPlaylistGenres()}
             ${this._renderPlaylistGroups()}
 
-            ${_error ? html`<div class="lib-empty">Error: ${_error}</div>`
+            ${needsRoonZone(this.sourceId, this.zoneId) ? html`<div class="lib-empty">${ROON_ZONE_NEEDED}</div>`
+              : _error ? html`<div class="lib-empty">Error: ${_error}</div>`
               : _loading ? html`<div class="lib-loading">Loading…</div>`
               : awaitingGenre ? html`<div class="lib-empty">Choose a genre</div>`
               : awaitingGroup ? html`<div class="lib-empty">Choose a ${this._playlistKindLabel}</div>`

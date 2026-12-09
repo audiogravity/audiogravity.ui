@@ -541,3 +541,44 @@ describe('a card writes the format MPD plays', () => {
             .toBe('FLAC | 24bit | 96kHz');
     });
 });
+
+describe("a card writes the format Roon plays, the player's line", () => {
+    /** The card's format for a pipeline whose only service is the one given. */
+    function formatOf(service) {
+        const el = makeEl();
+        el.connectedCallback();
+        el._pipeline = {
+            nodes: [
+                {
+                    type: 'device', device_type: 'streamer', status: 'active',
+                    internal_services: [{ id: 'roonbridge', label: 'Roon Bridge' }], metadata: {},
+                },
+                { type: 'service', status: 'active', ...service },
+            ],
+        };
+        return el._getActiveStreams()[0].format;
+    }
+
+    const roon = (metadata) => ({ id: 'src_mono-sgen', name: 'Roon', metadata });
+
+    it('writes the rate alone, as the player does: Roon names no codec nor depth', () => {
+        expect(formatOf(roon({ service_id: 'mono-sgen', source_format: '44.1kHz' }))).toBe('44.1kHz');
+    });
+
+    it('writes a DSD as the player does', () => {
+        expect(formatOf(roon({ service_id: 'mono-sgen', source_format: 'DSD | DSD64' })))
+            .toBe('DSD | DSD64');
+    });
+
+    it('writes nothing while the core names nothing', () => {
+        expect(formatOf(roon({ service_id: 'mono-sgen' }))).toBeNull();
+        expect(formatOf(roon(undefined))).toBeNull();
+    });
+
+    it('leaves the other players written from their block', () => {
+        // AirPlay's line is not read off its node: with no block, it has none.
+        expect(formatOf({ id: 'src_shairport-sync', name: 'AirPlay',
+                          metadata: { service_id: 'shairport-sync',
+                                      source_format: 'ALAC | 16bit | 44.1kHz' } })).toBeNull();
+    });
+});

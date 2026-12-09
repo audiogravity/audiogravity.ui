@@ -22,6 +22,7 @@ import { LitElement, html, nothing } from 'lit';
 import { apiGet } from '../../api.js';
 import { coverUrl, loadWithState } from '../utils-lit.js';
 import { roonAction } from '../../library-api.js';
+import { ROON_ZONE_NEEDED } from '../library-constants.js';
 import { iconChevronRight, iconPlay } from '../../ag-icons.js';
 import '../atoms/ag-library-cover.js';
 import '../molecules/ag-library-browser-topbar.js';
@@ -214,7 +215,7 @@ export class AgLibraryRoonBrowser extends LitElement {
     render() {
         const { _loading, _error, _items, _levelTitle } = this;
 
-        if (!this.zoneId) return html`<div class="lib-empty">Select a Roon zone first</div>`;
+        if (!this.zoneId) return html`<div class="lib-empty">${ROON_ZONE_NEEDED}</div>`;
         if (_loading)     return html`<div class="lib-loading">Loading…</div>`;
         if (_error)       return html`<div class="lib-empty">Error: ${_error}</div>`;
 

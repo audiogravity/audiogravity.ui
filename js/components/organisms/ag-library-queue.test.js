@@ -13,6 +13,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 vi.mock('lit', () => ({
     LitElement: class {},
     html: (strings, ...values) => ({ strings, values }),
+    svg: (strings, ...values) => ({ strings, values }),
     nothing: null,
 }));
 // repeat() renders its items in order here; the key function is kept for the tests.
@@ -37,7 +38,9 @@ vi.mock('../utils-lit.js', async (importOriginal) => ({
     ...(await importOriginal()),
     coverUrl: () => '', fmtDuration: () => '',
 }));
-vi.mock('../library-constants.js', () => ({
+// The real Roon tests (needsRoonZone, ROON_ZONE_NEEDED): the queue's must be the browse's.
+vi.mock('../library-constants.js', async (importOriginal) => ({
+    ...(await importOriginal()),
     queueSourceLabel: () => 'Source',
     originLabel: (o) => ({ qobuz: 'Qobuz', radio: 'Radio', library: 'Library' }[o] || o),
 }));
@@ -53,7 +56,9 @@ vi.mock('../../library-api.js', () => ({
 }));
 const showToastMock = vi.fn();
 vi.mock('../../ui-helpers.js', () => ({ showToast: (...a) => showToastMock(...a) }));
-vi.mock('../../ag-icons.js', () => ({
+// The real icons under the queue's four markers: the real library-constants reads others.
+vi.mock('../../ag-icons.js', async (importOriginal) => ({
+    ...(await importOriginal()),
     iconPause: 'ICON-PAUSE', iconPlay: 'ICON-PLAY', iconArrowLeft: '', iconDragHandle: 'ICON-GRIP',
 }));
 vi.mock('../atoms/ag-library-cover.js', () => ({}));
@@ -1337,5 +1342,48 @@ describe('ag-library-queue — a queue that plays elsewhere (HQPlayer, a network
         await e._load();
         expect(apiGetMock).toHaveBeenCalled();
         expect(apiGetMock.mock.calls[0][0]).toContain('source_id=src_hqplayer');
+    });
+});
+
+describe('ag-library-queue — Roon without a zone', () => {
+    it('says to pick a zone rather than drawing an empty queue', () => {
+        const drawn = flat(el({ sourceId: 'src_roon', zoneId: '' }).render());
+
+        expect(drawn).toContain('Select a Roon zone first');
+        expect(drawn).not.toContain('Queue of');
+    });
+
+    it('under the other id Roon goes by too', () => {
+        expect(flat(el({ sourceId: 'src_mono-sgen', zoneId: '' }).render()))
+            .toContain('Select a Roon zone first');
+    });
+
+    it('with a zone, the queue is drawn as before', () => {
+        const drawn = flat(el({ sourceId: 'src_roon', zoneId: 'z', _queue: { items: [] } }).render());
+
+        expect(drawn).not.toContain('Select a Roon zone first');
+        expect(drawn).toContain('Queue of');
+    });
+
+    it.each(['src_roon', 'src_mono-sgen'])('%s: the core is asked nothing', async (sourceId) => {
+        // It refuses Roon's queue without a zone (400): asked, that refusal showed as an error.
+        apiGetMock.mockReset();
+
+        await el({ sourceId, zoneId: '', requestUpdate: vi.fn() })._load();
+
+        expect(apiGetMock).not.toHaveBeenCalled();
+    });
+
+    it('with a zone, the queue is asked through it', async () => {
+        apiGetMock.mockReset().mockResolvedValue({ items: [] });
+
+        await el({ sourceId: 'src_mono-sgen', zoneId: 'z', requestUpdate: vi.fn() })._load();
+
+        expect(apiGetMock.mock.calls[0][0]).toContain('zone_id=z');
+    });
+
+    it.each(['src_roon', 'src_mono-sgen'])('%s: the queue shown is the zone\'s, not the box\'s', (sourceId) => {
+        // An answer read for another queue than the one shown is dropped by this key.
+        expect(el({ sourceId, zoneId: 'z' })._queueKey()).toBe('roon:z');
     });
 });

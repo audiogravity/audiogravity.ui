@@ -3,7 +3,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { originBadge, originBadgeName, ORIGIN_LABELS, initOriginLabels, normalizeSearchSources, resolvePlayingSource, SOURCE_META, queueSourceLabel, SOURCE_MARKS, SOURCE_ICONS, ROON_IDS, PLAYLIST_EDIT_SOURCES, canAddToPlaylist, canOpenPlaylist, canEditPlaylist,
-    canCreatePlaylist } from './library-constants.js';
+    canCreatePlaylist, needsRoonZone } from './library-constants.js';
 
 vi.mock('../api.js', () => ({ apiGet: vi.fn() }));
 const { apiGet } = await import('../api.js');
@@ -473,5 +473,22 @@ describe('canOpenPlaylist / canEditPlaylist / canCreatePlaylist — a playlist\'
 
     it('creates on the sources it writes', () => {
         expect(canCreatePlaylist('src_highresaudio')).toBe(true);
+    });
+});
+
+describe('needsRoonZone — the one test of the browse, the search and the queue', () => {
+    // Roon is browsed, searched and queued through a zone; without one a view asks
+    // the core nothing and says ROON_ZONE_NEEDED.
+    it.each([
+        ['src_mono-sgen', '', true],
+        ['src_roon', null, true],
+        ['src_roon', undefined, true],
+        ['src_mono-sgen', 'z-box', false],
+        ['src_roon', 'z-box', false],
+        ['src_mpd', '', false],
+        ['src_qobuz', null, false],
+        [null, '', false],
+    ])('%s with zone %s: %s', (sourceId, zoneId, expected) => {
+        expect(needsRoonZone(sourceId, zoneId)).toBe(expected);
     });
 });

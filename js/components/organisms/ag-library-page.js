@@ -28,7 +28,7 @@ import { LitElement, html, nothing } from 'lit';
 import { apiGet, apiPost } from '../../api.js';
 import { getSnapshot, getRoonZones, subscribePlayerState } from '../../library-store.js';
 import { iconBack, iconQueue, iconRefresh, iconOutput, iconInfo } from '../../ag-icons.js';
-import { SOURCE_MARKS, SOURCE_META, normalizeSearchSources, resolvePlayingSource } from '../library-constants.js';
+import { ROON_IDS, SOURCE_MARKS, SOURCE_META, normalizeSearchSources, resolvePlayingSource } from '../library-constants.js';
 import { isLockedSource, openLicensePanel, proState } from '../../license-tiers.js';
 import { LicenseController } from '../../core/LicenseController.js';
 import '../molecules/ag-lib-tabbar.js';
@@ -620,6 +620,10 @@ export class AgLibraryPage extends LitElement {
             this._outputsSourceId = state.source_id;
             if (state.zone_id) this._zoneId = state.zone_id;
             this._zoneDisplayName = state.zone_display_name || '';
+            // Roon playing on the box's card with no zone of the box known (two DACs
+            // of one model, a name Roon makes another way): the zone the page takes
+            // on its own, as on the other paths — a zone the reader picked is kept.
+            if (!this._zoneId && this._isRoon(adopt)) await this._adoptRoonZone();
             if (this._isUpnp(adopt)) {
                 // A media server is browsed by ADDRESS, and no player state carries
                 // one — fetch it and open the server, the path the banner's Switch
@@ -951,21 +955,7 @@ export class AgLibraryPage extends LitElement {
         // suppresses. For Roon we still resolve a zone_id — several views read it.
         // We don't POST /player/source here: this is a navigation, not a switch.
         if (source_id && source_id !== this._outputsSourceId) {
-            if (this._isRoon(source_id)) {
-                try {
-                    const zones = await getRoonZones();
-                    if (Array.isArray(zones) && zones.length > 0) {
-                        this._zoneId          = zones[0].zone_id;
-                        this._zoneDisplayName = zones[0].display_name || '';
-                    } else {
-                        this._zoneId          = '';
-                        this._zoneDisplayName = '';
-                    }
-                } catch (_) {
-                    this._zoneId          = '';
-                    this._zoneDisplayName = '';
-                }
-            }
+            if (this._isRoon(source_id)) await this._adoptRoonZone();
             this._outputsSourceId = source_id;
         }
         this._navigate(view);
@@ -979,7 +969,7 @@ export class AgLibraryPage extends LitElement {
     }
 
     _isRoon(sourceId) {
-        return sourceId === 'src_mono-sgen' || sourceId === 'src_roon';
+        return ROON_IDS.has(sourceId);
     }
 
     _isUpnp(sourceId) {
@@ -1068,27 +1058,65 @@ export class AgLibraryPage extends LitElement {
     }
 
     async _fetchRoonZoneAndSwitch(sourceId) {
-        // BACKLOG: the first zone Roon lists, not the one playing on the box — see
-        // audiogravity.ops/BACKLOG.md ("Bibliothèque › Roon : « zone_id required »").
-        try {
-            const zones  = await getRoonZones();
-            if (Array.isArray(zones) && zones.length > 0) {
-                this._zoneId          = zones[0].zone_id;
-                this._zoneDisplayName = zones[0].display_name || '';
-            } else {
-                this._zoneId          = '';
-                this._zoneDisplayName = '';
-            }
-        } catch (_) {
-            this._zoneId = '';
-            this._zoneDisplayName = '';
-        }
+        await this._adoptRoonZone();
         this._sourceId = sourceId;
         this._outputsSourceId = sourceId;   // see _onSourceChange — Roon steers roonbridge
         this._setView('browse');
         apiPost('/player/source', { source_id: sourceId }).catch(err =>
             console.error('[library-page] set source failed:', err)
         );
+    }
+
+    /**
+     * Take the Roon zone the library goes through, when the page has to choose it.
+     *
+     * Roon picked without a zone, the banner's Switch, the fullscreen player
+     * opening the outputs and Roon adopted from a player state naming no zone land
+     * here (_chooseRoonZone says which zone). Nothing is posted: the reader named no
+     * zone, so the player is not told one was chosen — that is _onSourceChange's,
+     * when a zone is picked in the sources.
+     *
+     * The zones are asked afresh: the store keeps them a minute, and a zone started
+     * meanwhile, read as stopped, lost to the first zone listed. One request, on a
+     * gesture or an arrival — or the answer to one already on its way, which the
+     * store hands on rather than asking twice: it left a moment ago.
+     *
+     * @returns {Promise<void>}
+     */
+    async _adoptRoonZone() {
+        const [zones, state] = await Promise.all([
+            getRoonZones({ force: true }).catch(() => []),
+            getSnapshot().catch(() => null),
+        ]);
+        const zone = this._chooseRoonZone(Array.isArray(zones) ? zones : [], state);
+        this._zoneId          = zone?.zone_id ?? '';
+        this._zoneDisplayName = zone?.display_name ?? '';
+    }
+
+    /**
+     * The zone to go through among Roon's, when the reader named none.
+     *
+     * The zone the player shows first — the box's own, or the one chosen with the
+     * source (API.md, `zone_id` on PlayerState) —, then a zone that plays, and the
+     * first one Roon lists only after both: taken first, it sent the library to
+     * another room's zone (Salon) while the music played on the box's.
+     *
+     * @param {Array<{zone_id: string, display_name?: string, state?: string}>} zones -
+     *   The zones Roon lists (`GET /library/roon-zones`).
+     * @param {?{zone_id?: string, zone_display_name?: string}} state - The player state.
+     * @returns {?{zone_id: string, display_name: string}} The zone, or null when the
+     *   player shows none and Roon lists none.
+     */
+    _chooseRoonZone(zones, state) {
+        if (state?.zone_id) {
+            const listed = zones.find(z => z.zone_id === state.zone_id);
+            return {
+                zone_id:      state.zone_id,
+                display_name: state.zone_display_name || listed?.display_name || '',
+            };
+        }
+        const zone = zones.find(z => z.state === 'playing') ?? zones[0];
+        return zone ? { zone_id: zone.zone_id, display_name: zone.display_name || '' } : null;
     }
 
 

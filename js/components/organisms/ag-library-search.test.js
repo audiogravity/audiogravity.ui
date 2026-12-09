@@ -347,3 +347,98 @@ describe('ag-library-search — the Pro sources on a Starter box', () => {
         expect(search.dispatchEvent).toHaveBeenCalledOnce();
     });
 });
+
+describe('ag-library-search — Roon is searched through a zone', () => {
+    beforeEach(() => apiGetMock.mockReset().mockResolvedValue([]));
+
+    it('without a zone nothing is asked, and the search says to pick one', async () => {
+        const host = el({ sourceId: 'src_mono-sgen', zoneId: '', _query: 'queen',
+                          _results: { artists: [{ id: 'old' }] } });
+
+        await host._search();
+
+        expect(apiGetMock).not.toHaveBeenCalled();
+        expect(host._results).toBeNull();
+        expect(host._error).toBe('Select a Roon zone first');
+        expect(flat(host.render())).toContain('Select a Roon zone first');
+    });
+
+    it('with a zone the search goes through it', async () => {
+        await el({ sourceId: 'src_mono-sgen', zoneId: 'z-box', _query: 'queen' })._search();
+
+        expect(lastUrl()).toContain('zone_id=z-box');
+    });
+
+    it('a search refused for want of a zone is asked again once one is picked', () => {
+        const host = el({ sourceId: 'src_roon', zoneId: 'z-box', _query: 'queen' });
+        host._search = vi.fn();
+
+        host.updated(new Map([['zoneId', '']]));
+
+        expect(host._search).toHaveBeenCalledTimes(1);
+    });
+
+    it('a zone change disarms the typing still pending: the search is asked once', () => {
+        // Left armed, the keystroke's timer asked the core the same search a second
+        // time, through the same zone (review, 2026-12-09).
+        vi.useFakeTimers();
+        const host = el({ sourceId: 'src_mono-sgen', zoneId: 'z-box', _query: 'queen' });
+        host._search = vi.fn();
+        host._onInput({ target: { value: 'queen' } });
+
+        host.updated(new Map([['zoneId', '']]));
+        vi.runAllTimers();
+
+        expect(host._search).toHaveBeenCalledTimes(1);
+        vi.useRealTimers();
+    });
+
+    it('nothing is asked on a zone change with no search standing', () => {
+        const host = el({ sourceId: 'src_mono-sgen', zoneId: 'z-box', _query: '  ' });
+        host._search = vi.fn();
+
+        host.updated(new Map([['zoneId', '']]));
+
+        expect(host._search).not.toHaveBeenCalled();
+    });
+
+    it('a zone change on another source asks nothing', () => {
+        const host = el({ sourceId: 'src_qobuz', zoneId: '', _query: 'queen' });
+        host._search = vi.fn();
+
+        host.updated(new Map([['zoneId', 'z-box']]));
+
+        expect(host._search).not.toHaveBeenCalled();
+    });
+
+    // The value bound to a row's @row-click: its drill-down, or null when the row is inert.
+    const rowClick = (tpl) => tpl.values[tpl.strings.findIndex(s => s.trimEnd().endsWith('@row-click='))];
+
+    it.each(['src_roon', 'src_mono-sgen'])('%s: an artist found stays inert, under either id', (sourceId) => {
+        // Roon's search keys are its session's: drilled on the browse, they opened a wrong node.
+        const tpl = el({ sourceId, zoneId: 'z-box' })._renderRow({ id: 'a1', name: 'Queen' }, 'artist');
+
+        expect(rowClick(tpl)).toBeNull();
+    });
+
+    it('an artist found in the library opens its albums', () => {
+        const tpl = el({ sourceId: 'src_mpd' })._renderRow({ id: 'a1', name: 'Queen' }, 'artist');
+
+        expect(rowClick(tpl)).toBeTypeOf('function');
+    });
+
+    it('a search still out when the zone goes is dropped when it answers', async () => {
+        let answer;
+        apiGetMock.mockReturnValueOnce(new Promise((res) => { answer = res; }));
+        const host = el({ sourceId: 'src_mono-sgen', zoneId: 'z-box', _query: 'queen' });
+        const first = host._search();
+        host.zoneId = '';
+        await host._search();
+
+        answer({ artists: [{ id: 'from-the-zone-left' }], albums: [], tracks: [] });
+        await first;
+
+        expect(host._results).toBeNull();
+        expect(host._error).toBe('Select a Roon zone first');
+    });
+});

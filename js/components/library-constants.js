@@ -9,6 +9,27 @@ import { apiGet } from '../api.js';
 
 export const ROON_IDS = new Set(['src_mono-sgen', 'src_roon']);
 
+/**
+ * What a Roon view says when it has no zone to ask through. The core takes Roon's
+ * albums, search, queue and browse through a zone and refuses them without one
+ * (400, "zone_id required for Roon"): a view without a zone asks nothing and says
+ * this, rather than showing that refusal as an error.
+ */
+export const ROON_ZONE_NEEDED = 'Select a Roon zone first';
+
+/**
+ * Whether a library view is on Roon with no zone to ask through: it then asks the
+ * core nothing and says ROON_ZONE_NEEDED. The one test of the browse, the search and
+ * the queue.
+ *
+ * @param {?string} sourceId - The source the view shows.
+ * @param {?string} zoneId - The Roon zone it goes through, if any.
+ * @returns {boolean} True for a Roon source with no zone.
+ */
+export function needsRoonZone(sourceId, zoneId) {
+    return ROON_IDS.has(sourceId) && !zoneId;
+}
+
 export const SOURCE_LABELS = {
     'src_mono-sgen': 'Roon',
     src_roon: 'Roon',
