@@ -60,7 +60,7 @@ import { LitElement, html, nothing } from 'lit';
 import { repeat } from 'lit/directives/repeat.js';
 import { apiGet, apiPost } from '../../api.js';
 import { coverUrl, fmtDuration, loadWithState, trackTitle } from '../utils-lit.js';
-import { queueSourceLabel, originLabel } from '../library-constants.js';
+import { ROON_IDS, ROON_ZONE_NEEDED, needsRoonZone, queueSourceLabel, originLabel } from '../library-constants.js';
 import { moveQueueItem, playOutputQueueItem, playQueueItem, removeQueueItem } from '../../library-api.js';
 import { showToast } from '../../ui-helpers.js';
 import { iconPause, iconPlay, iconArrowLeft, iconDragHandle } from '../../ag-icons.js';
@@ -309,7 +309,7 @@ export class AgLibraryQueue extends LitElement {
     }
 
     _isRoon() {
-        return this.sourceId === 'src_roon' || this.sourceId === 'src_mono-sgen';
+        return ROON_IDS.has(this.sourceId);
     }
 
     /**
@@ -561,7 +561,7 @@ export class AgLibraryQueue extends LitElement {
 
     async _load() {
         if (!this.sourceId) return;
-        if (this._isRoon() && !this.zoneId) return;
+        if (needsRoonZone(this.sourceId, this.zoneId)) return;
         // Held, a reading would be read for nothing — the whole queue, on the box — and
         // thrown away: it is asked again once the hold is over.
         if (this._holding()) {
@@ -737,6 +737,9 @@ export class AgLibraryQueue extends LitElement {
 
     render() {
         if (!this.sourceId) return html`<div class="lib-empty">Select a source</div>`;
+        // Roon holds a queue per zone, and none is read without one (_load): saying so
+        // beats an empty "Queue of Roon" that reads as a queue with nothing in it.
+        if (needsRoonZone(this.sourceId, this.zoneId)) return html`<div class="lib-empty">${ROON_ZONE_NEEDED}</div>`;
         // Only while there is nothing to show: a list read again stays on screen.
         if (this._loading && !this._queue) return html`<div class="lib-loading">Loading…</div>`;
 

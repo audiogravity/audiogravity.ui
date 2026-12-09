@@ -2512,3 +2512,110 @@ describe('ag-library-browse — _loadMore tells whether a page landed', () => {
         expect(el._fetchPage).not.toHaveBeenCalled();
     });
 });
+
+describe('ag-library-browse — Roon goes through a zone', () => {
+    // Seen on the box Roon Server: "ERROR: ZONE_ID REQUIRED FOR ROON" in the grid, and
+    // picking a zone in the sources afterwards reloaded nothing.
+    const stubbed = (over = {}) => {
+        const el = makeEl({ sourceId: 'src_mono-sgen', zoneId: 'z-box', ...over });
+        el._syncObserver = () => {};
+        el._detachObserver = () => {};
+        el._abandonRefresh = () => {};
+        for (const k of ['_edges', '_genreEdges', '_playlistEdges', '_shelfEdges', '_entryEdges']) {
+            el[k] = { attach() {}, measure() {} };
+        }
+        el.querySelector = () => null;
+        return el;
+    };
+
+    beforeEach(() => apiGetMock.mockReset().mockResolvedValue([]));
+
+    it('another zone picked for Roon reloads the grid', async () => {
+        const el = stubbed();
+        el._load = vi.fn();
+
+        el.updated(new Map([['zoneId', 'z-salon']]));
+        await Promise.resolve();
+
+        expect(el._load).toHaveBeenCalledTimes(1);
+    });
+
+    it('a zone change on another source reloads nothing', async () => {
+        const el = stubbed({ sourceId: 'src_qobuz' });
+        el._load = vi.fn();
+
+        el.updated(new Map([['zoneId', 'z-salon']]));
+        await Promise.resolve();
+
+        expect(el._load).not.toHaveBeenCalled();
+    });
+
+    it('a source and its zone arriving together load once', async () => {
+        const el = stubbed();
+        el._load = vi.fn();
+
+        el.updated(new Map([['sourceId', 'src_mpd'], ['zoneId', '']]));
+        await Promise.resolve();
+
+        expect(el._load).toHaveBeenCalledTimes(1);
+    });
+
+    it('without a zone nothing is asked, and the grid is emptied', async () => {
+        const { loadWithState } = await import('../utils-lit.js');
+        loadWithState.mockClear();
+        const el = stubbed({ zoneId: '', _albums: [{ id: 'a' }], _offset: 1, _hasMore: true });
+
+        await el._load();
+
+        expect(loadWithState).not.toHaveBeenCalled();
+        expect(apiGetMock).not.toHaveBeenCalled();
+        expect(el._albums).toEqual([]);
+        expect(el._hasMore).toBe(false);
+    });
+
+    it('with a zone the albums are asked through it', async () => {
+        const { loadWithState } = await import('../utils-lit.js');
+        loadWithState.mockImplementationOnce(async (_host, fn) => fn());
+        const el = stubbed();
+
+        await el._load();
+
+        expect(apiGetMock.mock.calls[0][0]).toContain('zone_id=z-box');
+    });
+
+    it('a page still out for the zone left is dropped when it answers', async () => {
+        const { loadWithState } = await import('../utils-lit.js');
+        let answer;
+        apiGetMock.mockReturnValueOnce(new Promise((res) => { answer = res; }));
+        loadWithState.mockImplementationOnce(async (_host, fn) => fn());
+        const el = stubbed();
+        const first = el._load();
+        el.zoneId = '';
+        await el._load();
+
+        answer([{ id: 'from-salon' }]);
+        await first;
+
+        expect(el._albums).toEqual([]);
+    });
+
+    it('the grid says to pick a zone, rather than showing the refusal', () => {
+        const el = stubbed({ zoneId: '', _albums: [], _error: 'zone_id required for Roon',
+                             _filter: 'all', _genres: [], _openedPlaylist: null });
+
+        const drawn = text(el.render());
+
+        expect(drawn).toContain('Select a Roon zone first');
+        expect(drawn).not.toContain('Error:');
+    });
+
+    it('with a zone the grid draws as before', () => {
+        const el = stubbed({ _albums: [], _error: null, _loading: true,
+                             _filter: 'all', _genres: [], _openedPlaylist: null });
+
+        const drawn = text(el.render());
+
+        expect(drawn).not.toContain('Select a Roon zone first');
+        expect(drawn).toContain('Loading…');
+    });
+});

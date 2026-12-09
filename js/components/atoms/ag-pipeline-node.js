@@ -332,8 +332,9 @@ export const renderPipelineNode = (node) => {
                         // Same split: the disc, then its label.
                         const npFill = isPlaying ? 'var(--color-success)' : 'var(--color-warning)';
                         const npInk = isPlaying ? 'var(--color-success-text)' : 'var(--color-warning-text)';
-                        // Same label as a service row: the server's block has the same fields.
-                        const npFmt = serviceFormatLabel(nowPlaying);
+                        // Roon's track, in the player's own words (the core's
+                        // roon_source_format): the rate alone, or the DSD.
+                        const npFmt = nowPlaying.source_format || null;
                         const npVol = nowPlaying.volume != null ? `${nowPlaying.volume}%` : null;
                         const npRight = [npFmt, npVol].filter(Boolean).join('  ');
                         const npTitle = _truncate(nowPlaying.title, 24, '—') || '—';

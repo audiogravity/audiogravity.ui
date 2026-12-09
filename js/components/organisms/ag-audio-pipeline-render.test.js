@@ -152,6 +152,16 @@ describe('the node detail panel renders', () => {
         expect(() => open({ id: 'n', name: 'n', status: 'active', type: 'sink' })._renderNodeDetailPanel())
             .not.toThrow();
     });
+
+    it("writes Roon's track on the server in the player's own words", () => {
+        const server = (nowPlaying) => JSON.stringify(open({
+            id: 'music_server_01', name: 'Mac mini', status: 'active', type: 'device',
+            device_type: 'server', metadata: { now_playing: { title: 'So What', ...nowPlaying } },
+        })._renderNodeDetailPanel());
+        expect(server({ source_format: '44.1kHz' })).toContain('44.1kHz');
+        // The codec it once showed there was a guess: no field of the block stands for it.
+        expect(server({ format: 'FLAC' })).not.toContain('FLAC');
+    });
 });
 
 describe('the press on a touch screen reaches the diagram\'s buttons', () => {

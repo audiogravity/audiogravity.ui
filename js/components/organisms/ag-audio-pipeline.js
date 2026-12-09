@@ -1353,9 +1353,10 @@ export class AgAudioPipeline extends LitElement {
             ${node.metadata?.now_playing?.title ? html`
                 <div class="ndp-section">
                     <div class="ndp-section-title">Now Playing</div>
+                    <!-- BACKLOG: these lines are spaced by literal margins off the spacing scale. See /BACKLOG.md. -->
                     <div style="font-size: var(--font-size-xs); color: var(--text-primary); margin-bottom: 2px;">${node.metadata.now_playing.title}</div>
                     ${node.metadata.now_playing.artist ? html`<div style="font-size: var(--font-size-xxs); color: var(--text-secondary); margin-bottom: 2px;">${node.metadata.now_playing.artist}</div>` : ''}
-                    ${node.metadata.now_playing.format ? html`<div style="font-size: var(--font-size-xxs); color: var(--color-success-text); margin-top: 3px;">${node.metadata.now_playing.format}</div>` : ''}
+                    ${node.metadata.now_playing.source_format ? html`<div style="font-size: var(--font-size-xxs); color: var(--color-success-text); margin-top: 3px;">${node.metadata.now_playing.source_format}</div>` : ''}
                 </div>
             ` : ''}
         `;

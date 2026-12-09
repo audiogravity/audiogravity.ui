@@ -35,7 +35,9 @@ vi.mock('../../library-store.js', () => ({
     getRoonZones: vi.fn(async () => []),
     subscribePlayerState: vi.fn(() => () => {}),
 }));
-vi.mock('../library-constants.js', () => ({
+vi.mock('../library-constants.js', async (importOriginal) => ({
+    // The real Roon ids: which source is Roon is the browse's and the queue's answer too.
+    ROON_IDS: (await importOriginal()).ROON_IDS,
     SOURCE_MARKS: {},
     // Only the rows these tests reason about. The page reads `group` off this
     // table for both halves of the banner's question — what plays, and what the
@@ -896,6 +898,185 @@ describe('ag-library-page — the Roon zone the reader picks goes to the player'
         el._onSourceChange({ detail: { sourceId: 'src_radio' } });
 
         expect(apiPost).toHaveBeenCalledWith('/player/source', { source_id: 'src_radio' });
+    });
+});
+
+describe('ag-library-page — the zone the page takes when the reader named none', () => {
+    // Seen on the box Roon Server: the page took the first zone Roon lists (Salon)
+    // while the music played on the box's own zone.
+    const SALON = { zone_id: 'z-salon', display_name: 'Salon', state: 'stopped' };
+    const BOX   = { zone_id: 'z-box', display_name: 'Heed Abacus', state: 'playing' };
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        apiGet.mockResolvedValue([]);
+        getSnapshot.mockResolvedValue(null);
+        getRoonZones.mockResolvedValue([]);
+        document.querySelector = () => null;
+    });
+
+    it('the zone the player shows comes first, ahead of the first one listed', async () => {
+        getRoonZones.mockResolvedValue([SALON, { ...BOX, state: 'paused' }]);
+        getSnapshot.mockResolvedValue({ source_id: 'src_mono-sgen', zone_id: 'z-box',
+                                        zone_display_name: 'Heed Abacus' });
+        const el = makeEl();
+
+        await el._fetchRoonZoneAndSwitch('src_mono-sgen');
+
+        expect(el._zoneId).toBe('z-box');
+        expect(el._zoneDisplayName).toBe('Heed Abacus');
+    });
+
+    it('the player\'s zone is taken even before Roon\'s list holds it', async () => {
+        // The list is kept a while (library-store); the player state is live.
+        getRoonZones.mockResolvedValue([SALON]);
+        getSnapshot.mockResolvedValue({ zone_id: 'z-new', zone_display_name: 'Kitchen' });
+        const el = makeEl();
+
+        await el._fetchRoonZoneAndSwitch('src_mono-sgen');
+
+        expect(el._zoneId).toBe('z-new');
+        expect(el._zoneDisplayName).toBe('Kitchen');
+    });
+
+    it('its name comes from the list when the player state names none', async () => {
+        getRoonZones.mockResolvedValue([SALON, BOX]);
+        getSnapshot.mockResolvedValue({ zone_id: 'z-box' });
+        const el = makeEl();
+
+        await el._fetchRoonZoneAndSwitch('src_mono-sgen');
+
+        expect(el._zoneDisplayName).toBe('Heed Abacus');
+    });
+
+    it('without a zone in the player, a zone that plays comes first', async () => {
+        getRoonZones.mockResolvedValue([SALON, BOX]);
+        const el = makeEl();
+
+        await el._fetchRoonZoneAndSwitch('src_mono-sgen');
+
+        expect(el._zoneId).toBe('z-box');
+        expect(el._zoneDisplayName).toBe('Heed Abacus');
+    });
+
+    it('a paused zone is no zone that plays: the first one listed stays the last resort', async () => {
+        getRoonZones.mockResolvedValue([SALON, { ...BOX, state: 'paused' }]);
+        const el = makeEl();
+
+        await el._fetchRoonZoneAndSwitch('src_mono-sgen');
+
+        expect(el._zoneId).toBe('z-salon');
+    });
+
+    it('no zone at all when Roon lists none and the player shows none', async () => {
+        const el = makeEl({ _zoneId: 'z-old', _zoneDisplayName: 'Old' });
+
+        await el._fetchRoonZoneAndSwitch('src_mono-sgen');
+
+        expect(el._zoneId).toBe('');
+        expect(el._zoneDisplayName).toBe('');
+    });
+
+    it('a store that fails leaves no zone, and the switch still happens', async () => {
+        getRoonZones.mockRejectedValue(new Error('down'));
+        getSnapshot.mockRejectedValue(new Error('down'));
+        const el = makeEl();
+
+        await el._fetchRoonZoneAndSwitch('src_mono-sgen');
+
+        expect(el._zoneId).toBe('');
+        expect(el._sourceId).toBe('src_mono-sgen');
+    });
+
+    it('the player\'s zone stays unposted: the reader did not pick it', async () => {
+        getRoonZones.mockResolvedValue([SALON, BOX]);
+        getSnapshot.mockResolvedValue({ zone_id: 'z-box' });
+        const el = makeEl();
+
+        await el._fetchRoonZoneAndSwitch('src_mono-sgen');
+
+        expect(apiPost).toHaveBeenCalledWith('/player/source', { source_id: 'src_mono-sgen' });
+    });
+
+    it('the fullscreen player opening the outputs takes the same zone', async () => {
+        getRoonZones.mockResolvedValue([SALON, BOX]);
+        const el = makeEl({ _outputsSourceId: 'src_mpd' });
+
+        await el._onLibGoto({ detail: { view: 'outputs', source_id: 'src_mono-sgen' } });
+
+        expect(el._zoneId).toBe('z-box');
+        expect(el._outputsSourceId).toBe('src_mono-sgen');
+    });
+
+    it('the zones are asked afresh, not read from the store\'s list a minute old', async () => {
+        // A zone started within that minute was read as stopped, and lost to the
+        // first zone listed (review, 2026-12-09).
+        getRoonZones.mockResolvedValue([SALON, BOX]);
+        const el = makeEl();
+
+        await el._fetchRoonZoneAndSwitch('src_mono-sgen');
+
+        expect(getRoonZones).toHaveBeenCalledWith({ force: true });
+    });
+
+    // Arriving on the page while Roon plays on the box's card, with no zone of the box
+    // known to the player (two DACs of one model, a name Roon makes another way): the
+    // page took no zone and said "Select a Roon zone first" (review, 2026-12-09).
+    const ROON_PLAYS = {
+        source_id: 'src_mono-sgen',
+        sources: [{ source_id: 'src_mono-sgen', kind: 'roon', selectable: true }],
+    };
+    const ROON = { id: 'src_mono-sgen', group: 'roon', label: 'Roon' };
+
+    it('arriving while Roon plays and the player names no zone, the page takes the one that plays', async () => {
+        getSnapshot.mockResolvedValue(ROON_PLAYS);
+        resolvePlayingSource.mockReturnValue(ROON);
+        getRoonZones.mockResolvedValue([SALON, BOX]);
+        const el = makeEl();
+
+        await el._syncActiveSource({ navigate: true });
+
+        expect(el._sourceId).toBe('src_mono-sgen');
+        expect(el._zoneId).toBe('z-box');
+        expect(el._zoneDisplayName).toBe('Heed Abacus');
+    });
+
+    it('an arrival keeps a zone the reader picked', async () => {
+        getSnapshot.mockResolvedValue(ROON_PLAYS);
+        resolvePlayingSource.mockReturnValue(ROON);
+        getRoonZones.mockResolvedValue([SALON, BOX]);
+        const el = makeEl({ _zoneId: 'z-salon' });
+
+        await el._syncActiveSource({ navigate: true });
+
+        expect(el._zoneId).toBe('z-salon');
+        expect(getRoonZones).not.toHaveBeenCalled();
+    });
+
+    it('an arrival takes the zone the player names, without asking Roon\'s list', async () => {
+        getSnapshot.mockResolvedValue({ ...ROON_PLAYS, zone_id: 'z-box', zone_display_name: 'Heed Abacus' });
+        resolvePlayingSource.mockReturnValue(ROON);
+        const el = makeEl();
+
+        await el._syncActiveSource({ navigate: true });
+
+        expect(el._zoneId).toBe('z-box');
+        expect(getRoonZones).not.toHaveBeenCalled();
+    });
+
+    it('an arrival on another source takes no Roon zone', async () => {
+        getSnapshot.mockResolvedValue({
+            source_id: 'src_mpd',
+            sources: [{ source_id: 'src_mpd', kind: 'library', selectable: true }],
+        });
+        resolvePlayingSource.mockReturnValue({ id: 'src_mpd', group: 'mpd', label: 'Local Library' });
+        getRoonZones.mockResolvedValue([SALON, BOX]);
+        const el = makeEl();
+
+        await el._syncActiveSource({ navigate: true });
+
+        expect(el._zoneId).toBe('');
+        expect(getRoonZones).not.toHaveBeenCalled();
     });
 });
 

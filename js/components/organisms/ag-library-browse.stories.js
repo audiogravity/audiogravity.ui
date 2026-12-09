@@ -145,6 +145,18 @@ export const LocalLibraryRefreshing = {
 /** Streaming source (Qobuz): the five shelves, and favorite stars on the grid. */
 export const Streaming = { render: () => mount('src_qobuz') };
 
+/**
+ * Roon with no zone to go through: nothing is asked — the core would refuse it — and
+ * the grid says what to do, where it showed "Error: zone_id required for Roon".
+ */
+export const RoonWithoutZone = {
+    render: () => mount('src_mono-sgen'),
+    play: standsOn((el) => {
+        expect(el.querySelector('.lib-empty').textContent).toBe('Select a Roon zone first');
+        expect(el.querySelectorAll('ag-library-cover').length).toBe(0);
+    }),
+};
+
 /** Qobuz Shelves: the nine catalogue shelves on the strip below the pill. */
 export const QobuzShelves = {
     render: () => mount('src_qobuz', {

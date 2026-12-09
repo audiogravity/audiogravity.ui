@@ -1,4 +1,5 @@
 import { html } from 'lit';
+import { expect } from 'storybook/test';
 import { renderPipelineNode } from './ag-pipeline-node.js';
 
 export default {
@@ -132,4 +133,32 @@ InactiveService.args = {
     status: 'inactive',
     x: 100,
     y: 100
+};
+
+/**
+ * Roon's track on the server, in the player's own words: the rate alone, as the core
+ * composes it (roon_source_format) — Roon names neither the codec nor the track's depth,
+ * and the codec once shown here was a guess.
+ */
+export const RoonServerTrack = Template.bind({});
+RoonServerTrack.args = {
+    name: 'Mac mini',
+    type: 'device',
+    device_type: 'server',
+    status: 'active',
+    manufacturer: 'Apple',
+    model: 'Mac mini',
+    x: 100,
+    y: 50,
+    metadata: {
+        now_playing: { title: 'So What', artist: 'Miles Davis', state: 'playing',
+                       source_format: '44.1kHz', volume: 32 },
+    },
+    outputs: [{ id: 'eth', label: 'Ethernet', connector: 'rj45', active: true }],
+};
+RoonServerTrack.play = async ({ canvasElement }) => {
+    const texts = [...canvasElement.querySelectorAll('text')].map((t) => t.textContent);
+    expect(texts).toContain('So What');
+    expect(texts).toContain('44.1kHz  32%');
+    expect(texts.join(' ')).not.toContain('FLAC');
 };

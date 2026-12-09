@@ -20,7 +20,7 @@ import { coverUrl, loadWithState } from '../utils-lit.js';
 import { queueItem, queueWithFeedback, playWithFeedback } from '../../library-api.js';
 import { FavoritesController } from '../../core/FavoritesController.js';
 import { iconSearch } from '../../ag-icons.js';
-import { canAddToPlaylist } from '../library-constants.js';
+import { ROON_IDS, ROON_ZONE_NEEDED, canAddToPlaylist, needsRoonZone } from '../library-constants.js';
 import { isLockedSource, openLicensePanel } from '../../license-tiers.js';
 import '../atoms/ag-pro-lock.js';
 import '../molecules/ag-library-list-row.js';
@@ -109,6 +109,14 @@ export class AgLibrarySearch extends LitElement {
         // answers both from one cache. Read on every arrival at HRA: an account
         // change invalidates that cache, so coming back re-asks.
         if (changed.has('sourceId') && this._isHighresaudio) this._loadHraConnection();
+        // Roon is searched through a zone. A search standing when another zone is
+        // picked is asked again through it — the one refused for want of a zone first
+        // among them, which otherwise kept saying so after a zone was picked. Typing
+        // still pending is that same search: left armed it would ask the core twice.
+        if (changed.has('zoneId') && ROON_IDS.has(this.sourceId) && this._query.trim()) {
+            clearTimeout(this._debounce);
+            this._search();
+        }
     }
 
     /** @private Read whether the account may search the catalogue. */
@@ -234,6 +242,15 @@ export class AgLibrarySearch extends LitElement {
                         + 'under Vault.';
             return;
         }
+        // Same: without a zone the core refuses a Roon search (400), which showed as
+        // "zone_id required for Roon". A search still out for the zone left is dropped
+        // when it answers — it no longer answers what is asked.
+        if (needsRoonZone(this.sourceId, this.zoneId)) {
+            ++this._searchToken;
+            this._results = null;
+            this._error = ROON_ZONE_NEEDED;
+            return;
+        }
         const q = this._query.trim();
         // A slow filtered search (HRA takes tens of seconds on a cold one) can resolve
         // after a later, faster one. The token is checked where the answer comes back.
@@ -320,7 +337,7 @@ export class AgLibrarySearch extends LitElement {
             // For those sources the artist row stays inert rather than opening a
             // dead-end / wrong-node view. BACKLOG: proper Roon search drill-down.
             const src = this.sourceId ?? '';
-            const drillable = !src.startsWith('upnp:') && src !== 'src_roon' && src !== 'src_mono-sgen';
+            const drillable = !src.startsWith('upnp:') && !ROON_IDS.has(src);
             return html`
                 <ag-library-list-row
                     cover=${coverUrl(item.cover_token)}

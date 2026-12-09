@@ -39,11 +39,29 @@ describe('renderPipelineNode — the format a device node writes', () => {
         }));
     }
 
-    it("writes a server's now-playing with the label a service row uses", async () => {
+    it("writes Roon's track on the server in the player's own words: the rate alone", async () => {
         const out = await drawn('server', {
-            now_playing: { title: 'So What', state: 'playing', format: 'FLAC', sample_bits: 24, sample_rate: 96000 },
+            now_playing: { title: 'So What', state: 'playing', source_format: '44.1kHz', volume: 32 },
         });
-        expect(out).toContain('FLAC 24/96k');
+        expect(out).toContain('44.1kHz  32%');
+    });
+
+    it("writes a Roon DSD as the player does", async () => {
+        const out = await drawn('server', {
+            now_playing: { title: 'So What', state: 'playing', source_format: 'DSD | DSD64' },
+        });
+        expect(out).toContain('DSD | DSD64');
+    });
+
+    it('composes no format of its own for the server: a codec there was a guess', async () => {
+        // The fields a service row composes from wrote "FLAC 16/44.1k" here, where the
+        // player read 32 bits for the same play.
+        const out = await drawn('server', {
+            now_playing: { title: 'So What', state: 'playing', format: 'FLAC', sample_bits: 16,
+                           sample_rate: 44100, volume: 32 },
+        });
+        expect(out).not.toContain('FLAC');
+        expect(out).toContain('32%');
     });
 
     it("writes a lossy stream's bitrate on the service row that plays it", async () => {
