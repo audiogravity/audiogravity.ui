@@ -193,11 +193,11 @@ describe('immutable assets are served from the cache, whatever their hash spells
 
 describe('the shell can start offline right after an update', () => {
     // The cache is named after the version, so a release empties it. The first launch
-    // that follows has only what install() precached — and these two were not in it.
+    // that follows has only what install() precached — and sse-worker.js was not in it.
     // theme-boot.js was already precached; it is here so that stops being an accident.
     // It runs before the first paint, so a miss brings back the white flash it exists
     // to remove — and on the revalidation strategy a miss answers 404, not an outage.
-    const CRITICAL = ['/ag-config.js', '/js/sse-worker.js', '/theme-boot.js', '/session-boot.js', '/splash-boot.js',
+    const CRITICAL = ['/js/sse-worker.js', '/theme-boot.js', '/session-boot.js', '/splash-boot.js',
         '/holiday-boot.js'];
 
     it.each(CRITICAL)('precaches %s', async (url) => {
@@ -225,11 +225,11 @@ describe('the shell can start offline right after an update', () => {
         // a hole — the offline case above is what turns it into a visible failure.
         const sw = loadSw();
         sw.net.mockImplementation(async (url) =>
-            String(url).includes('/ag-config.js') ? new FakeResponse('', { status: 404 })
-                                                  : new FakeResponse('ok'));
+            String(url).includes('/js/sse-worker.js') ? new FakeResponse('', { status: 404 })
+                                                      : new FakeResponse('ok'));
         await expect(install(sw)).resolves.toBeUndefined();
         const cache = await liveCache(sw);
-        expect(await cache.match('/ag-config.js')).toBeUndefined();
+        expect(await cache.match('/js/sse-worker.js')).toBeUndefined();
     });
 });
 
@@ -660,7 +660,7 @@ describe('live streams go straight to the network', () => {
     // Relayed by the worker, the player's and the dashboard's streams kept it busy for as
     // long as a page stayed open, and a new version told to take over waited for them —
     // until Chromium forced it five minutes later (measured, see the comment in sw.js).
-    const STREAMS = ['/api/player/state?api_key=k&token=t', '/api/sse/dashboard?api_key=k&token=t'];
+    const STREAMS = ['/api/player/state?token=t', '/api/sse/dashboard?token=t'];
     let sw;
     beforeEach(async () => { sw = loadSw(); await install(sw); });
 

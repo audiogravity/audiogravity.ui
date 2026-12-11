@@ -9,6 +9,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 // Stub modules that library-store.js may import transitively.
 vi.mock('./api.js', () => ({ apiGet: vi.fn(), buildAuthedUrl: vi.fn((path) => path) }));
+const auth = vi.hoisted(() => ({ checkSessionAfterStreamFailure: vi.fn() }));
+vi.mock('./auth.js', () => auth);
 vi.mock('./ui-helpers.js', () => ({
     showToast: vi.fn(),
     showConfirm: vi.fn(),
@@ -908,6 +910,50 @@ describe('the player stream, when it drops', () => {
         es.fail();
         vi.advanceTimersByTime(60_000);
         expect(FakeEventSource.made).toHaveLength(1);
+    });
+});
+
+describe('the player stream, given up — the session is asked about', () => {
+    // A stream whose session the core ended is refused with a 401 an EventSource never
+    // shows: it retried every 30 s for as long as the tab lived, and no one was sent to
+    // sign in (measured 2026-12-10). Each time it is given up, the session is checked.
+
+    let unsubscribe;
+    beforeEach(() => {
+        vi.useFakeTimers();
+        FakeEventSource.made = [];
+        vi.stubGlobal('EventSource', FakeEventSource);
+        auth.checkSessionAfterStreamFailure.mockClear();
+    });
+    afterEach(() => {
+        unsubscribe?.();
+        unsubscribe = null;
+        vi.unstubAllGlobals();
+        vi.useRealTimers();
+    });
+
+    it('when the server refused it', () => {
+        unsubscribe = subscribePlayerState(() => {}, { sourceId: 'refused' });
+        FakeEventSource.made.at(-1).fail({ closed: true });
+        expect(auth.checkSessionAfterStreamFailure).toHaveBeenCalledTimes(1);
+    });
+
+    it('when it failed twice before reopening', () => {
+        unsubscribe = subscribePlayerState(() => {}, { sourceId: 'away' });
+        const es = FakeEventSource.made.at(-1);
+        es.fail();
+        expect(auth.checkSessionAfterStreamFailure, 'a first drop is left to the browser').not.toHaveBeenCalled();
+        es.fail();
+        expect(auth.checkSessionAfterStreamFailure).toHaveBeenCalledTimes(1);
+    });
+
+    it('not once nobody listens', () => {
+        unsubscribe = subscribePlayerState(() => {}, { sourceId: 'gone' });
+        const es = FakeEventSource.made.at(-1);
+        unsubscribe();
+        unsubscribe = null;
+        es.fail({ closed: true });
+        expect(auth.checkSessionAfterStreamFailure).not.toHaveBeenCalled();
     });
 });
 

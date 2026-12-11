@@ -9,7 +9,7 @@
 // (js/splash-screen.js).
 import { splashScreen, skipNextSplash } from './splash-screen.js';
 splashScreen.init();
-import { API_BASE_URL, API_KEY, API_KEY_HEADER, UI_VERSION } from './core/config.js';
+import { API_BASE_URL, UI_VERSION } from './core/config.js';
 import './components/atoms/ag-license-badge.js';
 import './components/atoms/ag-theme-toggle.js';
 import './components/atoms/ag-halloween-spiders.js';
@@ -278,7 +278,6 @@ async function probeConnectivity() {
     const timeout = setTimeout(() => controller.abort(), 3000);
     try {
         const res = await fetch(`${API_BASE_URL}/health`, {
-            headers: { [API_KEY_HEADER]: API_KEY },
             cache: 'no-store',
             signal: controller.signal
         });
@@ -392,10 +391,9 @@ function initPasskeyButton() {
  * @returns {Promise<void>}
  */
 async function loadLicenseBadge() {
-    if (!API_KEY) return;
     try {
+        // One of the core's public paths: the edition shows before anyone signs in.
         const res = await fetch(`${API_BASE_URL}/license/status`, {
-            headers: { [API_KEY_HEADER]: API_KEY },
             cache: 'no-store',
         });
         if (!res.ok) return;
@@ -468,19 +466,6 @@ function init() {
     // The number on the installed app's icon goes here too: without a session, the app
     // opens on this page rather than on the interface (js/core/app-badge.js).
     watchAppBadge();
-
-    // SECURITY: Bloc si API Key manquante
-    if (!API_KEY) {
-        showError(
-            'Configuration error: API Key not found. ' +
-            'Please run install.sh to configure the application.'
-        );
-        elements.loginBtn.disabled = true;
-        elements.usernameInput.disabled = true;
-        elements.passwordInput.disabled = true;
-        console.error('[Audiogravity] API Key missing. Login disabled.');
-        return;
-    }
 
     // Restaurer l'éventuelle session existante
     initAuth();

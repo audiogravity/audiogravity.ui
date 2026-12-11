@@ -45,13 +45,9 @@ import { copyToClipboard, showToast } from '../../ui-helpers.js';
  * Base URL of the manual the window reads: the copy the box serves under
  * /docs/manual. Absolute, built from the page's own address, because links and
  * figures are resolved against it with `new URL(…, base)`, which refuses a bare path.
- * Still overridable per box via the runtime-config channel (window.AG_CONFIG, the
- * same mechanism used for apiUrl) — the figures then need that origin in the img-src of
- * index.html's CSP, which allows the box alone.
  */
 export const MANUAL_BASE =
-    (typeof window !== 'undefined' && window.AG_CONFIG && window.AG_CONFIG.manualBase)
-    || (typeof window !== 'undefined' ? new URL('/docs/manual', window.location.href).href : '/docs/manual');
+    typeof window !== 'undefined' ? new URL('/docs/manual', window.location.href).href : '/docs/manual';
 
 /**
  * The manual as the website publishes it, for the one link that leaves the box: the

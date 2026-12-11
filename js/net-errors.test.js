@@ -340,6 +340,18 @@ describe('signInFailureMessage — checked against what the servers really send'
         expect(r.message).toBe('Credential not found');
     });
 
+    it('a 403 names no API key, which no longer exists', () => {
+        const r = signInFailureMessage(http(403), opts);
+        expect(r.message).toBe('The box refused this sign-in.');
+        expect(r.message).not.toMatch(/API key/i);
+        expect(r.unreachable).toBe(false);
+    });
+
+    it('a 403 from a core older than the interface shows that core\'s own sentence', () => {
+        const r = signInFailureMessage(http(403, { detail: 'Invalid or missing API key' }), opts);
+        expect(r.message).toBe('Invalid or missing API key');
+    });
+
     it('survives being handed nothing at all', () => {
         expect(signInFailureMessage(undefined, opts).message).toMatch(/Reload the page/);
     });

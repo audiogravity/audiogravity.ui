@@ -47,7 +47,18 @@ describe('getUserFriendlyError', () => {
 
     it('maps HTTP 401', () => {
         expect(getUserFriendlyError(new Error('HTTP 401')))
-            .toBe('Invalid API key. Please check your configuration.');
+            .toBe('Your session has ended. Sign in again.');
+        expect(getUserFriendlyError(Object.assign(new Error('HTTP 401'), { status: 401, detail: null })))
+            .toBe('Your session has ended. Sign in again.');
+    });
+
+    it('shows a 401 the core words itself as it is, never as an API key', () => {
+        // A confirmation password refused (modules/sysinfo, modules/audio_app_config):
+        // read as "session ended", it would send the reader to sign in for a typo.
+        expect(getUserFriendlyError(Object.assign(new Error('HTTP 401'), { status: 401, detail: 'Invalid password.' })))
+            .toBe('Invalid password.');
+        expect(getUserFriendlyError(Object.assign(new Error('HTTP 401'), { status: 401, detail: 'Session ended — sign in again' })))
+            .toBe('Session ended — sign in again');
     });
 
     it('maps HTTP 403', () => {

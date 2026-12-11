@@ -1,4 +1,5 @@
 import { apiGet, buildAuthedUrl } from './api.js';
+import { checkSessionAfterStreamFailure } from './auth.js';
 import { throttle, AppState, EventEmitter } from './common.js';
 import { showUsbDriveNotice } from './core/usb-drive-notice.js';
 
@@ -60,6 +61,10 @@ export function handleWorkerMessage(e) {
     if (type === 'error') {
         console.error('SSE Worker Error:', error);
         updateConnectionStatus(false);
+        // The worker retries every few seconds with the address it was given; refused or
+        // out of reach, it cannot tell which. A session the core ended is ended here, and
+        // the page goes to sign in instead of retrying for as long as it lives.
+        checkSessionAfterStreamFailure();
         return;
     }
 

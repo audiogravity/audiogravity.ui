@@ -239,17 +239,15 @@ describe('Settings — Appearance', () => {
 });
 
 describe('Settings — Appearance across a reload', () => {
-    // As for Top Bar Metrics below: the API key must be in storage for a reload. And a
-    // page starts without the MemoryCache of the one before: the reloads of this file
+    // A page starts without the MemoryCache of the one before: the reloads of this file
     // share a window, where the last one left its cache — and the settings it read.
     beforeEach(() => {
-        localStorage.setItem('apiKey', 'test-key');
         delete window.MemoryCache;
         vi.resetModules();
     });
 
     afterEach(() => {
-        for (const key of ['apiKey', 'appearance', 'darkMode']) localStorage.removeItem(key);
+        for (const key of ['appearance', 'darkMode']) localStorage.removeItem(key);
         document.documentElement.classList.remove('dark-mode');
         document.body.classList.remove('dark-mode');
     });
@@ -275,15 +273,8 @@ describe('Settings — Appearance across a reload', () => {
 });
 
 describe('Settings — Top Bar Metrics across a reload', () => {
-    // A reload evaluates every module again, the API key's among them: without one in
-    // storage, core/config.js stops to ask for it, which a test has no way to answer.
     beforeEach(() => {
-        localStorage.setItem('apiKey', 'test-key');
         vi.resetModules();
-    });
-
-    afterEach(() => {
-        localStorage.removeItem('apiKey');
     });
 
     it('comes back off on a device that switched it off', async () => {

@@ -3,10 +3,6 @@
  * Prevents real API calls and auth redirects during Storybook/Vitest tests.
  */
 window.IS_STORYBOOK = true;
-window.AG_CONFIG = {
-    apiKey: 'mock-key-for-storybook',
-    apiUrl: 'http://localhost:8000'
-};
 
 // Mock authentication state for components
 window.sessionStorage.setItem('jwt_token', 'mock-token');

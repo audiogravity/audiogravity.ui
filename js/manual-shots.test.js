@@ -45,13 +45,13 @@ describe('parseEnv', () => {
     });
 
     it('cuts a comment after a space off an unquoted value, as the core\'s python-dotenv does', () => {
-        // .env.example writes its API key that way.
-        expect(parseEnv('API_KEY=abc      # generate: openssl rand -hex 32\nTAG=a#b\nQ="x # y" # note\n'))
-            .toEqual({ API_KEY: 'abc', TAG: 'a#b', Q: 'x # y' });
+        // .env.example writes its session secret that way.
+        expect(parseEnv('JWT_SECRET_KEY=abc  # generate: openssl rand -hex 32\nTAG=a#b\nQ="x # y" # note\n'))
+            .toEqual({ JWT_SECRET_KEY: 'abc', TAG: 'a#b', Q: 'x # y' });
     });
 
     it('drops an export prefix', () => {
-        expect(parseEnv('export API_KEY=k\n')).toEqual({ API_KEY: 'k' });
+        expect(parseEnv('export JWT_SECRET_KEY=k\n')).toEqual({ JWT_SECRET_KEY: 'k' });
     });
 });
 
@@ -64,40 +64,41 @@ describe('readSessionSecrets', () => {
     const accounts = (users, name = 'users.json') =>
         writeFileSync(path.join(dir, name), JSON.stringify(users));
 
-    it('returns the JWT secret and the API key of the dev core, and its admin\'s session', () => {
+    it('returns the JWT secret of the dev core, and its admin\'s session', () => {
+        // An API key a dev core's file still carries is left where it is: the core has none.
         const file = path.join(dir, '.env.dev');
         writeFileSync(file, 'JWT_SECRET_KEY=s3cret\nAPI_KEY="k3y"\nOTHER=1\n');
         accounts([{ username: 'bob' }, { username: 'admin', token_version: 3, session_key: 'abc' }]);
         expect(readSessionSecrets(file)).toEqual({
-            jwtSecret: 's3cret', apiKey: 'k3y', algorithm: 'HS256', tokenVersion: 3, sessionKey: 'abc',
+            jwtSecret: 's3cret', algorithm: 'HS256', tokenVersion: 3, sessionKey: 'abc',
         });
     });
 
     it('reads an admin from before versions and keys as the core does', () => {
         const file = path.join(dir, '.env.dev');
-        writeFileSync(file, 'JWT_SECRET_KEY=s\nAPI_KEY=k\nUSERS_FILE_PATH=accounts.json\n');
+        writeFileSync(file, 'JWT_SECRET_KEY=s\nUSERS_FILE_PATH=accounts.json\n');
         accounts([{ username: 'admin' }], 'accounts.json');
         expect(readSessionSecrets(file)).toMatchObject({ tokenVersion: 0, sessionKey: '' });
     });
 
     it('names an accounts file without an admin', () => {
         const file = path.join(dir, '.env.dev');
-        writeFileSync(file, 'JWT_SECRET_KEY=s\nAPI_KEY=k\n');
+        writeFileSync(file, 'JWT_SECRET_KEY=s\n');
         accounts([{ username: 'bob' }]);
         expect(() => readSessionSecrets(file)).toThrow(/no admin account/);
     });
 
     it('signs with the algorithm the core is set to', () => {
         const file = path.join(dir, '.env.dev');
-        writeFileSync(file, 'JWT_SECRET_KEY=s\nAPI_KEY=k\nJWT_ALGORITHM=HS512\n');
+        writeFileSync(file, 'JWT_SECRET_KEY=s\nJWT_ALGORITHM=HS512\n');
         accounts([{ username: 'admin' }]);
         expect(readSessionSecrets(file).algorithm).toBe('HS512');
     });
 
     it('names what the file lacks', () => {
         const file = path.join(dir, '.env.dev');
-        writeFileSync(file, 'JWT_SECRET_KEY=s3cret\n');
-        expect(() => readSessionSecrets(file)).toThrow(/does not define API_KEY/);
+        writeFileSync(file, 'OTHER=1\n');
+        expect(() => readSessionSecrets(file)).toThrow(/does not define JWT_SECRET_KEY/);
     });
 
     it('names the file it could not read', () => {
@@ -142,11 +143,10 @@ describe('forgeToken', () => {
 });
 
 describe('sessionStorageItems', () => {
-    it('holds what the app keeps once signed in: token, user, expiry and API key', () => {
+    it('holds what the app keeps once signed in: token, user and expiry', () => {
         const now = Date.UTC(2026, 8, 27, 12, 0, 0);
-        const items = sessionStorageItems({ jwtSecret: 's', apiKey: 'k' }, now);
-        expect(Object.keys(items).sort()).toEqual(['apiKey', 'jwt_expiry', 'jwt_token', 'jwt_user']);
-        expect(items.apiKey).toBe('k');
+        const items = sessionStorageItems({ jwtSecret: 's' }, now);
+        expect(Object.keys(items).sort()).toEqual(['jwt_expiry', 'jwt_token', 'jwt_user']);
         expect(JSON.parse(items.jwt_user)).toEqual({ username: 'admin', role: 'admin' });
         expect(items.jwt_expiry).toBe('2026-09-27T14:00:00.000Z');
     });

@@ -7,7 +7,7 @@ The UI communicates with the core exclusively via:
 
 Full interactive documentation is available at **`/docs`** (Swagger UI) — but only on a
 core whose `API_DOCS_ENABLED` is on. It ships **off**: `/docs`, `/redoc` and
-`/openapi.json` answer without an API key, since Swagger fetches the schema from the
+`/openapi.json` answer without a session, since Swagger fetches the schema from the
 browser with no header of its own, so a box that left them mounted would serve the map of
 its whole API to anything on the network. Off, the three routes answer **404** — they are
 unmounted, not hidden. `.env.dev` carries the switch on, which is where the interface's
@@ -17,28 +17,39 @@ own tooling reads the schema.
 
 ## Base URL
 
-Configured at runtime via `window.AG_CONFIG.apiUrl` (injected by `install.sh`).
-Default in dev: `/api` (Vite proxy → `http://localhost:8000`).
+`/api` on the interface's own server (`js/core/config.js`), which relays to the core —
+`server.py` on a box, Vite's proxy in development — and strips `/api` on the way.
 
 ## Authentication
 
-Every request must carry:
+Every request carries the session of a signed-in account: `Authorization: Bearer <JWT>`,
+the token `POST /auth/login` or a passkey sign-in returns, kept in `localStorage` /
+`sessionStorage` depending on the user's persistence setting. There is no API key since
+1.1.0: an `X-API-Key` header or `api_key` parameter is ignored.
 
-| Header | Value |
-|---|---|
-| `X-API-Key` | Static API key (set in the core's `.env`) |
-| `Authorization` | `Bearer <JWT>` (after login) |
+**Without a session** the core answers **401** with a `WWW-Authenticate: Bearer` challenge
+(`detail`: `Sign in required`) — except on the paths that answer anyone, each for a reason
+(`core/auth.py`): `/`, `/status`, `/health`, `/license/status`; signing in (`/auth/login`,
+`/auth/webauthn/login/begin`, `/auth/webauthn/login/complete`); the push subscription
+(`/push/vapid-public-key`, `/push/subscribe`, `/push/unsubscribe`); `/audio_pipeline/cover`
+(an `<img>` sends no header); `/config_validation/validate` and `/profiles/configuration`
+(the root helper `ag-apply-audio-config` has no account); the API reference when it is on;
+and what devices pull without a header — `/qobuz/stream/*`, `/tidal/stream/*`,
+`/highresaudio/stream/*`, the signed `/library/stream/*`, `/library/signed/*`,
+`/library/flac/*`, `/library/remote-flac/*` and `/audio_pipeline/library-cover/*`,
+`/qobuz/oauth/*`, and the UPnP event callback `/upnp-renderer/{udn}/notify`.
 
-JWT tokens are obtained from `POST /auth/login` and stored in
-`localStorage` / `sessionStorage` depending on the user's persistence setting.
+**Event streams** — `/sse/{channel}`, `/monitoring/dashboard`, `/player/state`,
+`/player/levels` — take their session in the address, `?token=<JWT>` (GET only), because an
+EventSource sends no header; no other path reads a token from the address. The session is
+checked when the stream opens, so an open stream outlives it, and an EventSource never shows
+the status it was refused with: when a stream fails, the interface asks `GET /auth/session`.
 
 **A session ends** before its token expires when its account changes — a new password, a
 new role, disabled, deleted, or deleted and created again under the same name. From the
 next request on, the token is refused with **401** and a `WWW-Authenticate: Bearer`
 challenge (`detail`: `Session ended — sign in again`, or `Invalid or expired token`) on
-every route that carries it — the public paths, `/auth/login`, `/auth/logout` and
-`/auth/webauthn/login/*` excepted — and the client signs in again. A request without a
-token is left to its route. A 401
+every path but the public ones, and the client signs in again. A 401
 **without** that challenge — a password re-typed wrong for a sensitive action, a streaming
 service refusing its login — does not end the session. An open `/sysinfo/terminal/ws`
 checks its session again every 15 s and closes with code **4001** once it has ended.
@@ -58,6 +69,7 @@ Every other write route answers **403** to a guest token.
 |---|---|---|
 | POST | `/auth/login` | Password login → JWT |
 | POST | `/auth/logout` | Invalidate session |
+| GET | `/auth/session` | The current session's account → `{ username, role }`. **401** with `WWW-Authenticate: Bearer` once it has expired or been ended. Asked by the interface when a live stream fails |
 | GET | `/auth/users` | List users (admin) |
 | POST | `/auth/users` | Create user (admin) |
 | PATCH | `/auth/users/{username}` | Update a user (`password`, `role`, `enabled`, `persistent_auth`). **400** for your own account disabled or given another role, and for a protected account (the built-in `admin`) disabled or given another role. A new password, a new role or disabling ends the account's sessions; when that ends the caller's own (their own password), the response carries **`access_token`** to replace theirs — `null` otherwise |
@@ -744,7 +756,7 @@ without an Xing/Info header, whose length comes from the library.
 **Every source reaches HQPlayer**, streaming services included — there is no source-based
 refusal left, only the format deny-list. HQPlayer pulls each track over HTTP from an address
 on the LAN: `/library/signed/` for local files, and the service's own public proxy path for
-Qobuz / Tidal / HIGHRESAUDIO. Those URLs carry **no `api_key`** by design (the same reason
+Qobuz / Tidal / HIGHRESAUDIO. Those URLs carry **no session** by design (the same reason
 renderer-facing URLs do not), so they must stay in the public-path allow-list. Qobuz and HRA
 are pushed with `?mode=redirect`, which 302s HQPlayer to the CDN so the box relays nothing;
 Tidal has no CDN URL to give and is passed through.
@@ -922,9 +934,9 @@ no server — an empty field, a port that is not a number or outside 1–65535 �
 
 `GET /push/vapid-public-key` → `{ public_key }`, or **503** when the box has no usable VAPID keys.
 
-`POST /push/subscribe` → body `{ endpoint, keys: { p256dh, auth } }`; `endpoint` is an `https://` URL of at most 2048 characters (**422** beyond). The three routes above answer without the API key.
+`POST /push/subscribe` → body `{ endpoint, keys: { p256dh, auth } }`; `endpoint` is an `https://` URL of at most 2048 characters (**422** beyond). The three routes above answer without a session.
 
-`POST /push/test` → body `{ endpoint }`, **with** the API key. Sends the test notification to that subscribed device only. **200** `{ success: true, message }` when the device's push service accepted it — whether it shows still depends on the device's own settings; **404** the endpoint is not subscribed; **502** the push service refused it or could not be reached; **503** the box has no usable VAPID keys. `detail` is a sentence to show the user as it is. A core without this route answers FastAPI's own **404** `{"detail": "Not Found"}`.
+`POST /push/test` → body `{ endpoint }`, **with** a session. Sends the test notification to that subscribed device only. **200** `{ success: true, message }` when the device's push service accepted it — whether it shows still depends on the device's own settings; **404** the endpoint is not subscribed; **502** the push service refused it or could not be reached; **503** the box has no usable VAPID keys. `detail` is a sentence to show the user as it is. A core without this route answers FastAPI's own **404** `{"detail": "Not Found"}`.
 
 ### System info — `/sysinfo/*`
 | Method | Path | Description |

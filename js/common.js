@@ -20,12 +20,8 @@ import { logger } from './utils.js';
 
 import {
     API_BASE_URL, UI_VERSION, THEMES,
-    API_KEY as CONFIG_API_KEY, API_KEY_HEADER, JWT_ENABLED,
     IS_TEST_ENV
 } from './core/config.js';
-
-// Legacy compatibility: ensure API_KEY is synced
-let API_KEY = CONFIG_API_KEY;
 
 // =====================
 // PERFORMANCE TIMERS DOCUMENTATION (Phase 1)
@@ -794,10 +790,7 @@ export {
     // Event System
     EventEmitter,
 
-    // Constants & Keys
-    API_KEY,
-    API_KEY_HEADER,
-    JWT_ENABLED,
+    // Constants
     UI_VERSION,
     THEMES,
     API_BASE_URL,

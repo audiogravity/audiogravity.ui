@@ -42,6 +42,9 @@ vi.mock('./common.js', () => ({
 
 vi.mock('./core/usb-drive-notice.js', () => ({ showUsbDriveNotice: vi.fn() }));
 
+const auth = vi.hoisted(() => ({ checkSessionAfterStreamFailure: vi.fn() }));
+vi.mock('./auth.js', () => auth);
+
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { handleWorkerMessage, connectSSE } from './sse.js';
@@ -171,6 +174,16 @@ describe('worker errors', () => {
         handleWorkerMessage({ data: { type: 'error', error: 'SSE connection failed' } });
 
         expect(spy).toHaveBeenCalledWith('SSE Worker Error:', 'SSE connection failed');
+        spy.mockRestore();
+    });
+
+    it('asks about the session when the stream fails', () => {
+        // The worker retries every 3 s with the address it was given: against a session
+        // the core ended, for as long as the tab lived, and no one was sent to sign in.
+        const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+        auth.checkSessionAfterStreamFailure.mockClear();
+        handleWorkerMessage({ data: { type: 'error', error: 'SSE connection failed' } });
+        expect(auth.checkSessionAfterStreamFailure).toHaveBeenCalledTimes(1);
         spy.mockRestore();
     });
 });

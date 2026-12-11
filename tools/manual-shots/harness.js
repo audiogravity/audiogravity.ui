@@ -73,7 +73,7 @@ export function manualFigures(dir) {
  * The assignments of a dotenv file, read the way python-dotenv reads them for the core:
  * blank lines and comments skipped, an `export ` prefix dropped, a value in matching
  * quotes taken as written, and an unquoted value cut at a `#` that follows a space —
- * `.env.example` writes `API_KEY=…      # generate: …`.
+ * `.env.example` writes `JWT_SECRET_KEY=…  # generate: …`.
  *
  * @param {string} text - The file's content.
  * @returns {Record<string, string>} Variable name → value.
@@ -94,12 +94,12 @@ export function parseEnv(text) {
 
 /**
  * What an admin session is made of, read from the dev core: from its environment, the
- * key JWTs are signed with and its algorithm, and the API key every route also
- * requires; from its accounts file, the admin's session version and key, which the core
- * checks every token against (core/jwt_handler.py, session_is_current).
+ * key JWTs are signed with and its algorithm; from its accounts file, the admin's session
+ * version and key, which the core checks every token against (core/jwt_handler.py,
+ * session_is_current).
  *
  * @param {string} [file=DEFAULT_CORE_ENV] - The dotenv file (AG_CORE_ENV overrides it).
- * @returns {{ jwtSecret: string, apiKey: string, algorithm: string, tokenVersion: number,
+ * @returns {{ jwtSecret: string, algorithm: string, tokenVersion: number,
  *   sessionKey: string }} The algorithm is JWT_ALGORITHM, HS256 when unset — the core's
  *   own default (core/config.py). The accounts file is USERS_FILE_PATH, beside the
  *   dotenv file when relative (users.json when unset); an admin without a version or a
@@ -113,8 +113,7 @@ export function readSessionSecrets(file = process.env.AG_CORE_ENV || DEFAULT_COR
     } catch (err) {
         throw new Error(`cannot read the dev core's environment (${file}): ${err.message}`);
     }
-    const missing = ['JWT_SECRET_KEY', 'API_KEY'].filter((k) => !vars[k]);
-    if (missing.length) throw new Error(`${file} does not define ${missing.join(' and ')}`);
+    if (!vars.JWT_SECRET_KEY) throw new Error(`${file} does not define JWT_SECRET_KEY`);
     const usersFile = path.resolve(path.dirname(file), vars.USERS_FILE_PATH || 'users.json');
     let admin;
     try {
@@ -124,7 +123,7 @@ export function readSessionSecrets(file = process.env.AG_CORE_ENV || DEFAULT_COR
     }
     if (!admin) throw new Error(`${usersFile} has no admin account`);
     return {
-        jwtSecret: vars.JWT_SECRET_KEY, apiKey: vars.API_KEY, algorithm: vars.JWT_ALGORITHM || 'HS256',
+        jwtSecret: vars.JWT_SECRET_KEY, algorithm: vars.JWT_ALGORITHM || 'HS256',
         tokenVersion: admin.token_version ?? 0, sessionKey: admin.session_key ?? '',
     };
 }
@@ -156,19 +155,18 @@ export function forgeToken(secret, now = Date.now(), algorithm = 'HS256', { toke
 
 /**
  * What the app keeps in localStorage once signed in as admin — the JWT, who it is and
- * when it ends, and the API key. The routes want both the token and the key.
+ * when it ends. The core's routes want the token alone.
  *
- * @param {{ jwtSecret: string, apiKey: string, algorithm?: string, tokenVersion?: number,
+ * @param {{ jwtSecret: string, algorithm?: string, tokenVersion?: number,
  *   sessionKey?: string }} secrets - From readSessionSecrets().
  * @param {number} [now=Date.now()] - Current time in ms (for tests).
  * @returns {Record<string, string>} localStorage key → value.
  */
-export function sessionStorageItems({ jwtSecret, apiKey, algorithm, tokenVersion, sessionKey }, now = Date.now()) {
+export function sessionStorageItems({ jwtSecret, algorithm, tokenVersion, sessionKey }, now = Date.now()) {
     return {
         jwt_token: forgeToken(jwtSecret, now, algorithm, { tokenVersion, sessionKey }),
         jwt_user: JSON.stringify({ username: 'admin', role: 'admin' }),
         jwt_expiry: new Date(now + SESSION_TTL * 1000).toISOString(),
-        apiKey,
     };
 }
 

@@ -12,7 +12,6 @@
 <html lang="en" data-theme="minimal">
 
 <head>
-    <script src="/ag-config.js"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -23,8 +22,7 @@
          no CSP header, and no Nginx serves the UI (checked on 2026-09-27; the comment
          here used to say otherwise). 'unsafe-eval' is needed for Vite HMR, so it ships:
          BACKLOG — audiogravity.ops/BACKLOG.md, "La CSP de production…".
-         img-src is 'self': the in-app manual's figures come from the box's own copy
-         (a box repointing AG_CONFIG.manualBase must allow that origin).
+         img-src is 'self': the in-app manual's figures come from the box's own copy.
          Scripts and styles may come from no third party: Chart.js, CodeMirror and xterm.js
          are npm dependencies, served by the box like the rest of the bundle. They came
          from jsDelivr, which held the first paint and the start of the app on a CDN

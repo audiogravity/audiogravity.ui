@@ -3,8 +3,7 @@
  * @description Shared utility functions for Lit components to avoid duplication.
  */
 import { html, nothing } from 'lit';
-import { API_BASE_URL, API_KEY, DATE_NAMES_LOCALE } from '../core/config.js';
-import { hasCoreCredentials } from '../core/credentials.js';
+import { API_BASE_URL, DATE_NAMES_LOCALE } from '../core/config.js';
 
 /** The latest {@link loadWithState} call of each host: only that one settles its state. */
 const latestLoad = new WeakMap();
@@ -107,22 +106,17 @@ export const emit = (el, type, detail) => {
  * Build a cover-art URL from a cover token.
  * All tokens are resolved server-side via the cover proxy endpoint, regardless
  * of source (MPD, Roon, UPnP, AirPlay…). The backend handles fetch, caching
- * and MusicBrainz/iTunes fallback.
+ * and MusicBrainz/iTunes fallback. No credential: an `<img>` sends no header, and the
+ * endpoint is one of the core's public paths (core/auth.py).
  * @param {string|null|undefined} token - Opaque cover token (e.g. "mb:artist:album", "url:http://…")
  * @returns {string} Absolute proxy URL or empty string when no token
  */
 export const coverUrl = (token) => {
     if (!token) return '';
-    // Without a usable credential this used to serialise `api_key=null` — the literal
-    // string — and every rendered cover grid fired its full burst at the box for a
-    // guaranteed 403. An empty src is handled by every caller already (same path as a
-    // missing token). On a core proven open (SECURITY_ENABLED=false) the URL is built
-    // without the key, which that server accepts.
-    if (!hasCoreCredentials()) return '';
     // encodeURIComponent leaves ' unencoded; encode it to %27 so it doesn't
     // break CSS url('...') strings when the token contains apostrophes.
     const encoded = encodeURIComponent(token).replace(/'/g, '%27');
-    return `${API_BASE_URL}/audio_pipeline/cover?token=${encoded}${API_KEY ? `&api_key=${API_KEY}` : ''}`;
+    return `${API_BASE_URL}/audio_pipeline/cover?token=${encoded}`;
 };
 
 /**

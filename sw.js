@@ -76,21 +76,14 @@ const CACHE_URLS = [
     // Runs before the first paint on both pages too: whether it is Halloween or
     // Christmas, which the splash screen wears from its first frame.
     '/holiday-boot.js',
-    // The two files the shell cannot start without, and neither carries a hash,
-    // so the Workbox manifest above does not cover them. The cache is named after
-    // the version, so a release empties it: without these entries the FIRST launch
-    // after an update, made offline, starts a shell that is missing
-    //   - its credentials — ag-config.js is a blocking <head> script carrying
-    //     apiUrl and apiKey. Absent, window.AG_CONFIG is undefined, API_KEY falls
-    //     to null and the interface suppresses its own requests until a reload;
-    //     coming back online does not re-run a script the page already skipped.
-    //   - its event stream — new Worker() reports failure asynchronously, so the
-    //     try/catch around it in js/sse.js never fires and there is no main-thread
-    //     fallback. The dashboard simply stops updating, silently.
-    // Network-first still applies to both once online (Strategy 2 below rewrites
-    // the entry on every successful load), so a key rotated by a same-version
-    // reinstall is still picked up — precaching only supplies the offline floor.
-    '/ag-config.js',
+    // A file the shell cannot start without, which carries no hash, so the Workbox
+    // manifest above does not cover it. The cache is named after the version, so a
+    // release empties it: without this entry the FIRST launch after an update, made
+    // offline, starts a shell that is missing its event stream — new Worker() reports
+    // failure asynchronously, so the try/catch around it in js/sse.js never fires and
+    // there is no main-thread fallback. The dashboard simply stops updating, silently.
+    // Network-first still applies once online (Strategy 2 below rewrites the entry on
+    // every successful load) — precaching only supplies the offline floor.
     '/js/sse-worker.js',
     // The icons, under the names public/pics/ actually ships. The three of them were
     // listed as apple-touch-icon.png, favicon-32x32.png and favicon-16x16.png — names no
