@@ -84,7 +84,7 @@ export class AgLicenseStatus extends LitElement {
 
     /**
      * Fetch PayPal URL and license price from the license server (via backend proxy).
-     * Falls back to AG_CONFIG values on failure.
+     * Keeps the values it already holds on failure.
      * @returns {Promise<void>}
      */
     async _fetchPublicConfig() {

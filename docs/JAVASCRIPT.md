@@ -25,7 +25,7 @@ js/
 ├── core/
 │   ├── app-context.js          # @lit/context app state definition
 │   ├── app-context-provider.js # Context provider component
-│   ├── config.js               # UI_VERSION + runtime config (AG_CONFIG)
+│   ├── config.js               # UI_VERSION, API_BASE_URL (/api), themes
 │   ├── event-bus.js            # EventEmitter pub/sub (SSE data relay)
 │   └── FetchController.js      # Lit Reactive Controller for API fetches
 ├── components/
@@ -49,7 +49,6 @@ css/
 └── (page stylesheets)          # admin, services, performance, system…
 public/
 ├── js/sse-worker.js            # Shared Worker — single SSE connection across tabs
-├── ag-config.js                # Runtime config injected by install.sh
 └── pics/                       # Icons, splash screens, source logos
 ```
 

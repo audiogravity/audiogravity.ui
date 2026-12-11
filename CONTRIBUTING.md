@@ -34,11 +34,10 @@ Vite starts at **http://localhost:3000** and proxies API calls transparently:
 | `/sse/*` | `http://localhost:8000/sse/*` |
 | `/sysinfo/terminal/ws` | `ws://localhost:8000` |
 
-### API key
+### Signing in
 
-On first launch, a prompt asks for your `API_KEY` (visible in the core's
-`.env` file). The key is stored in `localStorage` — subsequent launches skip
-the prompt.
+Sign in with an account of the dev core, as on a box: every request carries the
+session (`Authorization: Bearer …`), and there is no API key to enter.
 
 ### Custom backend port
 
@@ -75,7 +74,7 @@ js/
   auth.js         JWT session management
   sse.js          SSE client
 css/              Modular stylesheets + theme tokens
-public/           Static assets (icons, manifest, ag-config.js)
+public/           Static assets (icons, manifest)
 stories/          Storybook stories
 ```
 

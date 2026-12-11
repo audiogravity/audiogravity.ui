@@ -30,7 +30,7 @@ let toastTurn = 0;
 // no message — the core words its own, and those must reach the reader rather than be replaced
 // by "check your connection".
 const ErrorMessages = {
-    'HTTP 401': 'Invalid API key. Please check your configuration.',
+    'HTTP 401': 'Your session has ended. Sign in again.',
     'HTTP 403': 'Access denied. Insufficient permissions.',
     'HTTP 404': 'Resource not found.',
     'HTTP 500': 'Server error. Please try again later.'
@@ -59,6 +59,12 @@ export function getUserFriendlyError(error) {
     // /albums" as the detail of a 503, and searching that for "HTTP 404" answered
     // "Resource not found." — the provider's fault reported as the box's. A status,
     // when there is one, says what happened without reading anything.
+    //
+    // Except a 401 the core words itself: it refuses something precise — a confirmation
+    // password ("Invalid password."), a provider's sign-in, a session that ended — and
+    // only its own sentence says which. Shown whole, never searched. The generic line is
+    // for a 401 that carries no sentence.
+    if (error?.status === 401 && typeof error.detail === 'string' && error.detail) return error.detail;
     if (error?.status && StatusMessages[error.status]) return StatusMessages[error.status];
 
     // `error?.` and not `error.`: the shape guard above returns false for null, and this line then

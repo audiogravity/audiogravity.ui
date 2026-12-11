@@ -244,7 +244,10 @@ export function signInFailureMessage(error, { unauthorized, host, detailOnUnauth
     switch (e.status) {
         case 429: message = 'Too many sign-in attempts. Wait a minute, then try again.'; break;
         case 401: message = (detailOnUnauthorized && detail) || unauthorized; break;
-        case 403: message = 'Access denied. Check your API key.'; break;
+        // No route of the core refuses a sign-in with 403 since the API key went (1.1.0); a
+        // core older than the interface does ("Invalid or missing API key"), and its own
+        // sentence is then the one that says what is wrong.
+        case 403: message = detail || 'The box refused this sign-in.'; break;
         case 422: message = 'Check the username you typed, then try again.'; break;
         case 500: message = detail || 'The box answered with an internal error. If it persists, send a support report.'; break;
         default:

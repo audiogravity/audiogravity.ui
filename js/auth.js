@@ -3,7 +3,7 @@
  * @description Module de gestion de l'authentification JWT côté client
  */
 
-import { API_BASE_URL, API_KEY, API_KEY_HEADER, JWT_ENABLED, IS_TEST_ENV } from './core/config.js';
+import { API_BASE_URL, IS_TEST_ENV } from './core/config.js';
 import { fetchJson, fetchOrNetworkError, readJson, throwForStatus } from './net-errors.js';
 import { sessionEnded } from './core/credentials.js';
 
@@ -222,7 +222,8 @@ function endSession(rejectedToken) {
  *
  * Announced with an `ag-session-token-replaced` event on window: a stream opened
  * with the old token (sse.js) reconnects with the new one — reconnecting on its own
- * with the old, it would come back as no one, the core opening it without a user.
+ * with the old, it would be refused: the core admits a stream only with a current
+ * session (core/auth.py).
  * @param {string} token - Replacement JWT.
  */
 function replaceToken(token) {
@@ -261,6 +262,51 @@ async function fetchJsonInSession(url, options) {
     const response = await fetchInSession(url, options);
     if (!response.ok) await throwForStatus(response);
     return readJson(response);
+}
+
+/** At most one session check this often while live streams keep failing. */
+const STREAM_SESSION_CHECK_MS = 30_000;
+let streamSessionCheckedAt = 0;
+/** @type {Promise<void>|null} The check under way, shared by every stream that failed. */
+let streamSessionCheck = null;
+
+/**
+ * A live stream failed: find out whether the core refused its session, and end it if so.
+ *
+ * An EventSource never shows the status it was refused with: a session the core no longer
+ * accepts and a box out of reach look alike, and the stream retries either way — against
+ * an ended session for as long as the tab lives, without sending anyone to sign in
+ * (measured 2026-12-10: a 401 every 30 s). A session past its expiry ends here at once,
+ * with no request. Otherwise one request asks the core (`GET /auth/session`), through
+ * `fetchInSession`, which ends a session the core refuses. One check at a time, and none
+ * within `STREAM_SESSION_CHECK_MS` of the last the core accepted: streams that keep
+ * failing for another reason cost one request every 30 s. A check left without an answer
+ * (a core restarting: the relay's 5xx, or no response) holds nothing off — the core that
+ * comes back refuses the next stream, and that failure must be free to ask (measured
+ * 2026-12-11: held off 30 s by the 500 of a restart, the refusals of the next 30 s were
+ * ignored and sign-in came a minute late). A box out of reach then costs one request per
+ * stream failure, at the pace of the streams' own retries.
+ * @returns {Promise<void>} Settles once the check is done; never rejects.
+ */
+function checkSessionAfterStreamFailure() {
+    const token = AuthState.isAuthenticated ? AuthState.token : null;
+    if (!token) return Promise.resolve();
+    if (AuthState.tokenExpiry && AuthState.tokenExpiry <= new Date()) {
+        endSession(token);
+        return Promise.resolve();
+    }
+    if (streamSessionCheck) return streamSessionCheck;
+    if (Date.now() - streamSessionCheckedAt < STREAM_SESSION_CHECK_MS) return Promise.resolve();
+    streamSessionCheck = fetchInSession(`${API_BASE_URL}/auth/session`, {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${token}` },
+    })
+        // Accepted: the streams fail for another reason, ask again in 30 s. Refused:
+        // fetchInSession has ended the session. Anything else, or out of reach: nothing
+        // to conclude, the next failure asks again.
+        .then((response) => { if (response.ok) streamSessionCheckedAt = Date.now(); }, () => {})
+        .finally(() => { streamSessionCheck = null; });
+    return streamSessionCheck;
 }
 
 /** Tabs only an admin may open — the one list the tab bar and the address both read. */
@@ -380,16 +426,13 @@ function getAuthToken() {
  * @returns {Promise<object>} The login response (token, username, role, expiry).
  */
 async function login(username, password) {
-    // /auth/login always requires the API key: there is no JWT yet.
+    // /auth/login is one of the core's public paths: there is no session yet.
     // Transport is tagged and a refusal carries its status and a string detail — see
     // net-errors.js. Telling a refused password from an unreachable box by reading message
     // text is what made an offline machine accuse its owner.
     const data = await fetchJson(`${API_BASE_URL}/auth/login`, {
         method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-            [API_KEY_HEADER]: API_KEY
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ username, password })
     });
 
@@ -412,7 +455,6 @@ async function logout() {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    [API_KEY_HEADER]: API_KEY,
                     'Authorization': `Bearer ${AuthState.token}`
                 }
             }).catch(() => {
@@ -440,12 +482,6 @@ async function logout() {
  * Rediriger vers login si non authentifié
  */
 function requireAuth() {
-    // Si JWT désactivé globalement, bypasser la vérification
-    if (typeof JWT_ENABLED !== 'undefined' && !JWT_ENABLED) {
-        console.warn('⚠️ JWT_ENABLED=false - Authentication bypassed (DEBUG MODE)');
-        return true;
-    }
-
     if (!isAuthenticated()) {
         // Bypass redirect in Storybook or Vitest environment to avoid breaking tests
         if (IS_TEST_ENV) {
@@ -542,6 +578,7 @@ export {
     replaceToken,
     fetchInSession,
     fetchJsonInSession,
+    checkSessionAfterStreamFailure,
     isAuthenticated,
     getCurrentUser,
     isAdmin,

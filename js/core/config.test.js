@@ -1,71 +1,49 @@
 /**
- * Unit tests for core/config.js — how the API key is resolved.
+ * Unit tests for core/config.js — where the interface finds the core.
  *
- * The key used to be read from this browser's storage FIRST, so a wrong value
- * stored once outranked the key the installer injects, and the interface stayed
- * locked out for good: every upgrade republished the right key and lost. The
- * Settings panel was the only thing that could store such a value, and it has
- * been removed; the injected key is now authoritative and a leftover override
- * is dropped.
+ * The address came from ag-config.js, a script the installer wrote with `/api` and the
+ * API key. The core now asks for a session instead of a key, and the file is gone: the
+ * address is the page's own `/api`, which the server of the page relays to the core —
+ * scripts/serve_https.py on a box, Vite's proxy in development.
  */
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 
-/** Re-import config.js with a given injected config and stored override. */
+/** Re-import config.js, with whatever a box left behind in this browser. */
 async function loadConfig({ injected, stored } = {}) {
     vi.resetModules();
     localStorage.clear();
     if (stored) localStorage.setItem('apiKey', stored);
-    window.AG_CONFIG = injected ? { apiKey: injected } : {};
+    if (injected) window.AG_CONFIG = injected;
     return import('./config.js');
 }
 
-describe('API key resolution', () => {
-    let consoleError;
-
-    beforeEach(() => {
-        consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
-    });
-
+describe('the address of the core', () => {
     afterEach(() => {
-        consoleError.mockRestore();
         localStorage.clear();
         delete window.AG_CONFIG;
     });
 
-    it('prefers the key the installer injected over one kept in this browser', async () => {
-        const { API_KEY } = await loadConfig({ injected: 'from-installer', stored: 'stale' });
-        expect(API_KEY).toBe('from-installer');
+    it('is the page\'s own /api', async () => {
+        const { API_BASE_URL } = await loadConfig();
+        expect(API_BASE_URL).toBe('/api');
     });
 
-    it('drops the leftover override so it cannot come back later', async () => {
-        // Left in place, it would resurface the day an install shipped without a
-        // key — which is exactly the situation it must not rescue.
-        await loadConfig({ injected: 'from-installer', stored: 'stale' });
-        expect(localStorage.getItem('apiKey')).toBeNull();
+    it('is not taken from a runtime config any more', async () => {
+        // A page still cached with the old <script src="/ag-config.js"> would set it.
+        const { API_BASE_URL } = await loadConfig({ injected: { apiUrl: 'http://elsewhere:8000' } });
+        expect(API_BASE_URL).toBe('/api');
     });
 
-    it('still uses a stored key when nothing is injected (development)', async () => {
-        const { API_KEY } = await loadConfig({ stored: 'dev-key' });
-        expect(API_KEY).toBe('dev-key');
-        expect(localStorage.getItem('apiKey')).toBe('dev-key');   // kept, it is the only one
-    });
-
-    it('reports a missing key instead of throwing', async () => {
-        // The dev port makes config.js offer its one-off prompt; declining it is
-        // the path under test. Stubbed so the outcome does not depend on jsdom
-        // leaving prompt() unimplemented.
-        const prompt = vi.spyOn(window, 'prompt').mockReturnValue(null);
+    it('holds no key, and asks for none', async () => {
+        const prompt = vi.spyOn(window, 'prompt');
         try {
-            const { API_KEY } = await loadConfig({});
-            expect(API_KEY).toBeNull();
-            expect(consoleError).toHaveBeenCalled();
+            const mod = await loadConfig({ stored: 'left-by-development' });
+            expect(mod.API_KEY).toBeUndefined();
+            expect(mod.API_KEY_HEADER).toBeUndefined();
+            expect(mod.JWT_ENABLED).toBeUndefined();
+            expect(prompt).not.toHaveBeenCalled();
         } finally {
             prompt.mockRestore();
         }
-    });
-
-    it('no longer exposes a way to overwrite the key at runtime', async () => {
-        const mod = await loadConfig({ injected: 'from-installer' });
-        expect(mod.setApiKey).toBeUndefined();
     });
 });

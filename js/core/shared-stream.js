@@ -46,10 +46,14 @@ const RECONNECT_MAX_MS = 30_000;
  *     joins an open stream gets at once.
  * @param {(name: string, payload: any) => void} [options.onEvent] - Called once for each
  *     event, before the subscribers: what the stream feeds besides them.
+ * @param {() => void} [options.onFailure] - Called each time the stream is given up and a
+ *     reconnect armed: the server refused it, or the box is out of reach — an
+ *     EventSource cannot tell which. For a stream opened with the session, the caller
+ *     checks it there (auth.js checkSessionAfterStreamFailure).
  * @param {string} [options.label] - The stream's name in the console.
  * @returns {SharedStream} The stream.
  */
-export function createSharedStream({ url, events, replay = [], onEvent, label = 'stream' }) {
+export function createSharedStream({ url, events, replay = [], onEvent, onFailure, label = 'stream' }) {
     /** @type {Set<(name: string, payload: any) => void>} */
     const subscribers = new Set();
     /** The last payload of each replayed event, while the stream is open. */
@@ -104,6 +108,11 @@ export function createSharedStream({ url, events, replay = [], onEvent, label = 
             }
             if (source === es) source = null;
             if (subscribers.size === 0) return;
+            if (onFailure) {
+                try { onFailure(); } catch (err) {
+                    console.warn(`[${label}] failure handler threw:`, err);
+                }
+            }
             backoff = Math.min((backoff ?? RECONNECT_MIN_MS) * 2, RECONNECT_MAX_MS);
             reconnectTimer = setTimeout(() => {
                 reconnectTimer = null;

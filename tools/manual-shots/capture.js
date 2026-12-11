@@ -158,7 +158,7 @@ async function main() {
     if (!down.dev && storage) {
         const licence = await api.get(`${urls.dev}/api/license/status`, {
             timeout: 5000,
-            headers: { 'X-API-Key': storage.apiKey, Authorization: `Bearer ${storage.jwt_token}` },
+            headers: { Authorization: `Bearer ${storage.jwt_token}` },
         }).then((r) => (r.ok() ? r.json() : null), () => null);
         const warning = proWarning(licence);
         if (warning) console.warn(`capture: ${warning}`);

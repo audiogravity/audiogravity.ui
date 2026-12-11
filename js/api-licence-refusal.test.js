@@ -19,10 +19,7 @@ const auth = vi.hoisted(() => ({
 }));
 vi.mock('./auth.js', () => ({ getAuthToken: () => 'tok', ...auth }));
 vi.mock('./common.js', () => ({ AppState: {}, updateConnectionStatus: vi.fn() }));
-// A key, so the keyless gate stays out of the way: a 403 would otherwise lock it.
-vi.mock('./core/config.js', () => ({
-    API_BASE_URL: 'http://core.test', API_KEY_HEADER: 'X-API-Key', API_KEY: 'k',
-}));
+vi.mock('./core/config.js', () => ({ API_BASE_URL: 'http://core.test' }));
 
 const { apiCall } = await import('./api.js');
 

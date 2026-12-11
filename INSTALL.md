@@ -10,8 +10,8 @@ tooling — there is **no interactive installer in the repo**.
 
 - **Build & publish:** managed by `audiogravity.ops` via `./release.sh frontend`.
   The package contains its own non-interactive `install.sh` that deploys the static
-  assets + the `serve_https.py` proxy under a systemd service, and injects
-  `window.AG_CONFIG` (API URL + key).
+  assets + the `serve_https.py` proxy under a systemd service. The interface reaches
+  the core through that proxy, at `/api` on its own origin.
 - **End-user install** (one-liner from the release):
   ```bash
   curl -fsSL https://github.com/audiogravity/audiogravity.releases/releases/latest/download/install-frontend.sh | sudo bash
@@ -38,9 +38,8 @@ npm run dev
 Serves on **:3000**, bound to `0.0.0.0` (reachable on the LAN). `/api` and `/sse`
 are proxied to the core (`CORE_PORT`, default 8000) — see `vite.config.js`.
 
-> **AG_CONFIG in dev:** `window.AG_CONFIG` comes from `public/ag-config.js` (a dev
-> key). In production it is injected by the package installer. Never commit a
-> production key.
+> **Signing in:** with an account of the dev core, as on a box — the core asks every
+> request for the session, and there is no API key.
 
 ### Storybook (component dev)
 

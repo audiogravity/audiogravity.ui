@@ -31,6 +31,7 @@ import { fetchFavoriteIds, addFavorite, removeFavorite } from './library-api.js'
 import { activeOutputError, outputErrorLabel } from './player-utils.js';
 import { showToast } from './ui-helpers.js';
 import { createSharedStream } from './core/shared-stream.js';
+import { checkSessionAfterStreamFailure } from './auth.js';
 
 const TTL_SNAPSHOT   = 30_000;
 const TTL_ROON_ZONES = 60_000;
@@ -164,6 +165,8 @@ function _playerStream(key) {
             url: () => buildAuthedUrl('/player/state', key ? { source_id: key } : {}),
             events: ['state'],
             replay: ['state'],
+            // Refused or out of reach, an EventSource cannot say: ask about the session.
+            onFailure: checkSessionAfterStreamFailure,
             // Only the unfiltered stream (active source) feeds the shared caches.
             onEvent: key === null ? (_name, state) => _keepActiveState(state) : undefined,
         });
@@ -204,6 +207,7 @@ const _levelStream = createSharedStream({
     url: () => buildAuthedUrl('/player/levels'),
     events: ['meter', 'levels'],
     replay: ['meter'],
+    onFailure: checkSessionAfterStreamFailure,
 });
 
 /**

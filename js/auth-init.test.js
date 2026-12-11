@@ -217,6 +217,122 @@ describe('fetchInSession', () => {
     });
 });
 
+describe('checkSessionAfterStreamFailure', () => {
+    // A live stream that failed cannot say whether the core refused its session or the box
+    // is out of reach (an EventSource shows no status). Measured 2026-12-10: refused, it
+    // retried every 30 s for as long as the tab lived, and no one was sent to sign in.
+    const refused = () => new Response('{"detail":"Session ended — sign in again"}', {
+        status: 401, headers: { 'WWW-Authenticate': 'Bearer' },
+    });
+    const current = () => new Response('{"username":"admin","role":"admin"}', { status: 200 });
+
+    afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
+
+    it('asks the core once, with the session, and ends a session it refuses', async () => {
+        signedIn('tok');
+        const fetch = vi.fn(async () => refused());
+        vi.stubGlobal('fetch', fetch);
+        const { initAuth, checkSessionAfterStreamFailure, isAuthenticated } = await import('./auth.js');
+        initAuth();
+        await checkSessionAfterStreamFailure();
+        expect(fetch).toHaveBeenCalledTimes(1);
+        const [url, options] = fetch.mock.calls[0];
+        expect(url).toBe('/api/auth/session');
+        expect(options.method).toBe('GET');
+        expect(options.headers.Authorization).toBe('Bearer tok');
+        expect(isAuthenticated()).toBe(false);
+        expect(localStorage.getItem('jwt_token')).toBeNull();
+    });
+
+    it('keeps a session the core still accepts', async () => {
+        signedIn('tok');
+        vi.stubGlobal('fetch', vi.fn(async () => current()));
+        const { initAuth, checkSessionAfterStreamFailure, isAuthenticated } = await import('./auth.js');
+        initAuth();
+        await checkSessionAfterStreamFailure();
+        expect(isAuthenticated()).toBe(true);
+    });
+
+    it('keeps it, and does not throw, when the box is out of reach', async () => {
+        signedIn('tok');
+        vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
+        const { initAuth, checkSessionAfterStreamFailure, isAuthenticated } = await import('./auth.js');
+        initAuth();
+        await expect(checkSessionAfterStreamFailure()).resolves.toBeUndefined();
+        expect(isAuthenticated()).toBe(true);
+    });
+
+    it('ends a session past its expiry at once, without asking', async () => {
+        signedIn('tok');
+        const fetch = vi.fn(async () => current());
+        vi.stubGlobal('fetch', fetch);
+        const { initAuth, checkSessionAfterStreamFailure, isAuthenticated, AuthState } = await import('./auth.js');
+        initAuth();
+        AuthState.tokenExpiry = new Date(Date.now() - 1000);   // the tab stayed open past it
+        await checkSessionAfterStreamFailure();
+        expect(fetch).not.toHaveBeenCalled();
+        expect(isAuthenticated()).toBe(false);
+        expect(localStorage.getItem('jwt_token')).toBeNull();
+    });
+
+    it('asks nothing without a session', async () => {
+        const fetch = vi.fn(async () => current());
+        vi.stubGlobal('fetch', fetch);
+        const { checkSessionAfterStreamFailure } = await import('./auth.js');
+        await checkSessionAfterStreamFailure();
+        expect(fetch).not.toHaveBeenCalled();
+    });
+
+    it('asks once for every stream that fails together, then not again for 30 s once accepted', async () => {
+        // Two streams and their retries — the dashboard worker every 3 s — must not each
+        // send a request: while the core accepts the session, streams that keep failing
+        // for another reason cost one request every 30 s.
+        vi.useFakeTimers({ toFake: ['Date'] });
+        signedIn('tok');
+        const fetch = vi.fn(async () => current());
+        vi.stubGlobal('fetch', fetch);
+        const { initAuth, checkSessionAfterStreamFailure } = await import('./auth.js');
+        initAuth();
+        await Promise.all([checkSessionAfterStreamFailure(), checkSessionAfterStreamFailure()]);
+        expect(fetch).toHaveBeenCalledTimes(1);
+
+        vi.setSystemTime(Date.now() + 29_000);
+        await checkSessionAfterStreamFailure();
+        expect(fetch).toHaveBeenCalledTimes(1);
+
+        vi.setSystemTime(Date.now() + 1_000);
+        await checkSessionAfterStreamFailure();
+        expect(fetch).toHaveBeenCalledTimes(2);
+    });
+
+    it('a check the core did not answer holds nothing off: the next failure asks, and ends a refused session', async () => {
+        // Measured 2026-12-11 on a core restart: the first check got the relay's 500, the
+        // core came back and refused the stream 4 s later — and that refusal was ignored
+        // for 30 s, sign-in a minute late.
+        vi.useFakeTimers({ toFake: ['Date'] });
+        signedIn('tok');
+        const answers = [
+            () => new Response('Internal Server Error', { status: 500 }),
+            () => { throw new TypeError('Failed to fetch'); },
+            refused,
+        ];
+        const fetch = vi.fn(async () => answers.shift()());
+        vi.stubGlobal('fetch', fetch);
+        const { initAuth, checkSessionAfterStreamFailure, isAuthenticated } = await import('./auth.js');
+        initAuth();
+
+        await checkSessionAfterStreamFailure();               // the core is restarting
+        expect(isAuthenticated()).toBe(true);
+        vi.setSystemTime(Date.now() + 3_000);
+        await checkSessionAfterStreamFailure();               // still out of reach
+        expect(isAuthenticated()).toBe(true);
+        vi.setSystemTime(Date.now() + 4_000);
+        await checkSessionAfterStreamFailure();               // back, and it refuses
+        expect(fetch).toHaveBeenCalledTimes(3);
+        expect(isAuthenticated()).toBe(false);
+    });
+});
+
 /** A session for `username`, as saveAuth leaves it in `storage`. */
 function stored(storage, token, username, role) {
     storage.setItem('jwt_token', token);

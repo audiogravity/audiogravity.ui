@@ -17,7 +17,7 @@ import {
     reloadIfStale, startBundle, watchStaleChunks, RELOAD_WINDOW_MS, VERSION_CHECK_PARAM,
 } from './stale-chunk-reload.js';
 
-const PAGE_HTML = (main) => `<html><head><script src="/ag-config.js"></script>`
+const PAGE_HTML = (main) => `<html><head><script src="/theme-boot.js"></script>`
     + `<script type="module" crossorigin src="/assets/${main}.js"></script></head></html>`;
 
 function memoryStorage() {
@@ -115,7 +115,7 @@ describe('startBundle', () => {
     });
 
     it('finds none in a page without a module script', () => {
-        expect(startBundle('<script src="/ag-config.js"></script>')).toBeNull();
+        expect(startBundle('<script src="/theme-boot.js"></script>')).toBeNull();
         expect(startBundle('<p>no script</p>')).toBeNull();
     });
 });

@@ -6,7 +6,7 @@
  * ArrayBuffer ↔ base64url conversions are handled here so callers stay clean.
  */
 
-import { API_BASE_URL, API_KEY, API_KEY_HEADER } from './core/config.js';
+import { API_BASE_URL } from './core/config.js';
 import { getAuthToken, fetchJsonInSession } from './auth.js';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -44,7 +44,7 @@ function encodeCredentialForServer(cred) {
 }
 
 async function webauthnFetch(endpoint, body) {
-    const headers = { 'Content-Type': 'application/json', [API_KEY_HEADER]: API_KEY };
+    const headers = { 'Content-Type': 'application/json' };
     const token = getAuthToken();
     if (token) headers['Authorization'] = `Bearer ${token}`;
 
