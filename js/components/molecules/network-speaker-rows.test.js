@@ -35,10 +35,12 @@ describe('speakerRowState', () => {
          { desc: 'idle', state: 'up', label: 'Active' }],
         [{ active: true, reachable: false, transportState: 'PLAYING' },
          { desc: 'reconnecting…', state: 'pending', label: 'Reconnecting' }],
+        // Not selected: nothing said of it. The core reports every speaker but the selected
+        // one unreachable, on or not — "offline" was said of speakers playing next door.
         [{ active: false, reachable: true, transportState: null },
-         { desc: 'available', state: 'down', label: 'Idle' }],
-        [{ active: false, reachable: false, transportState: null },
-         { desc: 'offline', state: 'down', label: 'Idle' }],
+         { desc: '', state: 'down', label: 'Idle' }],
+        [{ active: false, reachable: false, transportState: 'PLAYING' },
+         { desc: '', state: 'down', label: 'Idle' }],
     ])('%o reads as %o', (speaker, expected) => {
         expect(speakerRowState(speaker)).toEqual(expected);
     });
@@ -49,6 +51,12 @@ describe('the rows', () => {
         const row = { icon: '', name: 'Salon', desc: 'playing', state: 'up', label: 'Active' };
         expect(str(speakerHeader({ ...row, switching: false }))).toContain('Salon');
         expect(str(speakerHeader({ ...row, switching: true }))).toContain('Switching…');
+    });
+
+    it('a header has the line under the name only when there is something to say', () => {
+        const row = { icon: '', name: 'Salon', state: 'down', label: 'Idle', switching: false };
+        expect(str(speakerHeader({ ...row, desc: 'playing' }))).toContain('<div class="lib-hqp-desc">playing</div>');
+        expect(str(speakerHeader({ ...row, desc: '' }))).not.toContain('<div class="lib-hqp-desc">');
     });
 
     it('the volume shows only for a reachable speaker that has one', () => {

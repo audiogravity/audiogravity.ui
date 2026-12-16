@@ -225,6 +225,8 @@ describe('AgCastRendererCard render', () => {
         expect(out).toContain('Bureau');
         expect(out).toContain('ag-swipe-wrap');
         expect(out).toContain('Scan Cast speakers');
+        // Whether Bureau is on, the box does not know: nothing is said of it.
+        expect(out).not.toMatch(/available|offline/);
     });
 
     it('a search lists only the speakers not known yet', () => {

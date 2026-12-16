@@ -194,6 +194,13 @@ describe('AgUpnpRendererCard._renderRendererRow()', () => {
         expect(str(el._renderRendererRow(baseRenderer))).toContain('Idle');
     });
 
+    it('says nothing of whether a renderer not selected is on: the box does not know', () => {
+        const el = makeEl();
+        for (const reachable of [true, false]) {
+            expect(str(el._renderRendererRow({ ...baseRenderer, reachable }))).not.toMatch(/available|offline/);
+        }
+    });
+
     it('shows Disconnect button when active', () => {
         const el = makeEl({ _selectLocal: vi.fn() });
         const r = { ...baseRenderer, active: true, reachable: true };

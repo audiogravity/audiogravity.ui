@@ -35,22 +35,27 @@ export function announceOutputChange(sender = null) {
 
 /**
  * What a known speaker's row says of it.
+ *
+ * Nothing of a speaker that is not selected: the box follows the selected one alone,
+ * so the core reports every other one unreachable, whether it is on or not — the rows
+ * said "offline" under speakers playing in the next room.
  * @param {{active: boolean, reachable: boolean, transportState: ?string}} speaker
- * @returns {{desc: string, state: string, label: string}} The line under its name,
- *   and its status indicator's state and label.
+ * @returns {{desc: string, state: string, label: string}} The line under its name
+ *   (empty for a speaker not selected), and its status indicator's state and label.
  */
 export function speakerRowState({ active, reachable, transportState }) {
     const state = active && reachable ? 'up' : active && !reachable ? 'pending' : 'down';
     const label = active && reachable ? 'Active' : active ? 'Reconnecting' : 'Idle';
-    const desc  = active
-        ? (!reachable ? 'reconnecting…' : transportState ? transportState.replace(/_/g, ' ').toLowerCase() : 'idle')
-        : (reachable ? 'available' : 'offline');
+    const desc  = !active ? ''
+        : !reachable ? 'reconnecting…'
+        : transportState ? transportState.replace(/_/g, ' ').toLowerCase() : 'idle';
     return { desc, state, label };
 }
 
 /**
  * The header every speaker row shares: icon, name, line under it, status.
  * @param {{icon: object, name: string, desc: string, switching: boolean, state: string, label: string}} row
+ *   An empty ``desc`` leaves the name alone, centred beside the icon.
  * @returns {import('lit').TemplateResult}
  */
 export function speakerHeader({ icon, name, desc, switching, state, label }) {
@@ -62,7 +67,7 @@ export function speakerHeader({ icon, name, desc, switching, state, label }) {
             </div>
             <div class="lib-hqp-col">
                 <div class="lib-hqp-name">${name}</div>
-                <div class="lib-hqp-desc">${desc}</div>
+                ${desc ? html`<div class="lib-hqp-desc">${desc}</div>` : nothing}
             </div>
             ${switching
                 ? html`<span class="lib-hqp-desc">Switching…</span>`
