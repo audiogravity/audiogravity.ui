@@ -620,6 +620,11 @@ export const iconSpeaker = svg`
     <circle cx="12" cy="14" r="4"/>
     <path d="M12 14h.01"/>`;
 
+/** A screen with a triangle under it — an AirPlay speaker as the audio output. (Lucide: airplay) */
+export const iconAirplay = svg`
+    <path d="M5 17H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-1"/>
+    <path d="m12 15 5 6H7Z"/>`;
+
 /** Plug — network connection / I/O. (Lucide: plug) */
 export const iconConnection = svg`
     <path d="M12 22v-5"/>

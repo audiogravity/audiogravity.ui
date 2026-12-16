@@ -318,6 +318,7 @@ describe('Library › Sources\' Scan renderers and Scan network', () => {
     const SHARED_SCANS = [
         ['Scan renderers', ['js', 'components', 'molecules', 'ag-upnp-renderer-card.js']],
         ['Scan Cast speakers', ['js', 'components', 'molecules', 'ag-cast-renderer-card.js']],
+        ['Scan AirPlay speakers', ['js', 'components', 'molecules', 'ag-airplay-renderer-card.js']],
     ];
 
     it('keep the width of their label: their column stretched them across the card, 327px on a phone', () => {

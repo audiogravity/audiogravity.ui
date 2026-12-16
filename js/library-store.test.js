@@ -23,7 +23,23 @@ vi.mock('./ui-helpers.js', () => ({
 // Provide a minimal window mock if not available (jsdom provides it in vitest).
 // The subscribeRendererStatus tests rely on window.dispatchEvent.
 
-import { subscribeRendererStatus, getOfflinePlayerSnapshot } from './library-store.js';
+import { subscribeRendererStatus, subscribeAirPlayRendererStatus, getOfflinePlayerSnapshot } from './library-store.js';
+
+describe('subscribeAirPlayRendererStatus', () => {
+    it('hears the AirPlay speaker\'s state, and nothing once unsubscribed', () => {
+        const cb = vi.fn();
+        const unsub = subscribeAirPlayRendererStatus(cb);
+        window.dispatchEvent(new CustomEvent('airplay-renderer-status-update', {
+            detail: { renderer_udn: 'D2C23D4888AD', connected: true },
+        }));
+        // Another kind's event is not its own.
+        window.dispatchEvent(new CustomEvent('cast-renderer-status-update', { detail: {} }));
+        unsub();
+        window.dispatchEvent(new CustomEvent('airplay-renderer-status-update', { detail: {} }));
+        expect(cb).toHaveBeenCalledOnce();
+        expect(cb).toHaveBeenCalledWith(expect.objectContaining({ renderer_udn: 'D2C23D4888AD' }));
+    });
+});
 
 describe('subscribeRendererStatus', () => {
     it('invokes callback when renderer-status-update event fires', () => {

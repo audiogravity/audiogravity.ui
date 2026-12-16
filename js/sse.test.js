@@ -92,6 +92,25 @@ function metricsEvent(overrides = {}) {
 /** Events of one type, in order of emission. */
 const of = (type) => emitted.filter(e => e.type === type);
 
+describe('network speaker status routing', () => {
+    // Each kind of speaker has its own status event, and the card of that kind
+    // listens for its own page event: one missing here leaves the card's selected
+    // speaker without its state, volume or reachability.
+    it.each([
+        ['renderer_status',         'renderer-status-update'],
+        ['cast_renderer_status',    'cast-renderer-status-update'],
+        ['airplay_renderer_status', 'airplay-renderer-status-update'],
+    ])('%s reaches the page as %s, payload untouched', (type, pageEvent) => {
+        const heard = vi.fn();
+        window.addEventListener(pageEvent, heard);
+        const payload = { renderer_udn: 'D2C23D4888AD', connected: true, volume: 30 };
+        handleWorkerMessage({ data: { type, data: payload } });
+        window.removeEventListener(pageEvent, heard);
+        expect(heard).toHaveBeenCalledOnce();
+        expect(heard.mock.calls[0][0].detail).toEqual(payload);
+    });
+});
+
 describe('services_metrics routing', () => {
     it('emits the whole event, envelope included', () => {
         handleWorkerMessage(metricsEvent());

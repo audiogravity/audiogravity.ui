@@ -18,6 +18,7 @@ const PLAYER_SOURCE_ALIAS = {
     src_networkaudiod: 'src_hqplayer',
     src_upnp_renderer: 'upnp_renderer',
     src_cast_renderer: 'cast_renderer',
+    src_airplay_renderer: 'airplay_renderer',
 };
 
 /**
@@ -350,6 +351,12 @@ ag-mobile-pipeline .amp-output-pill.active .amp-pill-dot { background: var(--col
     _colorKey(svcId) {
         if (!svcId) return 'default';
         const s = svcId.toLowerCase();
+        // The AirPlay speaker AG sends to is not the box's own AirPlay receiver
+        // (Shairport Sync), whose word it carries: read as one, it would take that
+        // receiver's colour and, through it, its output pills (_steerSvcForStream) —
+        // outputs of the box, where this stream plays on the speaker. Coloured as the
+        // Google Cast speaker is.
+        if (s === 'airplay_renderer') return 'default';
         if (s.includes('roon')) return 'roon';
         if (s.includes('airplay') || s.includes('shairport') || s.includes('apple') || s.includes('tidal_app') || s.includes('qobuz_app')) return 'airplay';
         if (s.includes('mpd') || s.includes('upnp') || s.includes('jplay')) return 'mpd';

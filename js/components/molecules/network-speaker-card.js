@@ -1,9 +1,9 @@
 /**
  * @module NetworkSpeakerCard
- * @description What the two Audio Output cards share beyond their rows: the UPnP
- * renderers' card and the Google Cast speakers' — loading the outputs, searching the
- * network, the selected speaker's state and volume, removing a speaker, and keeping
- * each other right when one changes the output.
+ * @description What the Audio Output cards share beyond their rows: the UPnP
+ * renderers' card, the Google Cast speakers' and the AirPlay speakers' — loading the
+ * outputs, searching the network, the selected speaker's state and volume, removing a
+ * speaker, and keeping each other right when one changes the output.
  *
  * A base class, not a component: each card extends it, names its kind of speaker in
  * static fields, and keeps what is its own — selecting (the requests differ), and its
@@ -11,8 +11,9 @@
  * was when the Cast card arrived, so that the second card would not copy it.
  *
  * Static fields a card sets:
- * - `outputType` — its `type` in GET /player/outputs (`upnp_renderer`, `cast_renderer`)
- * - `routePrefix` — its core routes (`/upnp-renderer`, `/cast-renderer`)
+ * - `outputType` — its `type` in GET /player/outputs (`upnp_renderer`, `cast_renderer`,
+ *   `airplay_renderer`)
+ * - `routePrefix` — its core routes (`/upnp-renderer`, `/cast-renderer`, `/airplay-renderer`)
  * - `idField` — the field naming a speaker (`udn`, `id`)
  * - `removeTitle` — the removal dialog's title
  * - `discoverTimeout` — seconds the search lasts
@@ -66,8 +67,8 @@ export class NetworkSpeakerCard extends LitElement {
         // after startup/reconnect, before the SSE stream is back, so it is missed.
         this._onConnectionStatus = ({ connected }) => { if (connected) this._load(); };
         window.EventEmitter?.on('connection-status', this._onConnectionStatus);
-        // The other card changed the output: this card's active mark moves. Its own
-        // announcement is skipped — it has just reloaded — never the other card's.
+        // Another card changed the output: this card's active mark moves. Its own
+        // announcement is skipped — it has just reloaded — never another card's.
         this._onOutputChanged = (e) => { if (e.detail?.sender !== this) this._load(); };
         window.addEventListener(AUDIO_OUTPUT_CHANGED, this._onOutputChanged);
     }
@@ -85,7 +86,7 @@ export class NetworkSpeakerCard extends LitElement {
         return this._known.find(s => s.active)?.[this.constructor.idField] ?? null;
     }
 
-    /** Tell both cards the output changed — this one included, which skips it. */
+    /** Tell every card the output changed — this one included, which skips it. */
     _announceChange() {
         announceOutputChange(this);
     }
@@ -191,6 +192,28 @@ export class NetworkSpeakerCard extends LitElement {
             active:    s[idField] === id ? isNowActive : (isNowActive ? false : s.active),
             reachable: s[idField] === id ? !!(data.reachable ?? s.reachable) : s.reachable,
         }));
+    }
+
+    /**
+     * Send the music back to the box: to its first output, which deselects every
+     * network speaker; without one, deselect this speaker alone. The Cast and AirPlay
+     * cards' (the UPnP card lists the box's outputs itself, and switches to one).
+     * @param {string} id - The selected speaker.
+     */
+    async _disconnect(id) {
+        const { routePrefix, outputType } = this.constructor;
+        this._switching = 'disconnect';
+        try {
+            const first = this._mpdOutputs[0];
+            if (first) await apiPut(`/player/mpd-output/${first.output_id}`, {});
+            else await apiDelete(`${routePrefix}/${id}/connection`);
+            await this._load();
+            this._announceChange();
+        } catch (e) {
+            console.warn(`[${outputType}] Disconnect failed:`, e.message);
+        } finally {
+            this._switching = null;
+        }
     }
 
     /** The volume slider: the selected speaker's own volume. */

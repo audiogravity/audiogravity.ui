@@ -26,21 +26,22 @@ export function inTransition(controlRecentTime) {
 }
 
 /**
- * Transport drivers that manage DSD/volume in their own chain — mirrors the
- * backend `_SELF_MANAGED_DSD_DRIVERS` set: HQPlayer (own DSP chain) and a
- * native UPnP renderer or a Google Cast speaker (their own DAC/amplifier
- * stage). For these drivers the UI keeps the volume control available during
- * DSD and hides the DSD lock.
+ * The output types of a network speaker — mirrors the core's
+ * `core.network_speakers.SPEAKER_KINDS`: a UPnP renderer, a Google Cast speaker or an
+ * AirPlay speaker.
  * @type {Set<string>}
  */
-const SELF_MANAGED_DSD_DRIVERS = new Set(['src_hqplayer', 'upnp_renderer', 'cast_renderer']);
+export const NETWORK_SPEAKER_TYPES = new Set(['upnp_renderer', 'cast_renderer', 'airplay_renderer']);
 
 /**
- * The output types of a network speaker — mirrors the core's
- * `core.network_speakers.SPEAKER_KINDS`: a UPnP renderer or a Google Cast speaker.
+ * Transport drivers that manage DSD/volume in their own chain — mirrors the
+ * backend `_NON_SOURCE_DRIVERS` set (modules/player/service.py: HQPlayer and
+ * `SPEAKER_KINDS`): HQPlayer (own DSP chain) and a network speaker (its own
+ * DAC/amplifier stage). For these drivers the UI keeps the volume control
+ * available during DSD and hides the DSD lock.
  * @type {Set<string>}
  */
-export const NETWORK_SPEAKER_TYPES = new Set(['upnp_renderer', 'cast_renderer']);
+const SELF_MANAGED_DSD_DRIVERS = new Set(['src_hqplayer', ...NETWORK_SPEAKER_TYPES]);
 
 /**
  * Whether an output entry (`PlayerState.outputs[]`, `GET /player/outputs`) is a
