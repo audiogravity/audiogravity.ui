@@ -381,6 +381,7 @@ describe('a card names where the audio comes from, not just what carries it', ()
     it.each([
         ['src_cast_renderer', 'Google Cast', 'cast_renderer'],
         ['src_upnp_renderer', 'UPnP speaker', 'upnp_renderer'],
+        ['src_airplay_renderer', 'AirPlay speaker', 'airplay_renderer'],
     ])('joins a network speaker across its two ids too (%s)', (nodeId, label, handle) => {
         // The pipeline names the speaker's service as the box's are named (src_…); the
         // player names it by its routing handle.
@@ -391,6 +392,26 @@ describe('a card names where the audio comes from, not just what carries it', ()
 
         expect(stream.title).toBe('Hot Slob');
         expect(stream.origin).toBe('library');
+    });
+
+    it('draws the AirPlay speaker AG sends to apart from the box\'s AirPlay receiver', () => {
+        // Both carry the word "airplay"; only the receiver plays on the box's outputs.
+        const el = view(pipelineWith('src_airplay_renderer', 'AirPlay speaker', 'airplay_renderer'), [
+            { source_id: 'airplay_renderer', playing: true, origin: 'library', protocol: 'airplay' },
+        ]);
+        el._steering = {
+            steerability: { airplay: true, mpd: true },
+            available_outputs: [{ id: 'usb', label: 'USB', active: true }],
+            current_devices: {},
+        };
+        const [stream] = el._getActiveStreams();
+
+        expect(stream.color).toBe('default');
+        expect(el._steerSvcForStream(stream)).toBeNull();
+        expect(el._renderStreamOutputPills(stream)).toBe('');
+        // The receiver keeps its colour and its pills.
+        expect(el._colorKey('shairport-sync')).toBe('airplay');
+        expect(el._steerSvcForStream({ id: 'src_shairport-sync', color: 'airplay' })).toBe('airplay');
     });
 
     it('stays quiet when the provider would only repeat the transport', () => {

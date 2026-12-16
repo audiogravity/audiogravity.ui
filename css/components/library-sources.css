@@ -371,11 +371,15 @@ body.dark-mode .lib-src-mark-dark { display: block; }
     align-self: flex-start;
 }
 
-/* The Google Cast speakers' card, under the UPnP renderers' in Audio Output: set off
-   from the "Scan renderers" button above it by the gap the discover column uses. */
-ag-cast-renderer-card {
+/* The Google Cast and AirPlay speakers' cards, under the UPnP renderers' in Audio Output:
+   each set off from the search button of the card above by more than a card's rows are
+   from each other (about 4.5px), so that the button reads as its own card's. The gap of
+   the discover column (6px) hardly told the cards apart, and the AirPlay card, without
+   this rule, touched the "Scan Cast speakers" button (measured 2026-12-15). */
+ag-cast-renderer-card,
+ag-airplay-renderer-card {
     display: block;
-    margin-top: var(--spacing-sm);
+    margin-top: var(--spacing-md);
 }
 
 .lib-hqp-card {
@@ -832,3 +836,26 @@ ag-cast-renderer-card {
 }
 
 .lib-roon-state .action-btn { margin-top: var(--spacing-sm); }
+
+/* ── ag-airplay-access-dialog — the code an AirPlay speaker shows, or its password ──
+   Rendered on <body> by the AirPlay card: a field, the line that says what the box
+   does with it, and why the last step failed. */
+.ag-apd-form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-md);
+}
+
+.ag-apd-form .form-field {
+    margin-bottom: 0;
+}
+
+.ag-apd-note {
+    font-size: var(--font-size-sm);
+    line-height: 1.5;
+    color: var(--text-secondary);
+}
+
+.ag-apd-error {
+    color: var(--color-error-text);
+}

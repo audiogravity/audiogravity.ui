@@ -955,6 +955,47 @@ export const RECIPES = {
             return { clip: await boxOf(section) };
         },
     },
+    'airplay-speakers': {
+        // The AirPlay card alone, at the end of the Audio Output section: the known speakers,
+        // the selected one with its Disconnect and its volume, and the search.
+        tab: 'library', height: 2600,
+        needs: [PLAYBACK, 'an AirPlay speaker selected and playing'],
+        async run(page) {
+            await sourcesView(page);
+            // The card starts where the Cast card's search button ends, at a fractional
+            // pixel, and the clip is rounded out to whole pixels: the figure took the
+            // button's bottom edge, and rounded the other way lost its own top border
+            // (both seen, 2026-12-15). The button, outside the figure, is hidden for it, at
+            // once: a button's changes are transitions, and one to hidden shows the button
+            // until it ends — the figure was taken before (measured the same day).
+            await page.evaluate(() => {
+                for (const b of document.querySelectorAll('ag-cast-renderer-card .lib-hqp-discover button')) {
+                    b.style.setProperty('transition', 'none');
+                    b.style.setProperty('visibility', 'hidden');
+                }
+            });
+            const card = page.locator('.lib-view.active ag-library-sources ag-airplay-renderer-card');
+            return { clip: await boxOf(card) };
+        },
+    },
+    'airplay-pairing': {
+        // The window that asks for an Apple TV's code, once the TV shows it: tapping a
+        // speaker that asks for a code, when the box holds no pairing with it. The pairing
+        // started stays under way after the figure — end it (DELETE …/pairing), or finish it
+        // with the code the TV shows.
+        tab: 'library', height: 812,
+        needs: [PLAYBACK, 'an Apple TV that asks for a code, the box holding no pairing with it'],
+        async run(page) {
+            await sourcesView(page);
+            const name = process.env.AG_PAIRING_SPEAKER || 'AD TV';
+            await page.locator('.lib-view.active ag-airplay-renderer-card .lib-hqp-card',
+                               { hasText: name }).first().click();
+            // Shown once the TV has the code on its screen; the core waits 30 s for it.
+            await page.locator('ag-modal.ag-apd input').waitFor({ timeout: 45000 });
+            await page.waitForTimeout(500);
+            return { clip: await boxOf(page.locator('ag-modal.ag-apd .modal-dialog')) };
+        },
+    },
     'pipeline-network-speaker': {
         // On a phone the Pipeline tab is the list: the speaker's card, then the chain
         // from the box to the speaker over the network.

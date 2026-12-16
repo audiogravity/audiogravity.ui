@@ -597,6 +597,7 @@ describe('isNetworkSpeakerOutput', () => {
     it.each([
         [{ type: 'upnp_renderer' }, true],
         [{ type: 'cast_renderer' }, true],   // a Google Cast speaker is one too
+        [{ type: 'airplay_renderer' }, true],   // and an AirPlay speaker
         [{ type: 'local' }, false],
         [{ type: 'mpd_output' }, false],
         [null, false],
@@ -607,5 +608,11 @@ describe('isNetworkSpeakerOutput', () => {
 
     it('a Cast speaker manages DSD and volume in its own chain, as a UPnP renderer does', () => {
         expect(isSelfManagedDriver({ control_id: 'cast_renderer' })).toBe(true);
+    });
+
+    it('so does an AirPlay speaker: every network speaker, as the core counts them', () => {
+        expect(isSelfManagedDriver({ control_id: 'airplay_renderer' })).toBe(true);
+        expect(isSelfManagedDriver({ control_id: 'src_hqplayer' })).toBe(true);
+        expect(isSelfManagedDriver({ control_id: 'src_mpd' })).toBe(false);
     });
 });

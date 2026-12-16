@@ -734,6 +734,16 @@ export const subscribeRendererStatus = windowEventSubscription('renderer-status-
  */
 export const subscribeCastRendererStatus = windowEventSubscription('cast-renderer-status-update');
 
+/**
+ * Subscribe to airplay_renderer_status SSE events (an AirPlay speaker's state)
+ * dispatched by sse.js. Same payload shape as renderer_status — the core's
+ * `RendererStatus`.
+ *
+ * @param {(data: object) => void} cb - Called on every airplay_renderer_status event.
+ * @returns {() => void} Unsubscribe function.
+ */
+export const subscribeAirPlayRendererStatus = windowEventSubscription('airplay-renderer-status-update');
+
 // ---------------------------------------------------------------------------
 // Streaming favorites (album ★) — per-source id cache for accurate star state
 // ---------------------------------------------------------------------------

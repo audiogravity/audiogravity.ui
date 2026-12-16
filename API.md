@@ -56,8 +56,8 @@ checks its session again every 15 s and closes with code **4001** once it has en
 
 **Guests** (role `guest`) read everything but `/auth/users*`, the logs and the admin
 routes, and control what is playing: `/player/control`, `/player/source`,
-`/player/sleep-timer`, `/hqplayer/volume`, `/upnp-renderer/{udn}/volume` and
-`/cast-renderer/{id}/volume`.
+`/player/sleep-timer`, `/hqplayer/volume`, `/upnp-renderer/{udn}/volume`,
+`/cast-renderer/{id}/volume` and `/airplay-renderer/{id}/volume`.
 Every other write route answers **403** to a guest token.
 
 ---
@@ -85,7 +85,7 @@ Every other write route answers **403** to a guest token.
 ### Audio Pipeline — `/audio_pipeline/*`
 | Method | Path | Description |
 |---|---|---|
-| GET | `/audio_pipeline/current` | Current pipeline state + now playing. The streamer node's `metadata` may carry `unmatched_outputs` — `[{ label, output_type, hw }]`, the outputs currently carrying audio whose connector kind no declared topology port mentions; absent when idle or fully described. Each service of a node's `internal_services` carries `steerable`: `true` when its output can be changed (`POST /steering/switch-output`), `false` when it cannot — the NAA —, `null` when not known: offer the switch unless it is `false`. While a network speaker (UPnP or Google Cast) is selected, the chain ends with it: a device node `id: "network_speaker"` (`device_type: "output"`, `metadata.topology_type: "network_speaker"`, `metadata.speaker_kind` `upnp_renderer`\|`cast_renderer`, `metadata.speaker_id`, `metadata.reachable`), reached from the streamer by a `link_type: "network"` link (`connector` `upnp`\|`cast`), `active` while the box serves the track it plays — not for a station or a media server's track the speaker fetches itself; its service among the streamer's `internal_services` (`id` the speaker's kind), with `service_now_playing[<kind>]` while it plays or is paused; and a service node `src_upnp_renderer`\|`src_cast_renderer`, `status: "active"` then. While the box's Roon zone plays or is paused, the first `device_type: "server"` node carries `metadata.now_playing` — `{ title, artist, album, state, source_format, volume }`: `state` `playing`\|`paused`; `source_format` the same text as `source_format` in that zone's `sources[]` entry of the player state — the converter's rate alone (`"44.1kHz"`) or its DSD (`"DSD \| DSD64"`), `null` when not known; `volume` 0–100, `null` when Roon gives none. |
+| GET | `/audio_pipeline/current` | Current pipeline state + now playing. The streamer node's `metadata` may carry `unmatched_outputs` — `[{ label, output_type, hw }]`, the outputs currently carrying audio whose connector kind no declared topology port mentions; absent when idle or fully described. Each service of a node's `internal_services` carries `steerable`: `true` when its output can be changed (`POST /steering/switch-output`), `false` when it cannot — the NAA —, `null` when not known: offer the switch unless it is `false`. While a network speaker (UPnP, Google Cast or AirPlay) is selected, the chain ends with it: a device node `id: "network_speaker"` (`device_type: "output"`, `metadata.topology_type: "network_speaker"`, `metadata.speaker_kind` `upnp_renderer`\|`cast_renderer`\|`airplay_renderer`, `metadata.speaker_id`, `metadata.reachable`), reached from the streamer by a `link_type: "network"` link (`connector` `upnp`\|`cast`\|`airplay`), `active` while the box serves the track it plays — not for a station or a media server's track a UPnP or Cast speaker fetches itself; an AirPlay speaker receives every track from the box; its service among the streamer's `internal_services` (`id` the speaker's kind), with `service_now_playing[<kind>]` while it plays or is paused; and a service node `src_upnp_renderer`\|`src_cast_renderer`\|`src_airplay_renderer`, `status: "active"` then. While the box's Roon zone plays or is paused, the first `device_type: "server"` node carries `metadata.now_playing` — `{ title, artist, album, state, source_format, volume }`: `state` `playing`\|`paused`; `source_format` the same text as `source_format` in that zone's `sources[]` entry of the player state — the converter's rate alone (`"44.1kHz"`) or its DSD (`"DSD \| DSD64"`), `null` when not known; `volume` 0–100, `null` when Roon gives none. |
 
 | GET | `/audio_pipeline/topology/view` | Read `audio-topology.json` (user-declared hi-fi chain) |
 | POST | `/audio_pipeline/topology/save` | Write `audio-topology.json` (auto-backup + hot-reload) |
@@ -432,7 +432,8 @@ Audiogravi<sup>ty</sup>. Same places as `content_source_id`.
 
 A cast is badged with what it **is** — a Qobuz album cast to a speaker reads `origin:
 "qobuz"`, `played_on: "<udn>"` — while `control_id` stays `"upnp_renderer"` (a UPnP
-renderer) or `"cast_renderer"` (a Google Cast speaker), the handle commands must be sent to. `external` means a third-party controller drives the device.
+renderer), `"cast_renderer"` (a Google Cast speaker) or `"airplay_renderer"` (an AirPlay
+speaker), the handle commands must be sent to. `external` means a third-party controller drives the device.
 
 A selected-but-stopped renderer yields **no item**: it is carried by
 `PlayerState.outputs[]`, and the state still carries `control_id` so it stays
@@ -562,6 +563,43 @@ id the discovery gives.
 
 A DSD track is never sent to a Cast speaker: a list holding only DSD is refused (**503**,
 with the reason), DSD tracks in a longer list are left out.
+
+### AirPlay speakers — `/airplay-renderer/*`
+
+An AirPlay speaker as the output (Starter): the box decodes every track and sends the
+sound itself. One network speaker is selected at a time: selecting an AirPlay speaker
+deselects a UPnP renderer or a Cast speaker, and the reverse. `{id}` is the device's MAC
+address as the discovery gives it — any case, with or without separators; an id that does
+not read as one is refused (**422**) before anything is looked up. The box's own AirPlay
+receiver is never listed, and refused (**422**) when its address is the one an id leads to.
+
+A speaker says what it takes to play there in `access`: `open`, `pin` (a code it shows —
+an Apple TV), `password` (one set on it), or `unsupported` (the pairing of the first Apple
+TVs, which the box does not do: refused **422** at selection). `access_granted` is `true`
+when the box holds what that takes — always for `open`, never for `unsupported`. `airplay2`:
+it speaks AirPlay 2, else AirPlay 1 only; `apple`: it is one of Apple's own.
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/airplay-renderer/discover` | AirPlay devices on the network → `[{ id, friendly_name, model_name, host, airplay2, apple, access, access_granted }]` — `?timeout=` 1–15 s (default 4). **503** when the box cannot search (avahi unavailable) |
+| GET | `/airplay-renderer/known` | Every speaker selected once — the same fields, plus live `active`, `reachable` and `volume` |
+| DELETE | `/airplay-renderer/{id}` | Forget a speaker, its pairing and its password with it (deselected first if selected) → **204** |
+| GET | `/airplay-renderer/{id}/connection` | The selected speaker → `{ id, friendly_name, model_name, host, airplay2, apple, access, access_granted, available, volume }`. **404** for a speaker not selected |
+| PUT | `/airplay-renderer/{id}/connection` | Select a speaker as the output (persisted) — body `{ id }`, which must match the path (**400** otherwise): what the speaker announced is read from the box's own search. **404** when no such speaker answers on the network, **422** for one it cannot play to, **503** when it cannot be reached |
+| DELETE | `/airplay-renderer/{id}/connection` | Deselect it; the music goes back to the box. **404** for a speaker not selected |
+| GET | `/airplay-renderer/{id}/status` | Live playback state — the same fields as `/upnp-renderer/{udn}/status`, `renderer_udn` holding the AirPlay id. **404** for a speaker not selected |
+| PUT | `/airplay-renderer/{id}/volume` | Set the volume the box plays at there, 0–100 — kept with the speaker; a change made on the speaker itself is not read back |
+| POST | `/airplay-renderer/{id}/pairing` | Start pairing with a speaker that asks for a code: answers once the speaker shows it, then the code waits three minutes for `/pairing/submit`. A pairing under way with another speaker ends. **404** when it does not answer on the network, **422** for an AirPlay 1 speaker, **503** when the pairing cannot start |
+| POST | `/airplay-renderer/{id}/pairing/submit` | Body `{ code }` — the digits the speaker shows, spaces ignored. The pairing ends either way: kept when the speaker accepts the code; **422** for a wrong one (a new pairing shows a new code), **409** when no pairing with that speaker waits for a code, **503** for another failure |
+| DELETE | `/airplay-renderer/{id}/pairing` | End a pairing under way with the speaker, and forget the one made → **204** |
+| PUT | `/airplay-renderer/{id}/password` | Body `{ password }` — 1–128 characters, no control character: kept, encrypted, and given at its next session. Never sent back: `access_granted` says whether one is kept. **404** for an unknown speaker |
+| DELETE | `/airplay-renderer/{id}/password` | Forget it → **204** |
+
+A play the speaker turns away answers **503** with the reason, in words for the
+listener: a code or a password it asks for and the box does not hold — or no longer
+holds, a refused one being forgotten —, a speaker busy with another device. DSD is never
+sent: a list holding only DSD is refused (**503**, with the reason), DSD tracks in a
+longer list are left out.
 
 ### Player — `/player/*`
 | Method | Path | Description |
@@ -693,7 +731,7 @@ on the DAC and off otherwise — another player holding the DAC included: the me
 | `control_id` | Routing handle of the active item — send it back on `/player/control`. While nothing plays: the player `play` reaches — the selected renderer, else the box's MPD when it was the last source or none is known — or `null` |
 | `pro` | Controlling what this state names is Pro (Roon, HQPlayer): read on `control_id`, else `source_id` |
 | `sources[].pro` | Browsing, queueing from or controlling this source is Pro ([Editions](#editions--what-a-box-without-pro-is-refused)) |
-| `played_on` | Where the audio comes out: `"local"`, or the network speaker's id (a UPnP renderer's UDN, a Cast device's id). Display only |
+| `played_on` | Where the audio comes out: `"local"`, or the network speaker's id (a UPnP renderer's UDN, a Cast device's id, an AirPlay device's). Display only |
 | `outputs[]` | Runtime outputs: the local chain + the selected renderer |
 | `active_output_id` | Id of the entry in `outputs[]` carrying the audio |
 | `queue_next` | `{title, artist, album, cover_token, pro}` — upcoming track of a renderer cast, or of the list AG sent HQPlayer while it plays it (`null` on its last track, or when AG follows no list there); `pro` as on a `/library/queue` item |
@@ -704,11 +742,13 @@ on the DAC and off otherwise — another player holding the DAC included: the me
 | `sources[].running` | On an `input`: `true` while its software runs, `false` when it is installed but stopped (a phone does not see the box — shown **Off**), `null` when the box could not tell. `null` on every other kind. An input whose software is **not installed** is not listed at all. An input installed, removed, started or stopped is reflected in the next `state` event |
 | `sources[].active` | `true` on the entry that is playing and that top-level `source_id` names — the **transport** identity, so the two can be joined. Which **content** it carries is a different question, answered by `sources[].origin`: a station, a Qobuz album and a local file all travel over `src_mpd` |
 
-Each `outputs[]` entry: `{id, type: "local"|"upnp_renderer"|"cast_renderer", name, reachable, active,
-transport_state, error}`.
+Each `outputs[]` entry: `{id, type: "local"|"upnp_renderer"|"cast_renderer"|"airplay_renderer", name,
+reachable, active, transport_state, error}`.
 
 - `transport_state` — `"PLAYING"` | `"PAUSED"` | `"STOPPED"`, or `null` when nothing could be read.
 - `reachable` — `false` when the output cannot be contacted (speaker asleep or off the network).
+  The box follows the selected network speaker alone: every other one reads `false`, on or not
+  — it says nothing of whether that speaker is there.
 - `error` — why this output produces no sound, in the engine's own words (e.g. MPD's
   `Failed to open ALSA device "hw:0,0": Device or resource busy`). `null` normally, and
   it clears itself once playback succeeds. **It may appear seconds after a play request
@@ -723,8 +763,10 @@ transport_state, error}`.
 `GET /player/outputs` is a **different list**: the full catalogue for *choosing* an
 output (MPD output blocks as `type: "mpd_output"` with an `output_id`, plus known
 network speakers: `type: "upnp_renderer"` with what `PUT /upnp-renderer/{udn}/connection`
-takes, `type: "cast_renderer"` with what `PUT /cast-renderer/{id}/connection` takes),
-including inactive and unreachable ones. `PlayerState.outputs[]` carries
+takes, `type: "cast_renderer"` with what `PUT /cast-renderer/{id}/connection` takes,
+`type: "airplay_renderer"` with its `id` — all `PUT /airplay-renderer/{id}/connection` takes —,
+`friendly_name`, `model_name`, `host`, `airplay2`, `access`, `access_granted` and `volume`, as on
+`/airplay-renderer/known`), including inactive and unreachable ones. `PlayerState.outputs[]` carries
 only what is running. Same entry shape, different contents.
 
 ### HQPlayer — `/hqplayer/*`
@@ -1484,6 +1526,7 @@ The SSE stream at `/sse/dashboard` emits JSON events. Key event types:
 | `sysinfo` | CPU, memory, disk, network. **`cpu_throttled`**: one flag per entry of `cpu_per_core`, true when that CPU was slowed down since the previous event — for heat (Intel's throttle counters), or on a Raspberry Pi for an under-powered supply, which marks every core. `null` when the box measures neither, or on a Pi while its supply is fine: not measured, never "not throttled" |
 | `renderer_status` | UPnP renderer connection state — see below |
 | `cast_renderer_status` | Google Cast speaker state — the same payload as `renderer_status` (`renderer_udn` holding the Cast id), plus `renderer_host`. A deselected speaker publishes one with `renderer_udn: null` |
+| `airplay_renderer_status` | AirPlay speaker state — the same payload as `cast_renderer_status`, `renderer_udn` holding the AirPlay id |
 | `usb_drive` | A USB drive plugged into the box or pulled out, as a message ready to show: `event` (`added` or `removed`), `level` (`success`, `info`, `warning` or `error`), `title`, `message`, `url` (the page a tapped notification opens) and `drive` (the drive's name). The same words go out as a push notification |
 
 ---
@@ -1491,7 +1534,8 @@ The SSE stream at `/sse/dashboard` emits JSON events. Key event types:
 **`renderer_status`** carries `connected`, `reachable`, `bypassed`, `renderer_name`,
 `renderer_udn`, plus `transport_state`, `title`, `artist`, `position`, `volume`,
 `queue_position`, `queue_total` and `queue_next_*`. **Use it — and `cast_renderer_status`
-for a Cast speaker — for the connection cards only**: the player reads the renderer's transport state and upcoming track from
+for a Cast speaker, `airplay_renderer_status` for an AirPlay one — for the connection cards
+only**: the player reads the renderer's transport state and upcoming track from
 `PlayerState.outputs[]` and `queue_next`, which are the single source of truth.
 
 ---

@@ -9,9 +9,9 @@
  * the core deselects any other network speaker, UPnP included. Disconnect sends the
  * music back to the box's first output. The selected speaker shows its volume.
  *
- * Loading, searching, the selected speaker's state and volume, removal, and keeping
- * in step with the UPnP card are the base class's (network-speaker-card.js); the
- * rows are network-speaker-rows.js's.
+ * Loading, searching, the selected speaker's state and volume, disconnecting,
+ * removal, and keeping in step with the other cards are the base class's
+ * (network-speaker-card.js); the rows are network-speaker-rows.js's.
  *
  * @element ag-cast-renderer-card
  *
@@ -19,7 +19,7 @@
  */
 
 import { html, nothing } from 'lit';
-import { apiPut, apiDelete } from '../../api.js';
+import { apiPut } from '../../api.js';
 import { subscribeCastRendererStatus } from '../../library-store.js';
 import { iconSpeaker } from '../../ag-icons.js';
 import '../atoms/ag-status-indicator.js';
@@ -62,26 +62,6 @@ class AgCastRendererCard extends NetworkSpeakerCard {
             this._announceChange();
         } catch (e) {
             console.warn('[cast] Switch failed:', e.message);
-        } finally {
-            this._switching = null;
-        }
-    }
-
-    /**
-     * Send the music back to the box: to its first output, which deselects every
-     * network speaker; without one, deselect this speaker alone.
-     * @param {string} id - The selected speaker.
-     */
-    async _disconnect(id) {
-        this._switching = 'disconnect';
-        try {
-            const first = this._mpdOutputs[0];
-            if (first) await apiPut(`/player/mpd-output/${first.output_id}`, {});
-            else await apiDelete(`/cast-renderer/${id}/connection`);
-            await this._load();
-            this._announceChange();
-        } catch (e) {
-            console.warn('[cast] Disconnect failed:', e.message);
         } finally {
             this._switching = null;
         }

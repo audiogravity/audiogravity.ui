@@ -1,7 +1,8 @@
 /**
  * @module NetworkSpeakerRows
  * @description The rows of the Audio Output cards, shared by the UPnP renderers'
- * card and the Google Cast speakers': two cards for two protocols, one look.
+ * card, the Google Cast speakers' and the AirPlay speakers': one card per protocol,
+ * one look.
  *
  * Template functions rather than a component: each card keeps its own state, its
  * own API and its own swipe controller, and hands these functions what to show and
@@ -19,13 +20,13 @@ import './ag-volume-popover.js';
 
 /**
  * The window event either Audio Output card dispatches after changing the output.
- * Both reload the output list on it: selecting a Cast speaker deselects a UPnP
- * renderer and the box's own output, and the reverse.
+ * All reload the output list on it: selecting a Cast speaker deselects a UPnP
+ * renderer, an AirPlay speaker and the box's own output, and so on for each.
  */
 export const AUDIO_OUTPUT_CHANGED = 'audio-output-changed';
 
 /**
- * Tell both Audio Output cards the output changed.
+ * Tell every Audio Output card the output changed.
  * @param {object} [sender] - The card announcing it, which skips its own announcement
  *   (it has just reloaded) — and only its own: the other card's must never be lost.
  */
@@ -38,7 +39,8 @@ export function announceOutputChange(sender = null) {
  *
  * Nothing of a speaker that is not selected: the box follows the selected one alone,
  * so the core reports every other one unreachable, whether it is on or not — the rows
- * said "offline" under speakers playing in the next room.
+ * said "offline" under speakers playing in the next room. A card may say what else it
+ * knows there (an AirPlay speaker's version).
  * @param {{active: boolean, reachable: boolean, transportState: ?string}} speaker
  * @returns {{desc: string, state: string, label: string}} The line under its name
  *   (empty for a speaker not selected), and its status indicator's state and label.
@@ -83,10 +85,13 @@ export function speakerHeader({ icon, name, desc, switching, state, label }) {
 /**
  * The selected speaker's card: no swipe, Disconnect and the volume.
  * @param {{header: object, onDisconnect: Function, reachable: boolean, volume: ?number,
- *          onVolumeChange: Function}} card
+ *          onVolumeChange: Function, actions?: object}} card
+ *   ``actions`` is what the card's kind adds after Disconnect (an AirPlay speaker's
+ *   pairing or password); none by default.
  * @returns {import('lit').TemplateResult}
  */
-export function activeSpeakerCard({ header, onDisconnect, reachable, volume, onVolumeChange }) {
+export function activeSpeakerCard({ header, onDisconnect, reachable, volume, onVolumeChange,
+                                    actions = nothing }) {
     return html`
         <div class="lib-hqp-card connected">
             ${header}
@@ -95,6 +100,7 @@ export function activeSpeakerCard({ header, onDisconnect, reachable, volume, onV
                         @click=${e => { e.stopPropagation(); onDisconnect(); }}>
                     Disconnect
                 </button>
+                ${actions}
                 ${reachable && volume !== null ? html`
                     <ag-volume-popover
                         style="margin-left:auto"

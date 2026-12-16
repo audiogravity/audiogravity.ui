@@ -142,6 +142,8 @@ import './components/molecules/ag-radio-card.js';
 import './components/molecules/ag-hqplayer-output.js';
 import './components/molecules/ag-upnp-renderer-card.js';
 import './components/molecules/ag-cast-renderer-card.js';
+import './components/molecules/ag-airplay-renderer-card.js';
+import './components/molecules/ag-airplay-access-dialog.js';
 import './components/molecules/ag-qobuz-connection.js';
 import './components/molecules/ag-tidal-connection.js';
 import './components/molecules/ag-highresaudio-connection.js';

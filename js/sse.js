@@ -147,6 +147,9 @@ export function handleWorkerMessage(e) {
         case 'cast_renderer_status':
             window.dispatchEvent(new CustomEvent('cast-renderer-status-update', { detail: data }));
             break;
+        case 'airplay_renderer_status':
+            window.dispatchEvent(new CustomEvent('airplay-renderer-status-update', { detail: data }));
+            break;
         case 'usb_drive':
             // Whatever page is open: a drive plugged in or pulled out, and whether
             // it is mounted, in the core's own words.

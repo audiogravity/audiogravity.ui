@@ -1338,6 +1338,7 @@ describe('ag-library-queue — a queue that plays elsewhere (HQPlayer, a network
 
     it.each([
         ['cast_renderer', 'cast'],
+        ['airplay_renderer', 'airplay'],
     ])('finds the speaker that holds the list whatever its kind (%s)', (handle, protocol) => {
         // A speaker's entry carries its kind as its handle and its own protocol: looking
         // for `upnp` left the button greyed on a Google Cast speaker.

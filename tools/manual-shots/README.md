@@ -99,8 +99,9 @@ Order ID is the licence key. Their pixels are replaced by the blur, never blende
 ## Figures taken from what plays now
 
 `nowplaying-bar`, `origin-badge`, `fullscreen`, `vu-meter`, `vu-showcase`, `queue-mixed`,
-`signal-chain`, `output-busy` and `cast-renderer` show whatever the box is playing. They only
-run with `--playback`, which says the lab has been staged for them:
+`signal-chain`, `output-busy`, `cast-renderer`, `cast-speakers`, `pipeline-network-speaker` and
+`airplay-speakers` show whatever the box is playing, and `airplay-pairing` a pairing under way.
+They only run with `--playback`, which says the lab has been staged for them:
 
 | Figure | Staging (as published) |
 |---|---|
@@ -111,6 +112,9 @@ run with `--playback`, which says the lab has been staged for them:
 | `queue-mixed` | A queue mixing sources: a Qobuz track, a local file, another Qobuz track, a radio |
 | `output-busy` | The DAC held by another player, then Play pressed |
 | `cast-renderer` | An album cast to a network renderer, so the player has a Next |
+| `cast-speakers`, `pipeline-network-speaker` | A Google Cast speaker selected, an album playing on it |
+| `airplay-speakers` | An AirPlay speaker selected, an album playing on it |
+| `airplay-pairing` | An Apple TV that asks for a code, its screen on, the box holding no pairing with it (`DELETE /airplay-renderer/{id}/pairing`); `AG_PAIRING_SPEAKER` names it (`AD TV` by default). The pairing stays under way afterwards: end it, or finish it with the code |
 
 Staging takes over the box's audio: do it with the listener's agreement, write down the
 starting state (MPD's `status` and `playlistinfo`, the volume), and put it back afterwards.
