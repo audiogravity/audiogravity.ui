@@ -1336,6 +1336,21 @@ describe('ag-library-queue — a queue that plays elsewhere (HQPlayer, a network
         expect(el({ _follow: follow, _queue: { items: [] } })._playerEntry().source_id).toBe('src_mpd');
     });
 
+    it.each([
+        ['cast_renderer', 'cast'],
+    ])('finds the speaker that holds the list whatever its kind (%s)', (handle, protocol) => {
+        // A speaker's entry carries its kind as its handle and its own protocol: looking
+        // for `upnp` left the button greyed on a Google Cast speaker.
+        const sources = [
+            { source_id: 'src_mpd', control_id: 'src_mpd', protocol: 'mpd', playing: false },
+            { source_id: handle, control_id: handle, protocol, playing: true },
+        ];
+        const follow = { state: { sources }, changes: 1, follow: vi.fn() };
+        const e = el({ _follow: follow, _queue: sent({ output: 'renderer' }) });
+        expect(e._playerEntry().source_id).toBe(handle);
+        expect(flat(e._renderPlayPause())).toContain('aria-disabled=false');
+    });
+
     it('reads HQPlayer\'s queue too when the library names HQPlayer\'s handle', async () => {
         apiGetMock.mockResolvedValue(sent());
         const e = el({ sourceId: 'src_hqplayer', requestUpdate: vi.fn() });

@@ -69,7 +69,7 @@ import { DragToReorderController, dragHandle } from '../../core/DragToReorderCon
 import { isLockedSource, openLicensePanel } from '../../license-tiers.js';
 import { LicenseController } from '../../core/LicenseController.js';
 import { PlayerChangeController, playingSignature } from '../../core/PlayerChangeController.js';
-import { playPauseIntent } from '../../player-utils.js';
+import { NETWORK_SPEAKER_TYPES, playPauseIntent } from '../../player-utils.js';
 import '../atoms/ag-library-cover.js';
 import '../atoms/ag-pro-lock.js';
 import '../atoms/ag-source-badge.js';
@@ -458,7 +458,9 @@ export class AgLibraryQueue extends LitElement {
      * another screen, the box restarted), and the core takes a Play for it. A Roon zone
      * is reached only through what it plays: null when it plays nothing. A queue that
      * plays elsewhere (`output`) is held by HQPlayer or the speaker: their entry, there
-     * while they play or pause.
+     * while they play or pause. A speaker is found by its kind, which its entry carries as
+     * its routing handle (`control_id`), whatever its protocol: a Google Cast speaker's is
+     * `cast`, and looking for `upnp` left the button without a player on one.
      * @returns {?object} An entry of the state's `sources`.
      */
     _playerEntry() {
@@ -468,10 +470,8 @@ export class AgLibraryQueue extends LitElement {
                 && (!this.zoneId || !s.zone_id || s.zone_id === this.zoneId)) ?? null;
         }
         const output = this._queue?.output;
-        if (output) {
-            const protocol = output === 'hqplayer' ? 'hqplayer' : 'upnp';
-            return sources.find(s => s.protocol === protocol) ?? null;
-        }
+        if (output === 'hqplayer') return sources.find(s => s.protocol === 'hqplayer') ?? null;
+        if (output) return sources.find(s => NETWORK_SPEAKER_TYPES.has(s.control_id)) ?? null;
         return sources.find(s => s.protocol === 'mpd') ?? null;
     }
 
