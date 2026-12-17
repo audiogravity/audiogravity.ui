@@ -66,7 +66,7 @@ describe('AgQobuzConnection connected description', () => {
 
 // The sign-in window. Chromium blocked a window opened 6 s after the click, and the
 // new-tab fallback with it; the core may take a minute to answer on a slow line, since
-// it downloads Qobuz's 9 MB web player first (measured on 2026-09-25).
+// it first downloads 9 MB from Qobuz (measured on 2026-09-25).
 describe('AgQobuzConnection sign-in window', () => {
     const OAUTH_URL = 'https://www.qobuz.com/signin/oauth?ext_app_id=1';
     let open;
@@ -98,7 +98,7 @@ describe('AgQobuzConnection sign-in window', () => {
     });
 
     it('closes the window and says why, in the core\'s words, when the sign-in cannot start', async () => {
-        const detail = 'Could not start Qobuz sign-in: Qobuz took too long to send its web player: '
+        const detail = 'Could not start Qobuz sign-in: Qobuz took too long to answer: '
             + 'the connection is too slow. Try again.';
         apiPost.mockRejectedValue(Object.assign(new Error('HTTP 502'), { detail }));
         const { el, popup } = setup();
