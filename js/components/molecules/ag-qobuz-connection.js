@@ -75,7 +75,7 @@ export class AgQobuzConnection extends LitElement {
      * in an in-app iframe/modal — a popup is the closest in-app experience.)
      *
      * The window opens on the click itself, empty, and is pointed at Qobuz once the
-     * address arrives. The core first downloads Qobuz's 9 MB web player — under 2 s
+     * address arrives. The core first downloads 9 MB from Qobuz — under 2 s
      * on the x86 box, a minute on a slow line — and a browser lets a click open a
      * window for a few seconds only: Chromium blocked it, and the new-tab fallback
      * with it, 6 s after the click, while one opened on the click and pointed 30 s
