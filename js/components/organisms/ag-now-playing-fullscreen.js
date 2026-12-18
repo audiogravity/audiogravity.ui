@@ -34,7 +34,7 @@ import '../atoms/ag-library-playlist-btn.js';
 import { requestPlaylistAdd } from '../molecules/ag-playlist-picker.js';
 import { subscribePlayerState } from '../../library-store.js';
 import { coverUrl, fmtDuration, pickPrimaryCoverToken } from '../utils-lit.js';
-import { extractDominantColor, inTransition, showsVolumeControl, showsDsdLock, activeOutput, outputLabel, isOutputStopped, isOutputUnreachable, activeOutputError, outputErrorLabel, applySeekGuard, applyVolumeGuard, seekRefusalRollback, toggleRefusalRollback, playPauseIntent, isLiveStream, hiResLabel, isNetworkSpeakerOutput } from '../../player-utils.js';
+import { extractDominantColor, inTransition, showsVolumeControl, showsDsdLock, activeOutput, outputLabel, outputHeading, isOutputStopped, isOutputUnreachable, activeOutputError, outputErrorLabel, applySeekGuard, applyVolumeGuard, seekRefusalRollback, toggleRefusalRollback, playPauseIntent, isLiveStream, hiResLabel, isNetworkSpeakerOutput } from '../../player-utils.js';
 import { getSleepTimer, setSleepTimer, cancelSleepTimer } from '../../player-api.js';
 import { iconChevronDoubleDown, iconQueuePlay, iconOutput, iconMusicNote, iconGauge, iconNetwork } from '../../ag-icons.js';
 import { canAddToPlaylist, originBadge, originBadgeName } from '../library-constants.js';
@@ -1160,7 +1160,7 @@ export class AgNowPlayingFullscreen extends LitElement {
                         </svg>
                     </span>
                     <div class="npfs-out-col">
-                        <span class="npfs-out-label">Output → DAC</span>
+                        <span class="npfs-out-label">${outputHeading(s)}</span>
                         <div class="npfs-out-value-row">
                             <span class="npfs-out-value">${label}</span>
                             ${unreachable
@@ -1285,6 +1285,8 @@ export class AgNowPlayingFullscreen extends LitElement {
                          centres beside the cover, whatever it holds. -->
                     <div class="npfs-info">
                         ${this._renderMeta(s)}
+                        <!-- BACKLOG: towards an AirPlay speaker the strip shows no format, cause
+                             not looked for: see BACKLOG.md (ops), the 📐 entry. -->
                         <ag-format-strip .format=${s?.format ?? null}></ag-format-strip>
                         <div class="npfs-controls-row ${this._isLocked() ? 'pro-locked' : ''}">
                             <ag-playback-controls

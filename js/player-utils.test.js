@@ -186,7 +186,7 @@ describe('applySeekGuard', () => {
 // flat output_label carries a name and nothing else, so a speaker selected but
 // stopped was indistinguishable from one playing.
 
-import { activeOutput, outputLabel, isOutputStopped, isOutputUnreachable, activeOutputError } from './player-utils.js';
+import { activeOutput, outputLabel, outputHeading, isOutputStopped, isOutputUnreachable, activeOutputError } from './player-utils.js';
 
 describe('activeOutput', () => {
     const local = { id: 'local', type: 'local', name: 'Heed Abacus', active: false, transport_state: 'STOPPED' };
@@ -225,6 +225,33 @@ describe('outputLabel', () => {
     it('falls back to the flat label, then to a placeholder', () => {
         expect(outputLabel({ outputs: [], output_label: 'Legacy DAC' })).toBe('Legacy DAC');
         expect(outputLabel({ outputs: [] })).toBe('No output selected');
+    });
+});
+
+describe('outputHeading', () => {
+    // The 1.1 press screenshots showed "Output → DAC" over an AirPlay speaker's name: the
+    // heading was the same whatever the output, so it called every network speaker the DAC.
+    const dac = { id: 'local', type: 'local', name: 'Heed Abacus' };
+
+    it('heads the box\'s own converter as the DAC', () => {
+        expect(outputHeading({ outputs: [dac], active_output_id: 'local' })).toBe('Output → DAC');
+    });
+
+    it.each(['upnp_renderer', 'cast_renderer', 'airplay_renderer'])(
+        'heads a speaker of type %s "Output": the name under it says which speaker it is', (type) => {
+            const speaker = { id: 'x', type, name: 'Kitchen HomePod' };
+            expect(outputHeading({ outputs: [dac, speaker], active_output_id: 'x' })).toBe('Output');
+        });
+
+    it('heads a selected speaker that is stopped the same way', () => {
+        // Selected but stopped (spec §6.3) is still that speaker: the music would go there.
+        const speaker = { id: 'x', type: 'airplay_renderer', name: 'Kitchen HomePod', transport_state: 'STOPPED' };
+        expect(outputHeading({ outputs: [dac, speaker], active_output_id: 'x' })).toBe('Output');
+    });
+
+    it('heads an unknown output as before', () => {
+        expect(outputHeading({ outputs: [] })).toBe('Output → DAC');
+        expect(outputHeading(null)).toBe('Output → DAC');
     });
 });
 

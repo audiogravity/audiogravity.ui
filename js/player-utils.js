@@ -135,6 +135,21 @@ export function outputLabel(state) {
 }
 
 /**
+ * Heading of the output bar, over the output's name.
+ *
+ * "Output → DAC" is only true of the box's own converter. A network speaker
+ * (UPnP renderer, Google Cast or AirPlay speaker) is no DAC of the box, and the
+ * name under the heading already says which speaker it is: the heading then
+ * reads "Output" alone, short enough for a phone held sideways.
+ *
+ * @param {object|null} state - PlayerState-like object.
+ * @returns {string} The heading to show over the output's name.
+ */
+export function outputHeading(state) {
+    return isNetworkSpeakerOutput(activeOutput(state)) ? 'Output' : 'Output → DAC';
+}
+
+/**
  * Whether the selected output is sitting idle — the "selected but stopped"
  * case (spec §6.3): no item plays, yet the output stays selected and
  * controllable. Read from the output's own transport state, never inferred

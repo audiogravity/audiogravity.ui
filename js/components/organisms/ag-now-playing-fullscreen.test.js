@@ -1890,6 +1890,32 @@ describe('AgNowPlayingFullscreen — HQPlayer\'s "Up next" (real _applyState)', 
     });
 });
 
+describe('AgNowPlayingFullscreen — the output bar calls only a DAC the DAC', () => {
+    /** Render the whole player with this output selected and return the bar's heading. */
+    function heading(output) {
+        const el = Object.create(AgNowPlayingFullscreen.prototype);
+        for (const [name, value] of Object.entries({
+            _open: true,
+            _state: { source_id: 'qobuz', playing: true, title: 'So What',
+                outputs: [output], active_output_id: output.id },
+            _nextTrack: null, _sources: [],
+        })) {
+            Object.defineProperty(el, name, { value, writable: true, configurable: true });
+        }
+        const host = document.createElement('div');
+        litRender(el.render(), host);
+        return host.querySelector('.npfs-output-bar .npfs-out-label').textContent.trim();
+    }
+
+    it('heads the box\'s own converter "Output → DAC"', () => {
+        expect(heading({ id: 'local', type: 'local', name: 'Heed Abacus' })).toBe('Output → DAC');
+    });
+
+    it('heads an AirPlay speaker "Output", no longer "Output → DAC"', () => {
+        expect(heading({ id: 'x', type: 'airplay_renderer', name: 'Kitchen HomePod' })).toBe('Output');
+    });
+});
+
 describe('AgNowPlayingFullscreen — a hop over the network in the signal path (issue #17)', () => {
     /** Render the whole player for a signal path and return its path line. */
     function pathLine(signalPath) {
