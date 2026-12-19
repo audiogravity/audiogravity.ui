@@ -86,8 +86,19 @@ and writes nothing to the core:
   box. The hostname, filled in with the lab box's own, is replaced by `living-room`.
 - `update-banner` — an update to the release the running version leads to (0.9.62-dev →
   0.9.62).
-- `hqplayer-output` — *Use as output* switched on: for real, it would send every play of
-  the box to that HQPlayer.
+- `hqplayer-output`, `hqplayer-embedded-card` — HQPlayer's answers (`/hqplayer/connection`,
+  `/hqplayer/status`): HQPlayer Desktop chosen and used as the output, then HQPlayer Embedded
+  running on the box, the Desktop kept for when it stops. The lab's Mac answers only once
+  started under macOS, HQPlayer Embedded is not on the dev box, and *Use as output* switched
+  on for real would send every play of the box to HQPlayer. The card is unhooked from the
+  box's service events, which would mark the NAA offline.
+- `cast-speakers`, `airplay-speakers` — a speaker selected and playing (`/player/outputs`,
+  `/{cast,airplay}-renderer/{id}/status`): for real, the music would sound in a room of the
+  lab. `AG_CAST_SPEAKER` and `AG_AIRPLAY_SPEAKER` name a speaker the dev core knows (`Salon`
+  and `AD HomePod` by default); the figure fails when it does not know it.
+- `manage` — the streaming accounts with a subscription, HIGHRESAUDIO's under an example
+  address: the lab's accounts have none, and its HIGHRESAUDIO account carries a real
+  person's address.
 - `hqplayer-embedded-install` — a first install, which asks for a web password.
 - `stats` — an example listening history, a household's month (`exampleHistory` in
   `recipes.js`): the dev box's own history is a few listens, which draw nothing to read.
@@ -99,8 +110,8 @@ Order ID is the licence key. Their pixels are replaced by the blur, never blende
 ## Figures taken from what plays now
 
 `nowplaying-bar`, `origin-badge`, `fullscreen`, `vu-meter`, `vu-showcase`, `queue-mixed`,
-`signal-chain`, `output-busy`, `cast-renderer`, `cast-speakers`, `pipeline-network-speaker` and
-`airplay-speakers` show whatever the box is playing, and `airplay-pairing` a pairing under way.
+`signal-chain`, `output-busy`, `cast-renderer` and `pipeline-network-speaker` show whatever
+the box is playing, and `airplay-pairing` a pairing under way.
 They only run with `--playback`, which says the lab has been staged for them:
 
 | Figure | Staging (as published) |
@@ -112,8 +123,7 @@ They only run with `--playback`, which says the lab has been staged for them:
 | `queue-mixed` | A queue mixing sources: a Qobuz track, a local file, another Qobuz track, a radio |
 | `output-busy` | The DAC held by another player, then Play pressed |
 | `cast-renderer` | An album cast to a network renderer, so the player has a Next |
-| `cast-speakers`, `pipeline-network-speaker` | A Google Cast speaker selected, an album playing on it |
-| `airplay-speakers` | An AirPlay speaker selected, an album playing on it |
+| `pipeline-network-speaker` | A Google Cast speaker selected, an album playing on it |
 | `airplay-pairing` | An Apple TV that asks for a code, its screen on, the box holding no pairing with it (`DELETE /airplay-renderer/{id}/pairing`); `AG_PAIRING_SPEAKER` names it (`AD TV` by default). The pairing stays under way afterwards: end it, or finish it with the code |
 
 Staging takes over the box's audio: do it with the listener's agreement, write down the

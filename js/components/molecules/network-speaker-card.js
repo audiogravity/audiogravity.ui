@@ -1,10 +1,19 @@
 /**
  * @module NetworkSpeakerCard
  * @description What the network speaker cards share beyond their rows — the UPnP
- * renderers' card, the Google Cast speakers' and the AirPlay speakers', in the Network
- * speakers section of the Outputs tab: loading their speakers, searching the network,
- * the selected speaker's state and volume, sending the music back to the box, removing
- * a speaker, and keeping each other right when one changes the output.
+ * renderers' card, the Google Cast speakers' and the AirPlay speakers': loading their
+ * speakers, searching the network, the selected speaker's state and volume, sending the
+ * music back to the box, removing a speaker, and keeping each other right when one
+ * changes the output.
+ *
+ * Each card is shown twice in the library, as its `mode` says:
+ * - `choose` (the default) — the Network speakers of the Outputs tab: a tap on a known
+ *   speaker sends the music there; the selected one has Disconnect and its volume.
+ *   Nothing is searched for or forgotten there.
+ * - `manage` — the Network speakers of Manage: a swipe forgets a known speaker (not the
+ *   selected one, which plays), and the search finds new ones — a tap on one found makes
+ *   it the output, which is how the core comes to know it (PUT …/connection: there is no
+ *   route that keeps a speaker without choosing it).
  *
  * A base class, not a component: each card extends it, names its kind of speaker in
  * static fields, and keeps what is its own — selecting (the requests differ), and its
@@ -25,11 +34,14 @@ import { LitElement } from 'lit';
 import { apiGet, apiPut, apiDelete } from '../../api.js';
 import { SwipeToDismissController } from '../../core/SwipeToDismissController.js';
 import { confirmRemoval } from '../../ui-helpers.js';
-import { AUDIO_OUTPUT_CHANGED, announceOutputChange } from './network-speaker-rows.js';
+import {
+    AUDIO_OUTPUT_CHANGED, announceOutputChange, activeSpeakerCard, idleSpeakerCard, inUseSpeakerCard,
+} from './network-speaker-rows.js';
 
 export class NetworkSpeakerCard extends LitElement {
 
     static properties = {
+        mode:        { type: String }, // 'choose' (Outputs tab) | 'manage' (Manage)
         _known:      { state: true },  // the card's speakers from GET /player/outputs (its outputType)
         _status:     { state: true },  // RendererStatus of the selected speaker (SSE)
         _volume:     { state: true },  // optimistic volume for a responsive slider
@@ -45,6 +57,7 @@ export class NetworkSpeakerCard extends LitElement {
 
     constructor() {
         super();
+        this.mode        = 'choose';
         this._known      = [];
         this._status     = null;
         this._volume     = null;
@@ -85,9 +98,61 @@ export class NetworkSpeakerCard extends LitElement {
         return this._known.find(s => s.active)?.[this.constructor.idField] ?? null;
     }
 
+    /** @returns {boolean} Whether the card is Manage's: forgetting and searching, not choosing. */
+    get _manages() {
+        return this.mode === 'manage';
+    }
+
+    /**
+     * A known speaker's row, as the card's mode wants it.
+     *
+     * In the Outputs tab: the selected one with Disconnect, its volume and what its kind
+     * adds; another one selected by a tap. In Manage: the selected one shown, never
+     * swiped away while it plays; another one forgotten by a swipe.
+     *
+     * @param {{id: string, header: object, active: boolean, reachable: boolean,
+     *          onSelect: Function, actions?: object}} row
+     *   ``header`` is the row's speakerHeader; ``onSelect`` selects the speaker;
+     *   ``actions`` follows Disconnect in the Outputs tab (an AirPlay speaker's Pair).
+     * @returns {import('lit').TemplateResult}
+     */
+    _speakerRow({ id, header, active, reachable, onSelect, actions }) {
+        const manages = this._manages;
+        if (active) {
+            if (manages) return inUseSpeakerCard(header);
+            return activeSpeakerCard({
+                header,
+                reachable,
+                volume: this._volume ?? this._status?.volume ?? null,
+                onVolumeChange: e => this._onVolumeChange(e),
+                onDisconnect: () => this._disconnect(id),
+                actions,
+            });
+        }
+        return idleSpeakerCard({
+            header, id,
+            switching: this._switching === id,
+            swipe:    manages ? this._swipe : null,
+            onSelect: manages ? null : onSelect,
+        });
+    }
+
     /** Tell every card the output changed — this one included, which skips it. */
     _announceChange() {
         announceOutputChange(this);
+    }
+
+    /**
+     * Read the speakers again, the rows kept on screen meanwhile (see _loaded): Manage
+     * and the Outputs tab, shown again, ask it of their cards. The events above keep the
+     * selected speaker current; this catches what they do not carry, such as a speaker
+     * forgotten from another device (the core publishes nothing then). Nothing to tell
+     * anyone of a change: the page lists no speaker, and each of the two views has all
+     * its speaker cards read again when shown.
+     * @returns {Promise<void>}
+     */
+    reload() {
+        return this._load();
     }
 
     /** Load the card's speakers, and the selected speaker's state. */
@@ -147,6 +212,8 @@ export class NetworkSpeakerCard extends LitElement {
 
     /**
      * Forget a speaker. Optimistic: gone from the list at once; re-fetched on error.
+     * The other cards are told: the same speaker is listed in the Outputs tab, which
+     * stays mounted behind Manage.
      * @param {string} id
      */
     async _remove(id) {
@@ -154,6 +221,7 @@ export class NetworkSpeakerCard extends LitElement {
         this._known = this._known.filter(s => s[idField] !== id);
         try {
             await apiDelete(`${routePrefix}/${id}`);
+            this._announceChange();
         } catch (e) {
             console.warn(`[${outputType}] Remove failed:`, e.message);
             await this._load();

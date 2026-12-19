@@ -60,6 +60,13 @@ const SIDEWAYS = Object.freeze({ width: PHONE.height, height: PHONE.width });
 const LIB = "document.querySelector('ag-library-page')";
 
 /**
+ * The speakers the network speaker figures show selected and playing — staged, by the
+ * names the dev core knows them by (GET /player/outputs).
+ */
+const CAST_SPEAKER = process.env.AG_CAST_SPEAKER || 'Salon';
+const AIRPLAY_SPEAKER = process.env.AG_AIRPLAY_SPEAKER || 'AD HomePod';
+
+/**
  * The box of a rendered element.
  *
  * @param {import('playwright').Locator} locator - The element.
@@ -265,6 +272,152 @@ async function stageDsdDefaults(page) {
         }
         await route.fulfill({ response, json });
     });
+}
+
+/**
+ * Stage a network speaker selected and playing: the box's outputs as the dev core lists
+ * them, with that speaker the active one — and the box's own output no longer —, and the
+ * speaker's status playing at `volume`. Playing there for real would sound in a room of
+ * the lab; the figure only needs what the card is told.
+ *
+ * @param {import('playwright').Page} page - The page, before it loads.
+ * @param {object} speaker
+ * @param {string} speaker.type - Its `type` in GET /player/outputs: `cast_renderer`, `airplay_renderer`.
+ * @param {string} speaker.routePrefix - Its card's routes: `/cast-renderer`, `/airplay-renderer`.
+ * @param {string} speaker.name - Its name, among the speakers the dev core knows.
+ * @param {number} [speaker.volume=40] - The volume its status reports.
+ * @returns {Promise<void>}
+ */
+async function stageSpeakerPlaying(page, { type, routePrefix, name, volume = 40 }) {
+    await page.route(/\/player\/outputs(\?|$)/, async (route) => {
+        const response = await route.fetch();
+        const outputs = await response.json();
+        for (const output of outputs) {
+            const chosen = output.type === type && output.friendly_name === name;
+            output.active = chosen;
+            if (chosen) output.reachable = true;
+        }
+        await route.fulfill({ response, json: outputs });
+    });
+    await page.route(new RegExp(`${routePrefix}/[^/]+/status(\\?|$)`), (route) => route.fulfill({
+        json: { connected: true, reachable: true, transport_state: 'PLAYING', volume, renderer_name: name },
+    }));
+}
+
+/**
+ * Keep the speaker cards of the open view on what is staged for them. The dev core's
+ * status stream says no speaker of theirs plays, and one event of it puts a card back as
+ * the box is: unsubscribed from it, each card reads its speakers again, through the
+ * staged routes.
+ *
+ * @param {import('playwright').Page} page - The library, the cards shown.
+ * @param {string} tag - The cards' element: `ag-cast-renderer-card`, `ag-airplay-renderer-card`.
+ * @param {string} name - The staged speaker, which must come out of it selected.
+ * @returns {Promise<void>}
+ * @throws {Error} When no card shows that speaker selected: the dev core does not know it.
+ */
+async function speakerCardsStaged(page, tag, name) {
+    await page.evaluate(async (t) => {
+        for (const card of document.querySelectorAll(`.lib-view.active ${t}`)) {
+            card._unsubscribeStatus?.();
+            card._unsubscribeStatus = null;
+            await card._load();
+        }
+    }, tag);
+    // The card's state rather than its indicator: a speaker row sets the indicator's label
+    // as a property, which no attribute selector sees.
+    await page.waitForFunction((t) => [...document.querySelectorAll(`.lib-view.active ${t}`)]
+        .some((card) => card._activeId && card._status), tag, { timeout: 10000 }).catch(() => {
+        throw new Error(`${name} is not among the speakers of ${tag}: name one the dev core knows`);
+    });
+    await page.waitForTimeout(500);
+}
+
+/**
+ * HQPlayer Desktop on the network, chosen and used as the output, as the lab's Mac runs
+ * it (the figure taken from it on 2026-10-18), and its status: SDM at DSD128, the volume
+ * at −6 dB over the range set in HQPlayer. The same payloads as the card's stories.
+ */
+const HQPLAYER_DESKTOP = Object.freeze({
+    host: '10.0.4.200', port: 4321, local: false, web_port: null, no_output: false,
+    configured_host: '10.0.4.200', configured_port: 4321,
+    available: true, naa_available: true, use_as_output: true,
+    active_filter: 'sinc-short', active_mode: 'SDM (DSD)',
+    product: 'Signalyst HQPlayer Desktop', engine_version: '5.28.1', major: 5,
+    naa_version: '5.1.8-68', pairing_ok: true,
+});
+const HQPLAYER_DESKTOP_STATUS = Object.freeze({
+    available: true, state: 'stopped', active_filter: 'sinc-short', active_shaper: 'ASDM5',
+    active_mode: 'SDM (DSD)', active_rate: 5644800,
+    volume_db: -6, volume_min_db: -60, volume_max_db: -3, volume_fixed: false,
+});
+
+/**
+ * HQPlayer Embedded running on the box, the Mac's HQPlayer kept for when it stops — the
+ * figure taken from the box the same day —, and its volume at −3 dB over the range of
+ * hqplayerd.xml's defaults.
+ */
+const HQPLAYER_EMBEDDED = Object.freeze({
+    ...HQPLAYER_DESKTOP,
+    host: '127.0.0.1', local: true, web_port: 8088, naa_available: false,
+    product: 'Signalyst HQPlayer Embedded', engine_version: '6.2.6', major: 6,
+    naa_version: null, pairing_ok: null,
+});
+const HQPLAYER_EMBEDDED_STATUS = Object.freeze({ ...HQPLAYER_DESKTOP_STATUS, volume_db: -3, volume_max_db: 0 });
+
+/**
+ * Stage an HQPlayer: what GET /hqplayer/connection and /hqplayer/status answer. The lab's
+ * Mac answers only when it has started under macOS, and HQPlayer Embedded is not on the
+ * dev box; turning "Use as output" on for real would route every play of the box there.
+ *
+ * @param {import('playwright').Page} page - The page, before it loads.
+ * @param {object} connection - The connection, as the core reports it.
+ * @param {object} status - HQPlayer's status.
+ * @returns {Promise<void>}
+ */
+async function stageHqplayer(page, connection, status) {
+    await page.route(/\/hqplayer\/connection(\?|$)/, (route) => route.fulfill({ json: connection }));
+    await page.route(/\/hqplayer\/status(\?|$)/, (route) => route.fulfill({ json: status }));
+}
+
+/**
+ * Keep the HQPlayer card of the Outputs tab on what is staged: the dev box runs no NAA,
+ * and the card takes the box's service events to mark it offline. Unhooked from them, it
+ * reads the staged connection again — and its volume, which it reads once it shows.
+ *
+ * @param {import('playwright').Page} page - The Outputs tab, the card shown.
+ * @returns {Promise<void>}
+ */
+async function hqplayerCardStaged(page) {
+    await page.evaluate(async () => {
+        const card = document.querySelector('.lib-view.active ag-hqplayer-output');
+        window.EventEmitter?.off('service-metrics-sse', card._boundHandleNaaMetrics);
+        await card._loadConnection();
+    });
+    await page.locator('.lib-view.active ag-hqplayer-output ag-status-indicator[label="Connected"]')
+        .waitFor({ timeout: 10000 });
+    await hqplayerVolumeShown(page);
+    await page.waitForTimeout(500);
+}
+
+/**
+ * Stage the streaming accounts as a subscriber's read: HIGHRESAUDIO's signed in under an
+ * example address — the lab's is a real person's —, and HIGHRESAUDIO's and Tidal's with a
+ * subscription — the lab's have none, and their lines would say so, on a figure that only
+ * shows where the accounts are. The rest is the dev core's.
+ *
+ * @param {import('playwright').Page} page - The page, before it loads.
+ * @returns {Promise<void>}
+ */
+async function stageAccounts(page) {
+    const rewrite = (pattern, change) => page.route(pattern, async (route) => {
+        const response = await route.fetch();
+        const json = await response.json();
+        await route.fulfill({ response, json: json?.connected ? { ...json, ...change } : json });
+    });
+    await rewrite(/\/highresaudio\/connection(\?|$)/,
+        { username: 'listener@example.com', has_subscription: true });
+    await rewrite(/\/tidal\/connection(\?|$)/, { has_subscription: true });
 }
 
 /**
@@ -509,6 +662,47 @@ export const RECIPES = {
             return { clip: { ...tab, height: end - tab.y } };
         },
     },
+    'cast-speakers': {
+        // The Network speakers section of the Outputs tab down to its Cast card: the UPnP
+        // renderers, then the Cast card with the selected speaker — its Disconnect and its
+        // volume. The AirPlay card under it has a figure of its own. Staged: a speaker the
+        // dev core knows, selected and playing (stageSpeakerPlaying).
+        tab: 'library', height: 2600,
+        needs: [`the Google Cast speaker ${CAST_SPEAKER} among the speakers the box knows`],
+        stage: (page) => stageSpeakerPlaying(page,
+            { type: 'cast_renderer', routePrefix: '/cast-renderer', name: CAST_SPEAKER }),
+        async run(page) {
+            await outputsView(page);
+            await speakerCardsStaged(page, 'ag-cast-renderer-card', CAST_SPEAKER);
+            // The last section of the tab; the window is tall enough to hold it unscrolled.
+            const section = page.locator('.lib-view.active ag-library-outputs .lib-hqp-section').last();
+            const top = await boxOf(section);
+            const cast = await boxOf(section.locator('ag-cast-renderer-card'));
+            // Halfway to the AirPlay card at most: a clip rounded out to whole pixels takes
+            // the next box's border when it ends on it.
+            const airplay = await boxIfShown(section.locator('ag-airplay-renderer-card'));
+            return { clip: { ...top, height: endBefore(cast, airplay, 16) - top.y } };
+        },
+    },
+    'airplay-speakers': {
+        // The AirPlay card, at the end of the Network speakers section: the selected
+        // speaker with its Disconnect and its volume, the other speakers the box knows —
+        // then the line under the section, which leads to Manage, where new ones are
+        // searched for. Staged, as 'cast-speakers'.
+        tab: 'library', height: 2600,
+        needs: [`the AirPlay speaker ${AIRPLAY_SPEAKER} among the speakers the box knows`],
+        stage: (page) => stageSpeakerPlaying(page,
+            { type: 'airplay_renderer', routePrefix: '/airplay-renderer', name: AIRPLAY_SPEAKER }),
+        async run(page) {
+            await outputsView(page);
+            await speakerCardsStaged(page, 'ag-airplay-renderer-card', AIRPLAY_SPEAKER);
+            const section = page.locator('.lib-view.active ag-library-outputs .lib-hqp-section').last();
+            const card = await boxOf(section.locator('ag-airplay-renderer-card'));
+            const line = await boxOf(section.locator('.lib-manage-link'));
+            const both = union(card, line);
+            return { clip: { ...both, height: endBefore(line, null, 8) - both.y } };
+        },
+    },
     browse: {
         tab: 'library', height: 1400,
         needs: ['a Qobuz account signed in'],
@@ -549,6 +743,26 @@ export const RECIPES = {
                 : group.locator('xpath=following-sibling::ag-library-source-card[last()]');
             const end = endBefore(await boxOf(last), followed ? await boxOf(next) : null, 16);
             return { clip: { ...s, height: end - s.y } };
+        },
+    },
+    manage: {
+        // Manage, as its button in Sources opens it: its title, the streaming accounts, the
+        // media servers and their search. HQPlayer and the network speakers follow, further
+        // down the same screen. The accounts are staged (stageAccounts).
+        tab: 'library', height: 2600,
+        needs: ['Qobuz, Tidal and HIGHRESAUDIO signed in', 'a media server among the known ones'],
+        stage: stageAccounts,
+        async run(page) {
+            await sourcesView(page);
+            await page.evaluate(`${LIB}._openManage()`);
+            const manage = page.locator('.lib-view.active ag-library-manage');
+            // Drawn once the known servers are read; the accounts read theirs meanwhile.
+            await manage.locator('ag-upnp-servers-card .lib-upnp-discover').waitFor({ timeout: 15000 });
+            await page.waitForTimeout(3000);
+            const screen = await boxOf(manage);
+            const servers = await boxOf(manage.locator('[data-manage="upnp"]'));
+            const next = await boxIfShown(manage.locator('[data-manage="hqplayer"]'));
+            return { clip: { ...screen, height: endBefore(servers, next, 16) - screen.y } };
         },
     },
     'media-server': {
@@ -626,27 +840,25 @@ export const RECIPES = {
         },
     },
     'hqplayer-output': {
+        // The HQPlayer card of the Outputs tab, HQPlayer Desktop used as the output: its
+        // mode and rate, Use as output on, its volume, DSP. Staged (stageHqplayer).
         tab: 'library', height: 2600,
-        needs: ['HQPlayer Desktop reachable on the network, NAA running'],
+        stage: (page) => stageHqplayer(page, HQPLAYER_DESKTOP, HQPLAYER_DESKTOP_STATUS),
         async run(page) {
             await outputsView(page);
-            await page.locator('ag-hqplayer-output ag-status-indicator[label="Connected"]').waitFor({ timeout: 30000 });
-            await hqplayerVolumeShown(page);
-            // Staged: turning "Use as output" on for real would route every play of the
-            // box to that HQPlayer.
-            await page.evaluate(() => { document.querySelector('ag-hqplayer-output')._useAsOutput = true; });
-            await page.waitForTimeout(800);
-            return { clip: await box(page, 'ag-hqplayer-output') };
+            await hqplayerCardStaged(page);
+            return { clip: await box(page, '.lib-view.active ag-hqplayer-output') };
         },
     },
     'hqplayer-embedded-card': {
+        // The same card while HQPlayer Embedded runs on the box: This box, Use as output on
+        // and locked, the HQPlayer chosen before named for when it stops. Staged.
         tab: 'library', height: 2600,
-        needs: ['HQPlayer Embedded running on the box'],
+        stage: (page) => stageHqplayer(page, HQPLAYER_EMBEDDED, HQPLAYER_EMBEDDED_STATUS),
         async run(page) {
             await outputsView(page);
-            await page.waitForTimeout(1000);
-            await hqplayerVolumeShown(page);
-            return { clip: await box(page, 'ag-hqplayer-output') };
+            await hqplayerCardStaged(page);
+            return { clip: await box(page, '.lib-view.active ag-hqplayer-output') };
         },
     },
     'hqplayer-embedded-install': {
@@ -974,47 +1186,6 @@ export const RECIPES = {
     'signal-chain': {
         tab: 'pipeline', needs: [PLAYBACK, 'a track playing on the box'],
         async run(page) { return { clip: fullWindow(page) }; },
-    },
-    'cast-speakers': {
-        // The Network speakers section of the Outputs tab down to its Cast card: the UPnP
-        // renderers, then the Cast card with the selected speaker — its Disconnect and its
-        // volume — and the search. The AirPlay card under it has a figure of its own.
-        tab: 'library', height: 2600,
-        needs: [PLAYBACK, 'a Google Cast speaker selected and playing'],
-        async run(page) {
-            await outputsView(page);
-            // The last section of the tab; the window is tall enough to hold it unscrolled.
-            const section = page.locator('.lib-view.active ag-library-outputs .lib-hqp-section').last();
-            const top = await boxOf(section);
-            const cast = await boxOf(section.locator('ag-cast-renderer-card'));
-            // Halfway to the AirPlay card at most: a clip rounded out to whole pixels takes
-            // the next box's border when it ends on it (see 'airplay-speakers').
-            const airplay = await boxIfShown(section.locator('ag-airplay-renderer-card'));
-            return { clip: { ...top, height: endBefore(cast, airplay, 16) - top.y } };
-        },
-    },
-    'airplay-speakers': {
-        // The AirPlay card alone, at the end of the Network speakers section: the known
-        // speakers, the selected one with its Disconnect and its volume, and the search.
-        tab: 'library', height: 2600,
-        needs: [PLAYBACK, 'an AirPlay speaker selected and playing'],
-        async run(page) {
-            await outputsView(page);
-            // The card starts where the Cast card's search button ends, at a fractional
-            // pixel, and the clip is rounded out to whole pixels: the figure took the
-            // button's bottom edge, and rounded the other way lost its own top border
-            // (both seen, 2026-12-15). The button, outside the figure, is hidden for it, at
-            // once: a button's changes are transitions, and one to hidden shows the button
-            // until it ends — the figure was taken before (measured the same day).
-            await page.evaluate(() => {
-                for (const b of document.querySelectorAll('ag-cast-renderer-card .lib-hqp-discover button')) {
-                    b.style.setProperty('transition', 'none');
-                    b.style.setProperty('visibility', 'hidden');
-                }
-            });
-            const card = page.locator('.lib-view.active ag-library-outputs ag-airplay-renderer-card');
-            return { clip: await boxOf(card) };
-        },
     },
     'airplay-pairing': {
         // The window that asks for an Apple TV's code, once the TV shows it: tapping a

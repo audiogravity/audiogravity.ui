@@ -1,18 +1,22 @@
 /**
  * @module AgUpnpRendererCard
- * @description The UPnP renderers, in the Network speakers section of the Outputs tab.
+ * @description The UPnP renderers, in the Network speakers section of the Outputs tab
+ * and of Manage.
  *
- * Shows the known UPnP renderers (GET /player/outputs, type='upnp_renderer'); tapping
- * one sends the music to it (PUT /upnp-renderer/{udn}/connection). The box's own
- * outputs — MPD's audio_output blocks — were listed here too, under the names mpd.conf
- * gives them; they are now the box's connectors, at the top of the tab
+ * Shows the known UPnP renderers (GET /player/outputs, type='upnp_renderer'); in the
+ * Outputs tab, tapping one sends the music to it (PUT /upnp-renderer/{udn}/connection).
+ * The box's own outputs — MPD's audio_output blocks — were listed here too, under the
+ * names mpd.conf gives them; they are now the box's connectors, at the top of the tab
  * (ag-library-outputs), named by the device each feeds.
  *
- * "Scan renderers" discovers new UPnP renderers via GET /upnp-renderer/discover.
- * Volume control is shown for the active renderer when reachable.
+ * In Manage (`mode="manage"`), a swipe forgets a renderer, and "Scan renderers" discovers
+ * new ones via GET /upnp-renderer/discover — a tap on one found makes it the output.
+ * Volume control is shown for the active renderer when reachable, in the Outputs tab.
  *
  * @element ag-upnp-renderer-card
  *
+ * @attr {string} mode - 'choose' (the Outputs tab, the default) or 'manage' (Manage):
+ *   see network-speaker-card.js.
  *
  * @dependency css/components/library-sources.css (lib-hqp-* and lib-rdr-* classes)
  */
@@ -25,8 +29,7 @@ import '../atoms/ag-status-indicator.js';
 import './ag-volume-popover.js';
 import { NetworkSpeakerCard } from './network-speaker-card.js';
 import {
-    speakerRowState, speakerHeader, activeSpeakerCard, idleSpeakerCard, scanButton,
-    discoveredSpeakerCard, noneFound,
+    speakerRowState, speakerHeader, scanButton, discoveredSpeakerCard, noneFound,
 } from './network-speaker-rows.js';
 
 /**
@@ -106,18 +109,15 @@ class AgUpnpRendererCard extends NetworkSpeakerCard {
         }
         return html`
             ${this._known.map(r => this._renderRendererRow(r))}
-            ${this._renderScanSection()}
+            ${this._manages ? this._renderScanSection() : nothing}
         `;
     }
 
     /**
-     * Row for a known renderer.
-     *
-     * Inactive renderers are wrapped in a swipe-to-delete container driven by the
-     * shared SwipeToDismissController (drag left past the threshold, then confirm).
-     *
-     * Active renderers are rendered without the swipe wrapper — they show
-     * Disconnect + Volume controls instead.
+     * Row for a known renderer, as the card's mode wants it (the base's _speakerRow):
+     * in the Outputs tab the active one shows Disconnect + Volume and a tap selects
+     * another; in Manage another one is swiped away (drag left past the threshold,
+     * then confirm), the active one never.
      *
      * @param {{udn:string, friendly_name:string, reachable:boolean, active:boolean}} renderer
      */
@@ -130,20 +130,8 @@ class AgUpnpRendererCard extends NetworkSpeakerCard {
         const header = speakerHeader({
             icon: iconCast, name: friendly_name || udn, desc, switching, state, label,
         });
-
-        if (active) {
-            // Active renderer — no swipe, just the card with Disconnect + Volume.
-            return activeSpeakerCard({
-                header,
-                reachable,
-                volume: this._volume ?? this._status?.volume ?? null,
-                onVolumeChange: e => this._onVolumeChange(e),
-                onDisconnect: () => this._disconnect(udn),
-            });
-        }
-        // Inactive renderer — swipeable via the shared swipeRow directive.
-        return idleSpeakerCard({
-            header, swipe: this._swipe, id: udn, switching,
+        return this._speakerRow({
+            id: udn, header, active, reachable,
             onSelect: () => this._selectRenderer(renderer),
         });
     }

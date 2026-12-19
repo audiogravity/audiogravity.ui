@@ -2,7 +2,10 @@
  * @module AgLibraryPage
  * @description Library page — rendered as a standard tab in the main navigation.
  * Manages inner view routing: browse → search → queue → library (sources) →
- * outputs → roon-browser.
+ * outputs → roon-browser, and Manage: the screen of Sources and Outputs where what is set
+ * once is set (accounts, media servers, HQPlayer, the speakers the box knows). It has no
+ * tab of its own: the tab it was opened from stays highlighted, and its back arrow
+ * returns there. Mounted on its first opening, and kept since (ag-library-manage).
  * Now Playing is handled app-level by ag-now-playing-fullscreen (np-expand event).
  *
  * Active source and zone are restored from /player/state/snapshot on connect.
@@ -19,6 +22,7 @@
  * @dependency ag-library-queue
  * @dependency ag-library-sources
  * @dependency ag-library-outputs
+ * @dependency ag-library-manage
  * @dependency js/core/LicenseController.js - Keeps `_license` in step with the box's licence
  * @dependency ag-library-roon-browser
  * @dependency ag-library-upnp-browser
@@ -27,12 +31,13 @@
 import { LitElement, html, nothing } from 'lit';
 import { apiGet, apiPost } from '../../api.js';
 import { getSnapshot, getRoonZones, subscribePlayerState } from '../../library-store.js';
-import { iconQueue, iconRefresh, iconInfo } from '../../ag-icons.js';
+import { iconQueue, iconRefresh, iconInfo, iconSettings } from '../../ag-icons.js';
 import { ROON_IDS, SOURCE_MARKS, SOURCE_META, normalizeSearchSources, resolvePlayingSource } from '../library-constants.js';
 import { isLockedSource, openLicensePanel, proState } from '../../license-tiers.js';
 import { LicenseController } from '../../core/LicenseController.js';
 import '../molecules/ag-lib-tabbar.js';
 import './ag-library-browse.js';
+import './ag-library-manage.js';
 import './ag-library-outputs.js';
 import './ag-library-queue.js';
 import './ag-library-radio.js';
@@ -333,7 +338,8 @@ ag-lib-tabbar.lib-menu {
 
 /* Per-organism CSS now lives in frontend/css/components/library-*.css :
    - library-search.css, library-queue.css, library-sources.css,
-     library-outputs.css, library-album-card.css, library-browser.css */
+     library-outputs.css, library-manage.css, library-album-card.css,
+     library-browser.css */
 
 /* Source-changed banner */
 .lib-source-banner {
@@ -434,6 +440,12 @@ export class AgLibraryPage extends LitElement {
         _artistName:      { state: true },
         /** A Refresh of the browse is running: the top bar's control turns. */
         _browseRefreshing: { state: true },
+        /** The tab Manage was opened from ('library' or 'outputs'): highlighted, and where back returns. */
+        _manageFrom:      { state: true },
+        /** The section of Manage brought under the bar on opening (ag-library-manage `section`). */
+        _manageSection:   { state: true },
+        /** Manage has been opened: mounted since, as the other views are (see render). */
+        _manageMounted:   { state: true },
     };
 
     createRenderRoot() { return this; }
@@ -459,6 +471,9 @@ export class AgLibraryPage extends LitElement {
         this._artistId        = '';
         this._artistName      = '';
         this._browseRefreshing = false;
+        this._manageFrom      = '';
+        this._manageSection   = '';
+        this._manageMounted   = false;
         this._unsubscribeState = null;
         this._boundLibGoto    = (e) => this._onLibGoto(e);
         this._boundSourcesChanged = () => this._onSourcesChanged();
@@ -496,17 +511,23 @@ export class AgLibraryPage extends LitElement {
         this._loadUpnpServers();
     }
 
-    /** Load persisted UPnP servers and merge them into the searchable sources. */
     /**
-     * Re-read both halves of the source list after something changed it.
+     * Re-read both halves of the source list after something changed it — and the
+     * Sources tab's own copy: a change made in Manage comes from cards that are not
+     * its children, so the event never reached it.
      *
      * The player snapshot is forced past its cache — the change just happened,
-     * a cached answer would describe the state before it.
+     * a cached answer would describe the state before it. The two forced reads share
+     * one request (library-store).
      */
     async _onSourcesChanged() {
-        await Promise.all([this._syncActiveSource({ force: true }), this._loadUpnpServers()]);
+        await Promise.all([
+            this._syncActiveSource({ force: true }),
+            this._loadUpnpServers(),
+            this._reloadSources(),
+        ]);
         // The browse stays mounted across tabs (the views only toggle a class), so
-        // nothing remounts it when an account changes on the sources view — it kept
+        // nothing remounts it when an account changes in Manage — it kept
         // offering what the PREVIOUS account could do, however the reader came back
         // to it. This event is the one signal every such change sends; reloading
         // here repairs the browse for all of them, invisibly when it is off-screen.
@@ -531,6 +552,20 @@ export class AgLibraryPage extends LitElement {
         this._setView('radio');
     }
 
+    /**
+     * Have the Sources tab read its list again. It stays mounted, as every view of
+     * the page, so nothing else would tell it.
+     * @returns {Promise<void>|undefined}
+     */
+    _reloadSources() {
+        return this.querySelector('ag-library-sources')?.reload();
+    }
+
+    /**
+     * Load the persisted UPnP servers and merge them into the searchable sources —
+     * the list the Sources tab shows, too.
+     * @returns {Promise<void>}
+     */
     async _loadUpnpServers() {
         // The media servers are Pro: asked once the licence is read and opens them.
         if (proState(this._license) !== 'open') return;
@@ -843,6 +878,7 @@ export class AgLibraryPage extends LitElement {
         if (view === 'browse' && this._isUpnp(this._sourceId)) view = 'upnp-browser';
         // Same mapping, one source further: the radio browses on its own screen.
         if (view === 'browse' && this._isRadio(this._sourceId)) view = 'radio';
+        if (view === 'manage') this._manageMounted = true;
         this._view = view;
     }
 
@@ -963,6 +999,49 @@ export class AgLibraryPage extends LitElement {
         this._navigate(view);
     }
 
+    /**
+     * Open Manage, on one of its sections or at its top.
+     *
+     * It belongs to the tab it was opened from — Sources, or Outputs — which stays
+     * highlighted and is where its back arrow returns. Asked for again while open, it
+     * keeps that origin and only moves to the section.
+     *
+     * @param {string} [section=''] - A `data-manage` key of ag-library-manage, or ''.
+     * @returns {void}
+     */
+    _openManage(section = '') {
+        if (this._view !== 'manage') this._manageFrom = this._view === 'outputs' ? 'outputs' : 'library';
+        this._manageSection = section;
+        this._setView('manage');
+    }
+
+    /**
+     * A card or a line of Sources or Outputs asks for Manage (manage-link.js).
+     * @param {CustomEvent<{section?: string}>} e - `lib-manage`.
+     * @returns {void}
+     */
+    _onManage(e) {
+        this._openManage(e.detail?.section ?? '');
+    }
+
+    /**
+     * Manage's back arrow: return to the tab it was opened from.
+     * @returns {void}
+     */
+    _closeManage() {
+        this._setView(this._manageFrom || 'library');
+    }
+
+    /**
+     * The tab highlighted in the bar: the view's own — or, on Manage, the tab it was
+     * opened from, Manage being a screen of Sources and Outputs rather than a tab.
+     * @returns {string}
+     */
+    get _tabKey() {
+        if (this._view === 'manage') return this._manageFrom || 'library';
+        return VIEW_TAB[this._view] ?? 'browse';
+    }
+
     _onTabChange(e) {
         this._artistId = '';
         this._artistName = '';
@@ -1010,7 +1089,7 @@ export class AgLibraryPage extends LitElement {
      *   own `ag-lib-tabbar`.
      */
     get navState() {
-        return { tab: VIEW_TAB[this._view] ?? 'browse', tabs: this._sourceTabs };
+        return { tab: this._tabKey, tabs: this._sourceTabs };
     }
 
     _onSourceChange(e) {
@@ -1181,6 +1260,27 @@ export class AgLibraryPage extends LitElement {
     }
 
     /**
+     * The top bar's Manage action, on Sources and Outputs: what is set once — the
+     * accounts, the media servers, HQPlayer, the speakers the box knows — is set on a
+     * screen of its own, so that these two tabs only choose.
+     *
+     * @returns {import('lit').TemplateResult}
+     */
+    _manageAction() {
+        return html`
+            <div class="lib-topbar-right">
+                <button class="lib-action" @click=${() => this._openManage()}>
+                    <svg viewBox="0 0 24 24" stroke="currentColor" fill="none" aria-hidden="true"
+                         stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                        ${iconSettings}
+                    </svg>
+                    <span>Manage</span>
+                </button>
+            </div>
+        `;
+    }
+
+    /**
      * The line naming (or marking) the source, above the content it describes.
      *
      * @param {string|import('lit').TemplateResult} label - The source's name, or the
@@ -1248,6 +1348,8 @@ export class AgLibraryPage extends LitElement {
         const isUpnpBrow = _view === 'upnp-browser';
         const isRadio    = _view === 'radio';
         const isStats    = _view === 'stats';
+        const isManage   = _view === 'manage';
+        const tab        = this._tabKey;
 
         const srcName = this._isUpnp(_sourceId)
             ? (this._upnpName || 'UPnP')
@@ -1305,7 +1407,7 @@ export class AgLibraryPage extends LitElement {
 
                 <div class="lib-view ${isBrowse ? 'active' : ''}">
                     <div class="lib-topbar">
-                        <ag-lib-tabbar tab=${VIEW_TAB[_view] ?? 'browse'} .tabs=${this._sourceTabs} @lib-tab-change=${this._onTabChange}></ag-lib-tabbar>
+                        <ag-lib-tabbar tab=${tab} .tabs=${this._sourceTabs} @lib-tab-change=${this._onTabChange}></ag-lib-tabbar>
                         <div class="lib-topbar-right">
                             ${this._isRoon(_sourceId) ? html`
                                 <button class="lib-action" @click=${() => this._navigate('roon-browser')}
@@ -1347,7 +1449,7 @@ export class AgLibraryPage extends LitElement {
 
                 <div class="lib-view ${isArtist ? 'active' : ''}">
                     <div class="lib-topbar">
-                        <ag-lib-tabbar tab=${VIEW_TAB[_view] ?? 'browse'} .tabs=${this._sourceTabs} @lib-tab-change=${this._onTabChange}></ag-lib-tabbar>
+                        <ag-lib-tabbar tab=${tab} .tabs=${this._sourceTabs} @lib-tab-change=${this._onTabChange}></ag-lib-tabbar>
                     </div>
                     <div class="lib-body">
                         <div class="lib-scroll">
@@ -1369,7 +1471,7 @@ export class AgLibraryPage extends LitElement {
 
                 <div class="lib-view ${isSearch ? 'active' : ''}">
                     <div class="lib-topbar">
-                        <ag-lib-tabbar tab=${VIEW_TAB[_view] ?? 'browse'} .tabs=${this._sourceTabs} @lib-tab-change=${this._onTabChange}></ag-lib-tabbar>
+                        <ag-lib-tabbar tab=${tab} .tabs=${this._sourceTabs} @lib-tab-change=${this._onTabChange}></ag-lib-tabbar>
                     </div>
                     <div class="lib-body">
                         <div class="lib-scroll">
@@ -1388,7 +1490,7 @@ export class AgLibraryPage extends LitElement {
 
                 <div class="lib-view lib-view--list ${isQueue ? 'active' : ''}">
                     <div class="lib-topbar">
-                        <ag-lib-tabbar tab=${VIEW_TAB[_view] ?? 'browse'} .tabs=${this._sourceTabs} @lib-tab-change=${this._onTabChange}></ag-lib-tabbar>
+                        <ag-lib-tabbar tab=${tab} .tabs=${this._sourceTabs} @lib-tab-change=${this._onTabChange}></ag-lib-tabbar>
                     </div>
                     <div class="lib-body">
                         <div class="lib-scroll">
@@ -1404,14 +1506,17 @@ export class AgLibraryPage extends LitElement {
 
                 <div class="lib-view lib-view--list ${isLibrary ? 'active' : ''}">
                     <div class="lib-topbar">
-                        <ag-lib-tabbar tab=${VIEW_TAB[_view] ?? 'browse'} .tabs=${this._sourceTabs} @lib-tab-change=${this._onTabChange}></ag-lib-tabbar>
+                        <ag-lib-tabbar tab=${tab} .tabs=${this._sourceTabs} @lib-tab-change=${this._onTabChange}></ag-lib-tabbar>
+                        ${this._manageAction()}
                     </div>
                     <div class="lib-body">
                         <div class="lib-scroll">
                             <ag-library-sources
                                 source-id=${_sourceId}
                                 zone-display-name=${_zoneDisplayName}
+                                .upnpServers=${this._upnpServers}
                                 @lib-source-change=${this._onSourceChange}
+                                @lib-manage=${this._onManage}
                             ></ag-library-sources>
                         </div>
                     </div>
@@ -1419,7 +1524,8 @@ export class AgLibraryPage extends LitElement {
 
                 <div class="lib-view lib-view--list ${isOutputs ? 'active' : ''}">
                     <div class="lib-topbar">
-                        <ag-lib-tabbar tab=${VIEW_TAB[_view] ?? 'browse'} .tabs=${this._sourceTabs} @lib-tab-change=${this._onTabChange}></ag-lib-tabbar>
+                        <ag-lib-tabbar tab=${tab} .tabs=${this._sourceTabs} @lib-tab-change=${this._onTabChange}></ag-lib-tabbar>
+                        ${this._manageAction()}
                     </div>
                     <div class="lib-body">
                         <div class="lib-scroll">
@@ -1430,6 +1536,7 @@ export class AgLibraryPage extends LitElement {
                                 ?locked=${this._isLockedSourceId(this._outputsSourceId || _sourceId)}
                                 ?visible=${isOutputs}
                                 @lib-source-change=${this._onSourceChange}
+                                @lib-manage=${this._onManage}
                             ></ag-library-outputs>
                         </div>
                     </div>
@@ -1437,7 +1544,7 @@ export class AgLibraryPage extends LitElement {
 
                 <div class="lib-view ${isRoonBrow ? 'active' : ''}">
                     <div class="lib-topbar">
-                        <ag-lib-tabbar tab=${VIEW_TAB[_view] ?? 'browse'} .tabs=${this._sourceTabs} @lib-tab-change=${this._onTabChange}></ag-lib-tabbar>
+                        <ag-lib-tabbar tab=${tab} .tabs=${this._sourceTabs} @lib-tab-change=${this._onTabChange}></ag-lib-tabbar>
                     </div>
                     <div class="lib-body">
                         <div class="lib-scroll">
@@ -1454,7 +1561,7 @@ export class AgLibraryPage extends LitElement {
 
                 <div class="lib-view ${isUpnpBrow ? 'active' : ''}">
                     <div class="lib-topbar">
-                        <ag-lib-tabbar tab=${VIEW_TAB[_view] ?? 'browse'} .tabs=${this._sourceTabs} @lib-tab-change=${this._onTabChange}></ag-lib-tabbar>
+                        <ag-lib-tabbar tab=${tab} .tabs=${this._sourceTabs} @lib-tab-change=${this._onTabChange}></ag-lib-tabbar>
                     </div>
                     <div class="lib-body">
                         <div class="lib-scroll">
@@ -1472,7 +1579,7 @@ export class AgLibraryPage extends LitElement {
 
                 <div class="lib-view lib-view--list ${isRadio ? 'active' : ''}">
                     <div class="lib-topbar">
-                        <ag-lib-tabbar tab=${VIEW_TAB[_view] ?? 'browse'} .tabs=${this._sourceTabs} @lib-tab-change=${this._onTabChange}></ag-lib-tabbar>
+                        <ag-lib-tabbar tab=${tab} .tabs=${this._sourceTabs} @lib-tab-change=${this._onTabChange}></ag-lib-tabbar>
                     </div>
                     <div class="lib-body">
                         <div class="lib-scroll">
@@ -1483,11 +1590,34 @@ export class AgLibraryPage extends LitElement {
 
                 <div class="lib-view lib-view--list ${isStats ? 'active' : ''}">
                     <div class="lib-topbar">
-                        <ag-lib-tabbar tab=${VIEW_TAB[_view] ?? 'browse'} .tabs=${this._sourceTabs} @lib-tab-change=${this._onTabChange}></ag-lib-tabbar>
+                        <ag-lib-tabbar tab=${tab} .tabs=${this._sourceTabs} @lib-tab-change=${this._onTabChange}></ag-lib-tabbar>
                     </div>
                     <div class="lib-body">
                         <div class="lib-scroll">
                             <ag-library-stats ?visible=${isStats}></ag-library-stats>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Manage: mounted on its first opening, not before — its cards read their
+                     state on mounting, and a page that never opens it asks nothing of them.
+                     Kept mounted since, as the other views are: a sign-in under way in one
+                     of its cards (Qobuz's, Tidal's) survives leaving it. Shown again, it has
+                     its cards read their state again (ag-library-manage, its visible
+                     property). -->
+                <div class="lib-view lib-view--list ${isManage ? 'active' : ''}">
+                    <div class="lib-topbar">
+                        <ag-lib-tabbar tab=${tab} .tabs=${this._sourceTabs} @lib-tab-change=${this._onTabChange}></ag-lib-tabbar>
+                    </div>
+                    <div class="lib-body">
+                        <div class="lib-scroll">
+                            ${this._manageMounted || isManage ? html`
+                                <ag-library-manage
+                                    section=${this._manageSection}
+                                    ?visible=${isManage}
+                                    @lib-manage-back=${this._closeManage}
+                                ></ag-library-manage>
+                            ` : nothing}
                         </div>
                     </div>
                 </div>

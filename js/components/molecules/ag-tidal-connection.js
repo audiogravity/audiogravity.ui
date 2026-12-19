@@ -1,6 +1,6 @@
 /**
  * @module AgTidalConnection
- * @description Tidal connection card molecule for the sources view.
+ * @description Tidal connection card molecule for the Library's Manage screen.
  *
  * Mirrors `ag-qobuz-connection` but Tidal uses the PKCE flow: there is no server
  * callback to poll — the user logs in, lands on Tidal's fixed redirect page
@@ -32,6 +32,7 @@ import { LitElement, html, nothing } from 'lit';
 import { apiGet, apiPost, apiDelete } from '../../api.js';
 import { loadConnection } from '../utils-lit.js';
 import { hasSubscription } from '../../library-store.js';
+import { reloadAccount } from './account-reload.js';
 import '../atoms/ag-status-indicator.js';
 
 /**
@@ -196,8 +197,12 @@ export class AgTidalConnection extends LitElement {
 
     // ── Data ───────────────────────────────────────────────────────────────
 
-    async _loadConnection() {
-        await loadConnection(this, () => apiGet('/tidal/connection'), 'tidal');
+    /**
+     * Fetch current connection state.
+     * @param {{quiet?: boolean}} [options] - See {@link loadConnection}.
+     */
+    async _loadConnection(options) {
+        await loadConnection(this, () => apiGet('/tidal/connection'), 'tidal', options);
         // Connected meanwhile — from another device, say: nothing is left to wait for.
         if (this._connection?.connected) this._awaiting = false;
     }
@@ -408,9 +413,16 @@ export class AgTidalConnection extends LitElement {
         await this._loadConnection();
     }
 
-    /** Refresh connection state (called by parent via querySelector). */
-    async _refresh() {
-        await this._loadConnection();
+    /**
+     * Read the connection again, the card kept on screen meanwhile: Manage, shown
+     * again, asks it of every card — an account may have been signed in or out from
+     * another device; the page is told when it was (account-reload.js). A sign-in under
+     * way goes on, the address pasted with it; it ends only if the account turns out
+     * connected.
+     * @returns {Promise<boolean>} Whether the account changed.
+     */
+    reload() {
+        return reloadAccount(this);
     }
 
     // ── Render ─────────────────────────────────────────────────────────────

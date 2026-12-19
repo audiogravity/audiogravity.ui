@@ -9,14 +9,16 @@ export default {
     },
 };
 
-const Template = ({ node, active, zoneDisplayName = '', locked = false }) => {
+const Template = ({ node, active, zoneDisplayName = '', locked = false, signIn = false }) => {
     const el = document.createElement('ag-library-source-card');
     el.node   = node;
     el.active = active;
     el.locked = locked;
+    el.signIn = signIn;
     el.zoneDisplayName = zoneDisplayName;
     el.style.cssText = 'display:block;max-width:420px;padding:8px;';
     el.addEventListener('source-select', (e) => console.log('source-select', e.detail));
+    el.addEventListener('lib-manage', (e) => console.log('lib-manage', e.detail));
     return el;
 };
 
@@ -39,6 +41,14 @@ export const QobuzOnStarter = Template.bind({});
 QobuzOnStarter.args = {
     node: { id: 'src_qobuz', name: 'Qobuz', status: '', kind: 'streaming', pro: true },
     active: false, locked: true,
+};
+
+// A streaming service not signed in yet, which the box does not list until it is:
+// "Sign in" in place of its state, and a tap opens Manage on its account.
+export const TidalToSignIn = Template.bind({});
+TidalToSignIn.args = {
+    node: { id: 'src_tidal', name: 'Tidal', kind: 'streaming', pro: true },
+    active: false, signIn: true,
 };
 
 export const Radio = Template.bind({});

@@ -10,7 +10,9 @@
  *   (POST /steering/switch-output); for AG's own player (MPD), the core takes the music
  *   back from a network speaker first.
  * - **HQPlayer** and **Network speakers** — their cards, which stood at the bottom of the
- *   Sources tab: the rest of where AG's queue can play.
+ *   Sources tab: the rest of where AG's queue can play. Only chosen here: which HQPlayer,
+ *   and the speakers the box knows, are found and forgotten in Manage
+ *   (ag-library-manage), to which a line under the speakers leads.
  * - With Roon as the source, Roon's zones instead (ag-roon-zone-list): a network speaker
  *   plays AG's queue, never Roon, and Roon chooses its own outputs.
  *
@@ -28,12 +30,15 @@
  *   outputs are Pro too — the core refuses the switch — so the padlock stands where READY
  *   stood, and a tap leads to the licence panel.
  * @attr {boolean} visible - Whether the tab is on screen. Shown again, it reads the
- *   connectors again: an engine's output may have been moved from elsewhere (the
- *   signal path's pills, another phone).
+ *   connectors again — an engine's output may have been moved from elsewhere (the
+ *   signal path's pills, another phone) — and has its cards read their state again: a
+ *   speaker forgotten, an HQPlayer chosen from another device reach them by no event.
  * @prop {Array<object>} sources - `sources[]` of the player state: the kind of each source.
  *
  * @fires lib-source-change - Bubbles. detail: { sourceId, zoneId, zoneDisplayName, keepView: true }
  *   — a Roon zone was chosen; the page selects it, and stays on this tab.
+ * @fires lib-manage - Bubbles, from the line under the speakers (and HQPlayer's card while
+ *   none is chosen): detail { section } — the page opens Manage there (manage-link.js).
  *
  * @dependency ag-pro-lock - The padlock of a locked output
  * @dependency ag-pro-lock-card - HQPlayer, or Roon's zones, on a Starter box
@@ -43,7 +48,7 @@
  */
 import { LitElement, html, nothing } from 'lit';
 import { apiGet, apiPost } from '../../api.js';
-import { loadWithState } from '../utils-lit.js';
+import { loadWithState, reloadCards } from '../utils-lit.js';
 import { showToast, showConfirm } from '../../ui-helpers.js';
 import { openLicensePanel, proState } from '../../license-tiers.js';
 import { LicenseController } from '../../core/LicenseController.js';
@@ -51,6 +56,7 @@ import { subscribePlayerState } from '../../library-store.js';
 import { activeOutput, isNetworkSpeakerOutput, HQPLAYER_SOURCE_ID } from '../../player-utils.js';
 import { ROON_IDS, STEERING_ALIASES, SOURCE_ICONS } from '../library-constants.js';
 import { announceOutputChange } from '../molecules/network-speaker-rows.js';
+import { manageLink } from '../molecules/manage-link.js';
 import {
     iconConnectorUsbA, iconConnectorToslink,
     iconConnectorRj45, iconConnectorDefault,
@@ -110,6 +116,16 @@ export function outputsFor(sourceId = '', sources = []) {
 }
 
 export class AgLibraryOutputs extends LitElement {
+    /**
+     * The cards of the tab that read their state from the core: each has `reload()`,
+     * which the tab calls when it comes back on screen — since it lost its Reload and
+     * Re-scan buttons, nothing else reads them again. Roon's zones follow `visible`
+     * themselves; a padlock card reads nothing.
+     * @type {string}
+     */
+    static CARDS = 'ag-hqplayer-output, '
+        + 'ag-upnp-renderer-card, ag-cast-renderer-card, ag-airplay-renderer-card';
+
     static properties = {
         sourceId: { type: String, attribute: 'source-id' },
         zoneId:   { type: String, attribute: 'zone-id' },
@@ -163,7 +179,8 @@ export class AgLibraryOutputs extends LitElement {
     }
 
     /**
-     * Read the connectors again when the tab comes back on screen.
+     * Read the connectors again when the tab comes back on screen, and have its cards
+     * (CARDS) read their state again.
      *
      * @param {Map<string, unknown>} changed - Lit's changed-properties map.
      * @returns {void}
@@ -172,6 +189,7 @@ export class AgLibraryOutputs extends LitElement {
         // From hidden to shown, not the first render: the mount has just read them.
         if (changed.has('visible') && this.visible && changed.get('visible') === false) {
             this._load();
+            reloadCards(this, AgLibraryOutputs.CARDS);
         }
     }
 
@@ -339,9 +357,6 @@ export class AgLibraryOutputs extends LitElement {
             <div class="lib-hqp-section">
                 <div class="lib-hqp-header">
                     <span class="lib-src-lbl">HQPlayer</span>
-                    <button class="lib-upnp-rescan" @click=${() => this.querySelector('ag-hqplayer-output')?._refresh()}>
-                        Re-scan
-                    </button>
                 </div>
                 <ag-hqplayer-output></ag-hqplayer-output>
             </div>
@@ -349,8 +364,10 @@ export class AgLibraryOutputs extends LitElement {
     }
 
     /**
-     * The network speakers: UPnP renderers, Google Cast and AirPlay speakers, each card
-     * with its own search.
+     * The network speakers the box knows — UPnP renderers, Google Cast and AirPlay
+     * speakers — to choose from. New ones are searched for in Manage, where the line
+     * under them leads; each card reads its list again when another changed the output,
+     * and when the live stream reconnects.
      *
      * @returns {import('lit').TemplateResult}
      */
@@ -359,17 +376,11 @@ export class AgLibraryOutputs extends LitElement {
             <div class="lib-hqp-section">
                 <div class="lib-hqp-header">
                     <span class="lib-src-lbl">Network speakers</span>
-                    <button class="lib-upnp-rescan" @click=${() => {
-                        this.querySelector('ag-upnp-renderer-card')?._load();
-                        this.querySelector('ag-cast-renderer-card')?._load();
-                        this.querySelector('ag-airplay-renderer-card')?._load();
-                    }}>
-                        Reload
-                    </button>
                 </div>
-                <ag-upnp-renderer-card></ag-upnp-renderer-card>
-                <ag-cast-renderer-card></ag-cast-renderer-card>
-                <ag-airplay-renderer-card></ag-airplay-renderer-card>
+                <ag-upnp-renderer-card mode="choose"></ag-upnp-renderer-card>
+                <ag-cast-renderer-card mode="choose"></ag-cast-renderer-card>
+                <ag-airplay-renderer-card mode="choose"></ag-airplay-renderer-card>
+                ${manageLink({ lead: 'New speaker? Search in', section: 'speakers' })}
             </div>
         `;
     }

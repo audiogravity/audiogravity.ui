@@ -308,9 +308,10 @@ describe('a radio station\'s Edit and Remove', () => {
     });
 });
 
-describe('Library › Sources\' Scan renderers and Scan network', () => {
+describe('Library › Manage\'s Scan renderers and Scan network', () => {
+    // Manage finds HQPlayer (ag-hqplayer-connection): the Outputs tab's card only uses it.
     const SCANS = [
-        ['Scan network', ['js', 'components', 'molecules', 'ag-hqplayer-output.js']],
+        ['Scan network', ['js', 'components', 'molecules', 'ag-hqplayer-connection.js']],
     ];
     // The network speakers' cards draw their scan button with the shared scanButton()
     // (network-speaker-rows.js): the column opens with the call, and the call's

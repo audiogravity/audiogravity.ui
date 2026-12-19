@@ -3,7 +3,7 @@
  */
 import { describe, it, expect , vi, afterEach} from 'vitest';
 import {
-    safeToFixed, formatMemory, formatUptime, formatWindowSpan, formatCpuFrequency, slowedBySupply, formatRate, fmtDuration, getActivityLevelForCPU, getActivityLevelForMemory, getActivityLevelForRate, pickPrimaryCoverToken, formatTimestamp, loadConnection, svgIcon, catalogueErrorMessage, radioPlayErrorMessage, fmtIsoDate, isPast, planLabel, loadWithState, trackTitle } from './utils-lit.js';
+    safeToFixed, formatMemory, formatUptime, formatWindowSpan, formatCpuFrequency, slowedBySupply, formatRate, fmtDuration, getActivityLevelForCPU, getActivityLevelForMemory, getActivityLevelForRate, pickPrimaryCoverToken, formatTimestamp, loadConnection, reloadCards, svgIcon, catalogueErrorMessage, radioPlayErrorMessage, fmtIsoDate, isPast, planLabel, loadWithState, trackTitle } from './utils-lit.js';
 
 /** A promise and the hands that settle it, for reads made to end in a chosen order. */
 function deferred() {
@@ -334,6 +334,48 @@ describe('loadConnection', () => {
         const host = { _loading: false, _connection: null };
         await loadConnection(host, async () => { throw new Error('x'); }, 'tag');
         expect(host._loading).toBe(false);
+    });
+
+    describe('quiet — a card already shown reads again', () => {
+        it('never shows the placeholder, and adopts the answer', async () => {
+            const host = { _loading: false, _connection: { connected: true } };
+            const seen = [];
+            const fresh = { connected: false };
+            await loadConnection(host, async () => { seen.push(host._loading); return fresh; },
+                'test', { quiet: true });
+            expect(seen).toEqual([false]);           // not "Loading…" while it waits
+            expect(host._connection).toBe(fresh);
+            expect(host._loading).toBe(false);
+        });
+
+        it('keeps what the card shows when the read fails', async () => {
+            const shown = { connected: true };
+            const host = { _loading: false, _connection: shown };
+            await loadConnection(host, async () => { throw new Error('offline'); },
+                'test', { quiet: true });
+            expect(host._connection).toBe(shown);    // not "Sign in" on a failed request
+            expect(host._loading).toBe(false);
+        });
+
+        it('leaves a first load in progress to clear its own placeholder', async () => {
+            const host = { _loading: true, _connection: null };
+            await loadConnection(host, async () => ({ connected: true }), 'test', { quiet: true });
+            expect(host._loading).toBe(true);
+        });
+    });
+});
+
+describe('reloadCards — a view shown again has its cards read again', () => {
+    it('asks each card the selector names, and nothing else', () => {
+        const cards = [{ reload: vi.fn() }, { reload: vi.fn() }];
+        const view = { querySelectorAll: vi.fn(() => cards) };
+        reloadCards(view, 'ag-a, ag-b');
+        expect(view.querySelectorAll).toHaveBeenCalledWith('ag-a, ag-b');
+        for (const card of cards) expect(card.reload).toHaveBeenCalledTimes(1);
+    });
+
+    it('asks nothing of a view that holds none of them', () => {
+        expect(() => reloadCards({ querySelectorAll: () => [] }, 'ag-a')).not.toThrow();
     });
 });
 

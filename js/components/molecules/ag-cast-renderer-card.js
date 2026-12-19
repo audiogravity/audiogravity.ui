@@ -1,19 +1,25 @@
 /**
  * @module AgCastRendererCard
- * @description The Google Cast speakers, in the Network speakers section of the Outputs tab.
+ * @description The Google Cast speakers, in the Network speakers section of the Outputs
+ * tab and of Manage.
  *
  * Below the UPnP renderers: the known Cast speakers (type='cast_renderer' in
- * GET /player/outputs), and a search for new ones.
+ * GET /player/outputs) — and in Manage (`mode="manage"`), a swipe that forgets one and a
+ * search for new ones.
  *
  * Tapping a speaker makes it the output — PUT /cast-renderer/{id}/connection — and
- * the core deselects any other network speaker, UPnP included. Disconnect sends the
- * music back to the box, on the output it had. The selected speaker shows its volume.
+ * the core deselects any other network speaker, UPnP included: a known one in the
+ * Outputs tab, one the search found in Manage. Disconnect sends the music back to the
+ * box, on the output it had. The selected speaker shows its volume, in the Outputs tab.
  *
  * Loading, searching, the selected speaker's state and volume, disconnecting,
  * removal, and keeping in step with the other cards are the base class's
  * (network-speaker-card.js); the rows are network-speaker-rows.js's.
  *
  * @element ag-cast-renderer-card
+ *
+ * @attr {string} mode - 'choose' (the Outputs tab, the default) or 'manage' (Manage):
+ *   see network-speaker-card.js.
  *
  * @dependency css/components/library-sources.css (lib-hqp-* and lib-rdr-* classes)
  */
@@ -26,8 +32,7 @@ import '../atoms/ag-status-indicator.js';
 import './ag-volume-popover.js';
 import { NetworkSpeakerCard } from './network-speaker-card.js';
 import {
-    speakerRowState, speakerHeader, activeSpeakerCard, idleSpeakerCard, scanButton,
-    discoveredSpeakerCard, noneFound,
+    speakerRowState, speakerHeader, scanButton, discoveredSpeakerCard, noneFound,
 } from './network-speaker-rows.js';
 
 class AgCastRendererCard extends NetworkSpeakerCard {
@@ -75,12 +80,12 @@ class AgCastRendererCard extends NetworkSpeakerCard {
         if (!this._loaded) return nothing;
         return html`
             ${this._known.map(s => this._renderSpeakerRow(s))}
-            ${this._renderScanSection()}
+            ${this._manages ? this._renderScanSection() : nothing}
         `;
     }
 
     /**
-     * Row for a known Cast speaker.
+     * Row for a known Cast speaker, as the card's mode wants it (the base's _speakerRow).
      * @param {{id:string, friendly_name:string, model_name:string, reachable:boolean, active:boolean}} speaker
      */
     _renderSpeakerRow(speaker) {
@@ -92,17 +97,8 @@ class AgCastRendererCard extends NetworkSpeakerCard {
         const header = speakerHeader({
             icon: iconSpeaker, name: friendly_name || id, desc, switching, state, label,
         });
-        if (active) {
-            return activeSpeakerCard({
-                header,
-                reachable,
-                volume: this._volume ?? this._status?.volume ?? null,
-                onVolumeChange: e => this._onVolumeChange(e),
-                onDisconnect: () => this._disconnect(id),
-            });
-        }
-        return idleSpeakerCard({
-            header, swipe: this._swipe, id, switching, onSelect: () => this._select(speaker),
+        return this._speakerRow({
+            id, header, active, reachable, onSelect: () => this._select(speaker),
         });
     }
 

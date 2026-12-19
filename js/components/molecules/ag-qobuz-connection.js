@@ -1,6 +1,6 @@
 /**
  * @module AgQobuzConnection
- * @description Qobuz connection card molecule for the sources view.
+ * @description Qobuz connection card molecule for the Library's Manage screen.
  * Shows connection state and handles the OAuth2 authentication flow.
  *
  * Self-contained: fetches its own state from the /qobuz/* endpoints.
@@ -20,6 +20,7 @@ import { failureReason } from '../../library-api.js';
 import { showToast } from '../../ui-helpers.js';
 import { loadConnection } from '../utils-lit.js';
 import { hasSubscription } from '../../library-store.js';
+import { reloadAccount } from './account-reload.js';
 import '../atoms/ag-status-indicator.js';
 
 const FORMAT_LABELS = {
@@ -61,9 +62,12 @@ export class AgQobuzConnection extends LitElement {
 
     // ── Data fetching ──────────────────────────────────────────────────────
 
-    /** Fetch current connection state. */
-    async _loadConnection() {
-        await loadConnection(this, () => apiGet('/qobuz/connection'), 'qobuz');
+    /**
+     * Fetch current connection state.
+     * @param {{quiet?: boolean}} [options] - See {@link loadConnection}.
+     */
+    async _loadConnection(options) {
+        await loadConnection(this, () => apiGet('/qobuz/connection'), 'qobuz', options);
     }
 
     /**
@@ -161,9 +165,15 @@ export class AgQobuzConnection extends LitElement {
         }
     }
 
-    /** Refresh connection state (called by parent via querySelector). */
-    async _refresh() {
-        await this._loadConnection();
+    /**
+     * Read the connection again, the card kept on screen meanwhile: Manage, shown
+     * again, asks it of every card — an account may have been signed in or out from
+     * another device; the page is told when it was (account-reload.js). A sign-in under
+     * way goes on: its polling is left alone.
+     * @returns {Promise<boolean>} Whether the account changed.
+     */
+    reload() {
+        return reloadAccount(this);
     }
 
     // ── Render ─────────────────────────────────────────────────────────────

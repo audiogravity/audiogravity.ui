@@ -1,6 +1,6 @@
 /**
  * @module AgHighresaudioConnection
- * @description HIGHRESAUDIO (HRA) connection card molecule for the sources view.
+ * @description HIGHRESAUDIO (HRA) connection card molecule for the Library's Manage screen.
  * Unlike Qobuz (OAuth popup) or Tidal (device paste), HRA authenticates with a
  * plain email + password form (official API). Shows connection state and handles
  * login / logout.
@@ -20,6 +20,7 @@ import { LitElement, html } from 'lit';
 import { apiGet, apiPost, apiDelete } from '../../api.js';
 import { loadConnection } from '../utils-lit.js';
 import { rememberHraConnection, forgetHraAccount, hasSubscription } from '../../library-store.js';
+import { reloadAccount } from './account-reload.js';
 import { SOURCE_ICONS, SOURCE_LABELS } from '../library-constants.js';
 import '../atoms/ag-status-indicator.js';
 
@@ -50,9 +51,13 @@ export class AgHighresaudioConnection extends LitElement {
 
     // ── Data fetching ──────────────────────────────────────────────────────
 
-    /** Fetch current connection state. */
-    async _loadConnection() {
-        await loadConnection(this, () => apiGet('/highresaudio/connection'), 'highresaudio');
+    /**
+     * Fetch current connection state.
+     * @param {{quiet?: boolean}} [options] - See {@link loadConnection}.
+     */
+    async _loadConnection(options) {
+        await loadConnection(this, () => apiGet('/highresaudio/connection'), 'highresaudio',
+            options);
     }
 
     /**
@@ -102,9 +107,21 @@ export class AgHighresaudioConnection extends LitElement {
         await this._loadConnection();
     }
 
-    /** Refresh connection state (called by parent via querySelector). */
-    async _refresh() {
-        await this._loadConnection();
+    /**
+     * Read the connection again, the card kept on screen meanwhile: Manage, shown
+     * again, asks it of every card — an account may have been signed in or out from
+     * another device; the page is told when it was (account-reload.js). What was typed
+     * in the form stays.
+     *
+     * The store of what the account may do is told first, as after a sign-in or a
+     * sign-out here: the browse reads it, and keeps an answer for an hour.
+     * @returns {Promise<boolean>} Whether the account changed.
+     */
+    reload() {
+        return reloadAccount(this, (conn) => {
+            if (conn?.connected) rememberHraConnection(conn);
+            else forgetHraAccount();
+        });
     }
 
     // ── Render ─────────────────────────────────────────────────────────────

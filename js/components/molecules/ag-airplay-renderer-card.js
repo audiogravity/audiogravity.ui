@@ -1,11 +1,13 @@
 /**
  * @module AgAirPlayRendererCard
- * @description The AirPlay speakers, in the Network speakers section of the Outputs tab.
+ * @description The AirPlay speakers, in the Network speakers section of the Outputs tab
+ * and of Manage.
  *
  * Below the UPnP renderers and the Google Cast speakers: the known AirPlay speakers
- * (type='airplay_renderer' in GET /player/outputs), and a search for new ones. The box
- * plays there itself — it decodes each track and sends the sound — where a UPnP or
- * Cast speaker fetches the track.
+ * (type='airplay_renderer' in GET /player/outputs) — and in Manage (`mode="manage"`), a
+ * swipe that forgets one and a search for new ones. The box plays there itself — it
+ * decodes each track and sends the sound — where a UPnP or Cast speaker fetches the
+ * track.
  *
  * Tapping a speaker makes it the output — PUT /airplay-renderer/{id}/connection, which
  * takes the id alone: what the speaker announced is the box's own reading of the
@@ -30,6 +32,11 @@
  *
  * @element ag-airplay-renderer-card
  *
+ * @attr {string} mode - 'choose' (the Outputs tab, the default) or 'manage' (Manage):
+ *   see network-speaker-card.js. Pair and Password are the Outputs tab's, beside
+ *   Disconnect; a speaker the search found that asks for something gets it first, in
+ *   Manage too.
+ *
  * @dependency ag-airplay-access-dialog
  * @dependency css/components/library-sources.css (lib-hqp-* and lib-rdr-* classes)
  */
@@ -45,8 +52,7 @@ import './ag-volume-popover.js';
 import './ag-airplay-access-dialog.js';
 import { NetworkSpeakerCard } from './network-speaker-card.js';
 import {
-    speakerRowState, speakerHeader, activeSpeakerCard, idleSpeakerCard, scanButton,
-    discoveredSpeakerCard, noneFound,
+    speakerRowState, speakerHeader, scanButton, discoveredSpeakerCard, noneFound,
 } from './network-speaker-rows.js';
 
 /** What a speaker asks for before anything plays there, said under its name (core ACCESS_VALUES). */
@@ -192,7 +198,7 @@ class AgAirPlayRendererCard extends NetworkSpeakerCard {
         const namesakes = this._namesakes;
         return html`
             ${this._known.map(s => this._renderSpeakerRow(s, namesakes))}
-            ${this._renderScanSection(namesakes)}
+            ${this._manages ? this._renderScanSection(namesakes) : nothing}
         `;
     }
 
@@ -246,18 +252,10 @@ class AgAirPlayRendererCard extends NetworkSpeakerCard {
             desc: speakerLine(row.desc || airplayVersion(speaker), speaker, namesakes.has(name)),
             switching, state: row.state, label: row.label,
         });
-        if (active) {
-            return activeSpeakerCard({
-                header,
-                reachable,
-                volume: this._volume ?? this._status?.volume ?? null,
-                onVolumeChange: e => this._onVolumeChange(e),
-                onDisconnect: () => this._disconnect(id),
-                actions: this._renderAccessAction(speaker),
-            });
-        }
-        return idleSpeakerCard({
-            header, swipe: this._swipe, id, switching, onSelect: () => this._select(speaker),
+        return this._speakerRow({
+            id, header, active, reachable,
+            onSelect: () => this._select(speaker),
+            actions: active ? this._renderAccessAction(speaker) : nothing,
         });
     }
 

@@ -7,6 +7,9 @@
  * - HQPlayer offline → "Offline" indicator, toggle hidden
  * - …unless the setting is ON, which must stay switchable off at all times —
  *   since the automatic clear was removed, the toggle is the ONLY way out.
+ *
+ * Which HQPlayer — choosing, forgetting, the page of this box's own — is Manage's
+ * card's (ag-hqplayer-connection.test.js): this one, with none chosen, leads there.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
@@ -19,7 +22,7 @@ vi.mock('lit', () => ({
 vi.mock('../../api.js', () => ({ apiGet: vi.fn(), apiPut: vi.fn(), apiPost: vi.fn(), apiDelete: vi.fn() }));
 vi.mock('../utils-lit.js', () => ({ loadConnection: vi.fn() }));
 vi.mock('../../ag-icons.js', () => ({
-    iconSliders: '', iconChevronDown: '', iconWifi: '', iconExternalLink: '',
+    iconSliders: '', iconChevronDown: '', iconSettings: '',
 }));
 vi.mock('../atoms/ag-status-indicator.js', () => ({}));
 
@@ -45,7 +48,6 @@ function makeEl(connectionOverrides = {}) {
     el._dspExpanded = false;
     el._toggleOutput = vi.fn();
     el._toggleDsp    = vi.fn();
-    el._disconnect   = vi.fn();
     el._renderDsp    = vi.fn(() => null);
     el._formatRate   = (r) => `${r}Hz`;
     return el;
@@ -868,11 +870,10 @@ describe('the HQPlayer card\'s warnings — read in the text\'s own colour', () 
 // This box's own HQPlayer (HQPlayer Embedded)
 // ---------------------------------------------------------------------------
 // While it runs, the core plays through it whatever the card says, and returns
-// to the instance chosen in the card when it stops (decision of 2026-09-22).
+// to the instance chosen in Manage when it stops (decision of 2026-09-22).
 // The card has to show which one plays — and must not offer a switch the core
-// refuses, nor a Disconnect that would blank a card still in use.
+// refuses.
 
-import { apiDelete } from '../../api.js';
 import { loadConnection } from '../utils-lit.js';
 
 const LOCAL = {
@@ -909,7 +910,7 @@ describe("AgHqplayerOutput._renderCard — this box's own HQPlayer", () => {
         expect(html).toContain('HQPlayer is running on this box: the music plays through it until it stops.');
     });
 
-    it('names the instance chosen in the card, which comes back when it stops', () => {
+    it('names the instance chosen in Manage, which comes back when it stops', () => {
         const html = renderToString(makeEl({ ...LOCAL, configured_host: '10.0.4.200' })._renderCard());
         // Its own output setting comes back with it: the music goes to it only if
         // that was on — the sentence must not promise more (seen in the real run).
@@ -917,27 +918,24 @@ describe("AgHqplayerOutput._renderCard — this box's own HQPlayer", () => {
         expect(html).not.toContain('Disconnect');
     });
 
-    it('labels the button Forget, and keeps the address in its accessible name', () => {
-        // With the address in the label, the button left the card on a phone
-        // (measured 2026-09-27: a 420 px row in a 270-380 px card, 320-430 px wide).
-        const html = renderToString(makeEl({ ...LOCAL, configured_host: '10.0.4.200' })._renderCard());
-        expect(html).toMatch(/>\s*Forget\s*<\/button>/);
-        // No tooltip in the app: a screen reader reads the accessible name.
-        expect(html).not.toContain('title=');
-        expect(html).toContain('aria-label="Forget 10.0.4.200:4321"');
+    it('says nothing of a return when no other instance was chosen', () => {
+        const html = renderToString(makeEl(LOCAL)._renderCard());
+        expect(html).not.toContain('returns to HQPlayer');
     });
 
-    it('offers nothing to disconnect when no other instance was chosen', () => {
-        const html = renderToString(makeEl(LOCAL)._renderCard());
-        expect(html).not.toContain('Disconnect');
-        expect(html).not.toContain('Forget');
-        expect(html).not.toContain('returns to HQPlayer');
+    it('forgets nothing itself, whichever HQPlayer it shows: that is Manage\'s', () => {
+        for (const connection of [{ ...LOCAL, configured_host: '10.0.4.200' }, LOCAL,
+                                  { available: true, naa_available: true }]) {
+            const html = renderToString(makeEl(connection)._renderCard());
+            expect(html).not.toContain('Forget');
+            expect(html).not.toContain('Disconnect');
+        }
     });
 
     it('leaves the card of another HQPlayer as it was', () => {
         const html = renderToString(makeEl({ available: true, naa_available: true })._renderCard());
         expect(html).toContain('10.0.4.200:4321');
-        expect(html).toContain('Disconnect');
+        expect(html).toContain('Use as output');
         expect(html).not.toContain('This box');
         expect(html).not.toContain('disabled');
     });
@@ -967,38 +965,33 @@ describe("AgHqplayerOutput._renderDsp — this box's own HQPlayer", () => {
     });
 });
 
-describe('AgHqplayerOutput._disconnect — what forgetting leaves', () => {
+describe('AgHqplayerOutput — what Manage chose or forgot', () => {
+    // Manage's card announces each change (hqplayer-card.js); this card reads the
+    // connection again and adopts it here.
     function el(connection) {
         const c = makeEl(connection);
-        c._disconnect = AgHqplayerOutput.prototype._disconnect;   // makeEl stubs it
-        c.dispatchEvent = vi.fn();
+        c._dspExpanded = true;
+        c._syncVolumeWatch = vi.fn();
         return c;
     }
 
-    beforeEach(() => vi.clearAllMocks());
-
-    it("keeps showing this box's HQPlayer, which the core still plays through", async () => {
-        apiDelete.mockResolvedValueOnce(LOCAL);
+    it("keeps showing this box's HQPlayer, which the core still plays through, switch on", () => {
         const c = el({ ...LOCAL, configured_host: '10.0.4.200' });
-        await c._disconnect();
-        expect(c._connection).toEqual(LOCAL);
+        const shown = c._instanceKey();
+        c._connection = LOCAL;
+        c._connectionLoaded(shown);
         expect(c._useAsOutput).toBe(true);
-        expect(c.dispatchEvent).toHaveBeenCalled();
+        expect(c._dspExpanded).toBe(true);
     });
 
-    it('clears the card when nothing remains', async () => {
-        apiDelete.mockResolvedValueOnce({ host: null, port: 4321, local: false, use_as_output: false });
-        const c = el({ available: true, naa_available: true });
-        await c._disconnect();
-        expect(c._connection).toBeNull();
+    it('with none chosen any more, closes the DSP menu and turns the switch off', () => {
+        const c = el({ available: true, naa_available: true, use_as_output: true });
+        const shown = c._instanceKey();
+        c._connection = { host: null, port: 4321, local: false, use_as_output: false };
+        c._connectionLoaded(shown);
+        expect(c._dspExpanded).toBe(false);
         expect(c._useAsOutput).toBe(false);
-    });
-
-    it('clears the card when the call fails, as before', async () => {
-        apiDelete.mockRejectedValueOnce(new Error('boom'));
-        const c = el({ available: true, naa_available: true });
-        await c._disconnect();
-        expect(c._connection).toBeNull();
+        expect(renderToString(c.render())).toContain('lib-manage-link');
     });
 });
 
@@ -1150,43 +1143,24 @@ describe('AgHqplayerOutput._setMode — the lists follow the mode', () => {
 // DSD rate, the licence key — is done there, and the manual already sends the
 // reader to it.
 
-describe('AgHqplayerOutput._webInterfaceUrl — the box\'s own settings page', () => {
-    it('builds it on the host the browser reached this box with', () => {
-        // Not an address the core composed: it cannot know whether the browser
-        // came by a name, a LAN address or a tunnel.
-        const el = makeEl({ ...LOCAL, web_port: 8088 });
-        expect(el._webInterfaceUrl()).toBe(`http://${window.location.hostname}:8088`);
-    });
-
-    it('offers it on the card', () => {
+describe('AgHqplayerOutput — the box\'s own settings page is Manage\'s', () => {
+    it('is not offered on this card', () => {
+        // Manage's card offers it (ag-hqplayer-connection.test.js), DSP stays here.
         const html = renderToString(makeEl({ ...LOCAL, web_port: 8088 })._renderCard());
-        expect(html).toContain(`href="http://${window.location.hostname}:8088"`);
-        expect(html).toContain('Web UI');
-        expect(html).toContain('target="_blank"');
-        expect(html).toContain('rel="noopener noreferrer"');
+        expect(html).not.toContain('Web UI');
+        expect(html).toContain('DSP');
     });
+});
 
-    it('offers nothing for an HQPlayer on the network', () => {
-        // HQPlayer Desktop serves no web interface, and nothing of ours listens
-        // on that port there — the core sends no port for it either.
-        const el = makeEl({ available: true, naa_available: true, web_port: null });
-        expect(el._webInterfaceUrl()).toBeNull();
-        expect(renderToString(el._renderCard())).not.toContain('Web UI');
-    });
-
-    it('offers nothing when the instance declares no web interface', () => {
-        const el = makeEl({ ...LOCAL, web_port: null });
-        expect(el._webInterfaceUrl()).toBeNull();
-        expect(renderToString(el._renderCard())).not.toContain('Web UI');
-    });
-
-    it('still offers it while HQPlayer does not answer', () => {
-        // Its web port keeps answering while its control port refuses — measured
-        // on an expired trial — and that page is where a licence key is entered.
-        const html = renderToString(
-            makeEl({ ...LOCAL, available: false, web_port: 8088 })._renderCard());
-        expect(html).toContain('Offline');
-        expect(html).toContain('Web UI');
+describe('AgHqplayerOutput — none chosen', () => {
+    it('says so, and leads to Manage where one is found', () => {
+        const el = makeEl();
+        el._connection = { host: null, port: 4321, local: false };
+        el._loading = false;
+        const html = renderToString(el.render());
+        expect(html).toContain('No HQPlayer chosen yet. Find one in');
+        expect(html).toContain('lib-manage-link');
+        expect(html).not.toContain('Scan network');
     });
 });
 
@@ -1194,8 +1168,9 @@ describe('AgHqplayerOutput._webInterfaceUrl — the box\'s own settings page', (
 // The action row on a phone
 // ---------------------------------------------------------------------------
 // The card clips what overflows it. With DSP, Web UI and Forget, the row
-// is wider than a phone's card: without wrapping, the last button was cut off
+// was wider than a phone's card: without wrapping, the last button was cut off
 // (measured 2026-09-27 at 320 px, still true after the label was shortened).
+// The three are now split between this card and Manage's, which share the rule.
 
 describe('AgHqplayerOutput — action row', () => {
     const css = readStylesheet('css', 'components', 'library-sources.css');

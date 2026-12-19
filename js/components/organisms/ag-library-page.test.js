@@ -11,7 +11,9 @@
  *   - sources-changed reloads the browse. The browse stays mounted across tabs
  *     (the views only toggle a class), so nothing else re-asks it what the
  *     account may do — an HRA sign-in on the sources view left it offering what
- *     the PREVIOUS account could, however the reader came back to it.
+ *     the PREVIOUS account could, however the reader came back to it;
+ *   - Manage: opened from Sources and Outputs, it keeps the tab it came from
+ *     highlighted and returns there, and its cards are mounted only while it is open.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { flat, cssRuleBody, readStylesheet } from '../../test-utils.js';
@@ -57,6 +59,7 @@ vi.mock('../library-constants.js', async (importOriginal) => ({
 vi.unmock('../../ag-icons.js');
 vi.mock('../molecules/ag-lib-tabbar.js', () => ({}));
 vi.mock('./ag-library-browse.js', () => ({}));
+vi.mock('./ag-library-manage.js', () => ({}));
 vi.mock('./ag-library-outputs.js', () => ({}));
 vi.mock('./ag-library-queue.js', () => ({}));
 vi.mock('./ag-library-radio.js', () => ({}));
@@ -86,7 +89,9 @@ function makeEl(overrides = {}) {
         ],
         _pendingSource: null, _dismissedGroup: null,
         _zoneId: '', _zoneDisplayName: '', _upnpLocation: '', _upnpName: '',
+        _manageFrom: '', _manageSection: '', _manageMounted: false,
         _refreshBrowse: vi.fn(),
+        _reloadSources: vi.fn(async () => {}),
         ...overrides,
     });
 }
@@ -1724,5 +1729,141 @@ describe('ag-library-page — Refresh has MPD read the music folder first', () =
         el._onBrowseRefreshing({ detail: { refreshing: false } });
         expect(button().values).not.toContain('ag-spin');
         expect(bound(button(), 'aria-disabled')).toBe('false');
+    });
+});
+
+describe('ag-library-page — the sources-changed funnel reaches the Sources tab', () => {
+    // A change made in Manage comes from cards that are not the Sources tab's children:
+    // the event bubbles to the page, never to it.
+    it('has the Sources tab read its list again', async () => {
+        const el = makeEl({
+            _syncActiveSource: vi.fn(async () => {}),
+            _loadUpnpServers: vi.fn(async () => {}),
+        });
+        await el._onSourcesChanged();
+        expect(el._reloadSources).toHaveBeenCalledTimes(1);
+    });
+
+    it('reaches the Sources tab mounted in the page, and nothing when there is none', async () => {
+        const sources = { reload: vi.fn(async () => {}) };
+        const el = makeEl({ querySelector: vi.fn(() => sources) });
+        delete el._reloadSources;   // the real one
+        await el._reloadSources();
+        expect(el.querySelector).toHaveBeenCalledWith('ag-library-sources');
+        expect(sources.reload).toHaveBeenCalledTimes(1);
+        el.querySelector = vi.fn(() => null);
+        expect(el._reloadSources()).toBeUndefined();
+    });
+});
+
+describe('ag-library-page — Manage', () => {
+    beforeEach(() => vi.clearAllMocks());
+
+    it('is offered in the top bar of Sources and of Outputs, and nowhere else', () => {
+        const markup = flat(makeEl().render());
+        expect(markup.match(/<span>Manage<\/span>/g)).toHaveLength(2);
+        const tpl = makeEl()._manageAction();
+        expect(flat(tpl)).toContain('lib-topbar-right');
+        expect(flat(tpl)).toContain('aria-hidden="true"');
+    });
+
+    it('opened from Sources, keeps Sources highlighted, and its back arrow returns there', () => {
+        const el = makeEl({ _view: 'library' });
+        el._openManage();
+        expect(el._view).toBe('manage');
+        expect(el._tabKey).toBe('library');
+        expect(el.navState.tab).toBe('library');
+        el._closeManage();
+        expect(el._view).toBe('library');
+    });
+
+    it('opened from Outputs, keeps Outputs highlighted, and returns there', () => {
+        const el = makeEl({ _view: 'outputs' });
+        el._openManage();
+        expect(el._tabKey).toBe('outputs');
+        el._closeManage();
+        expect(el._view).toBe('outputs');
+    });
+
+    it('opens on the section a card or a line asks for', () => {
+        const el = makeEl({ _view: 'library' });
+        el._onManage({ detail: { section: 'src_tidal' } });
+        expect(el._view).toBe('manage');
+        expect(el._manageSection).toBe('src_tidal');
+        expect(boundOn(el.render(), 'ag-library-manage', 'section')).toBe('src_tidal');
+    });
+
+    it('opens at its top from the top bar', () => {
+        const el = makeEl({ _view: 'library', _manageSection: 'upnp' });
+        // Through the button itself: _openManage called by hand proved nothing of it.
+        const tpl = el._manageAction();
+        const click = tpl.values[tpl.strings.findIndex(s => s.trimEnd().endsWith('@click='))];
+        click();
+        expect(el._view).toBe('manage');
+        expect(el._manageSection).toBe('');
+    });
+
+    it('asked again while open, keeps where it came from and moves to the section', () => {
+        const el = makeEl({ _view: 'outputs' });
+        el._openManage();
+        el._onManage({ detail: { section: 'speakers' } });
+        expect(el._manageFrom).toBe('outputs');
+        expect(el._manageSection).toBe('speakers');
+    });
+
+    it('stays Manage whatever the source browsed: the mappings are the browse\'s', () => {
+        for (const sourceId of ['upnp:uuid:minim', 'src_radio']) {
+            const el = makeEl({ _view: 'library', _sourceId: sourceId });
+            el._openManage();
+            expect(el._view).toBe('manage');
+        }
+    });
+
+    it('mounts its cards on its first opening only: they ask the core for their state on mounting', () => {
+        expect(flat(makeEl({ _view: 'library' }).render())).not.toContain('<ag-library-manage');
+        expect(flat(makeEl({ _view: 'manage', _manageFrom: 'library' }).render())).toContain('<ag-library-manage');
+    });
+
+    it('keeps them once opened, hidden: a sign-in under way survives leaving it', () => {
+        const el = makeEl({ _view: 'library' });
+        el._openManage();
+        expect(boundOn(el.render(), 'ag-library-manage', '?visible')).toBe(true);
+        el._closeManage();
+        expect(flat(el.render())).toContain('<ag-library-manage');
+        expect(boundOn(el.render(), 'ag-library-manage', '?visible')).toBe(false);
+        el._onTabChange({ detail: { tab: 'outputs' } });
+        expect(boundOn(el.render(), 'ag-library-manage', '?visible')).toBe(false);
+    });
+
+    it('is kept whichever way it was opened: every way in goes through _setView', () => {
+        const ways = [
+            el => el._openManage(),
+            el => el._onManage({ detail: { section: 'speakers' } }),
+            el => el._setView('manage'),
+        ];
+        for (const open of ways) {
+            const el = makeEl({ _view: 'outputs' });
+            open(el);
+            el._closeManage();
+            expect(el._manageMounted).toBe(true);
+            expect(flat(el.render())).toContain('<ag-library-manage');
+        }
+    });
+
+    it('is left by a tab of the bar, the highlighted one included', () => {
+        const el = makeEl({ _view: 'library' });
+        el._openManage();
+        el._onTabChange({ detail: { tab: 'library' } });
+        expect(el._view).toBe('library');
+    });
+
+    it('hears the requests of Sources and Outputs, and hands Sources the media servers', () => {
+        const el = makeEl({ _upnpServers: [{ id: 'upnp:uuid:minim' }] });
+        const tpl = el.render();
+        expect(boundOn(tpl, 'ag-library-sources', '@lib-manage')).toBe(el._onManage);
+        expect(boundOn(tpl, 'ag-library-outputs', '@lib-manage')).toBe(el._onManage);
+        expect(boundOn(tpl, 'ag-library-sources', '.upnpServers')).toBe(el._upnpServers);
+        expect(boundOn(makeEl({ _view: 'manage' }).render(), 'ag-library-manage', '@lib-manage-back'))
+            .toBe(el._closeManage);
     });
 });

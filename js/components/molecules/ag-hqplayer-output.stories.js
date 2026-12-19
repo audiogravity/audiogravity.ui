@@ -9,15 +9,14 @@ export default {
  * Default state — the component fetches its own data from /hqplayer/connection.
  * Requires a running backend with the hqplayer module enabled.
  *
- * When no HQPlayer is connected, the discovery panel offers two paths:
- * a local-subnet "Scan network" sweep, and a manual IP field for hosts on a
- * different (but routable) subnet that the scan cannot reach.
+ * When no HQPlayer is chosen, the card says so and leads to Manage, where one is
+ * found or its address typed (ag-hqplayer-connection): the line asks the page for
+ * it with `lib-manage`, logged here.
  */
 const Template = () => {
     const el = document.createElement('ag-hqplayer-output');
     el.style.cssText = 'display:block;max-width:420px;padding:8px;';
-    el.addEventListener('sources-changed',    () => console.log('sources-changed'));
-    el.addEventListener('sources-changed', () => console.log('sources-changed'));
+    el.addEventListener('lib-manage', (e) => console.log('lib-manage', e.detail));
     return el;
 };
 
@@ -147,14 +146,14 @@ const LOCAL = {
 /**
  * HQPlayer Embedded runs on this box: the music plays through it, straight to
  * the DAC, until it stops. The switch is locked on — the core would refuse to
- * turn it off — and nothing is offered to disconnect.
+ * turn it off. Its settings page is opened from Manage.
  */
 export const LocalInstance = () => seeded(LOCAL, true, LOCAL_STATUS);
 
 /**
- * The same, with another HQPlayer chosen in the card beforehand: the card names
+ * The same, with another HQPlayer chosen in Manage beforehand: the card names
  * it, since the card returns to it — with its own output setting — when
- * HQPlayer Embedded stops, and offers to forget it.
+ * HQPlayer Embedded stops. Forgetting it is done in Manage.
  */
 export const LocalInstanceWithChosenOne = () =>
     seeded({ ...LOCAL, configured_host: '10.0.4.200' }, true, LOCAL_STATUS);
@@ -166,3 +165,13 @@ export const LocalInstanceWithChosenOne = () =>
  */
 export const LocalInstanceWithNoOutput = () =>
     seeded({ ...LOCAL, no_output: true }, true, LOCAL_STATUS);
+
+/**
+ * No HQPlayer chosen: the card says so, and its line leads to Manage, where one is
+ * found on the network or by its address.
+ */
+export const NoneChosen = () => {
+    const el = seeded({ host: null, port: 4321, local: false }, false, null);
+    el.addEventListener('lib-manage', (e) => console.log('lib-manage', e.detail));
+    return el;
+};
