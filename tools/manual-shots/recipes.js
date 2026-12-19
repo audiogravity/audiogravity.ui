@@ -976,15 +976,21 @@ export const RECIPES = {
         async run(page) { return { clip: fullWindow(page) }; },
     },
     'cast-speakers': {
-        // The Network speakers section of the Outputs tab: the UPnP renderers, then the
-        // Cast card with the selected speaker — its Disconnect and its volume — and the search.
+        // The Network speakers section of the Outputs tab down to its Cast card: the UPnP
+        // renderers, then the Cast card with the selected speaker — its Disconnect and its
+        // volume — and the search. The AirPlay card under it has a figure of its own.
         tab: 'library', height: 2600,
         needs: [PLAYBACK, 'a Google Cast speaker selected and playing'],
         async run(page) {
             await outputsView(page);
             // The last section of the tab; the window is tall enough to hold it unscrolled.
             const section = page.locator('.lib-view.active ag-library-outputs .lib-hqp-section').last();
-            return { clip: await boxOf(section) };
+            const top = await boxOf(section);
+            const cast = await boxOf(section.locator('ag-cast-renderer-card'));
+            // Halfway to the AirPlay card at most: a clip rounded out to whole pixels takes
+            // the next box's border when it ends on it (see 'airplay-speakers').
+            const airplay = await boxIfShown(section.locator('ag-airplay-renderer-card'));
+            return { clip: { ...top, height: endBefore(cast, airplay, 16) - top.y } };
         },
     },
     'airplay-speakers': {
