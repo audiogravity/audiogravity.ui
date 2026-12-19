@@ -9,23 +9,11 @@ vi.mock('lit', () => ({
     nothing: null,
 }));
 
-import { serverHost, upnpServerHeader } from './upnp-server-rows.js';
+import { upnpServerHeader } from './upnp-server-rows.js';
 import { flat } from '../../test-utils.js';
 
-describe('serverHost', () => {
-    it('reads the host a server answers on from its address', () => {
-        expect(serverHost('http://10.0.0.42:9791/a3f9/Upnp/device.xml')).toBe('10.0.0.42:9791');
-    });
-
-    it('says nothing of a server without an address', () => {
-        expect(serverHost(undefined)).toBe('');
-        expect(serverHost('')).toBe('');
-    });
-
-    it('says nothing of an address it cannot read, rather than take the list down', () => {
-        expect(serverHost('not a url')).toBe('');
-    });
-});
+// How the host is read from the address, port or not, missing or unreadable:
+// locationHost, in utils-lit.test.js.
 
 describe('upnpServerHeader', () => {
     const MINIM = { id: 'upnp:uuid:minim', friendly_name: 'MinimServer[pi]', manufacturer: 'MinimServer',

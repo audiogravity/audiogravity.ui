@@ -11,7 +11,9 @@ export default {
  * listens for airplay-renderer-status-update events from the SSE stream. A tap on a
  * speaker makes it the output, once the box holds what it asks for — the code an Apple
  * TV shows, or the password set on a receiver (ag-airplay-access-dialog). The selected
- * speaker shows Disconnect, its volume, and Pair or Password when it asks.
+ * speaker shows Disconnect, its volume, and Pair or Password when it asks. Each says its
+ * AirPlay, what it asks for and its address under its name — "AirPlay 2 · asks for a
+ * code · 192.0.2.46" —, as the UPnP and Cast speakers say theirs.
  *
  * Requires a running backend with the airplay_renderer module enabled.
  *

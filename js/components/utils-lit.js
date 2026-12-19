@@ -505,6 +505,29 @@ export const connectorLabel = (id) => {
 };
 
 /**
+ * The host of a UPnP device, read from the address of its description — the
+ * `location` the core carries for a media server as for a renderer. A server's row
+ * gives the port it answers on; a renderer's line gives the address alone, as the
+ * other network speakers' lines do.
+ *
+ * @param {string} [location] - e.g. `http://192.0.2.42:9791/<udn>/Upnp/device.xml`.
+ * @param {{port?: boolean}} [options] - `port`: keep the port, `192.0.2.42:9791`.
+ *   Without it `192.0.2.42`, and an IPv6 address without the brackets a URL puts
+ *   around it.
+ * @returns {string} '' when there is no address or it cannot be read — a device
+ *   announcing a malformed one must not take the whole list down with it.
+ */
+export function locationHost(location, { port = false } = {}) {
+    if (!location) return '';
+    try {
+        const url = new URL(location);
+        return port ? url.host : url.hostname.replace(/^\[(.*)\]$/, '$1');
+    } catch {
+        return '';
+    }
+}
+
+/**
  * Automatically adjusts the height of a textarea based on its content
  * @param {HTMLTextAreaElement} element - The textarea element to resize
  */

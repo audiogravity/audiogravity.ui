@@ -538,7 +538,7 @@ Routes are UDN-scoped: `{udn}` is the renderer's Unique Device Name (e.g. `uuid:
 | GET | `/upnp-renderer/known` | All known renderers with live `active`, `reachable` fields |
 | DELETE | `/upnp-renderer/{udn}` | Permanently remove renderer from known list (disconnects if active) |
 | GET | `/upnp-renderer/{udn}/connection` | Connection state + capabilities for a specific renderer |
-| PUT | `/upnp-renderer/{udn}/connection` | Connect to renderer `{udn}` (persisted as active output). Returns **400** for a co-located (`is_local`) renderer — it receives external casts and duplicates the Local DAC, so it cannot be selected as an output |
+| PUT | `/upnp-renderer/{udn}/connection` | Connect to renderer `{udn}` (persisted as active output). Returns **400** for a co-located (`is_local`) renderer — it receives external casts and duplicates the Local DAC, so it cannot be selected as an output. When it does not answer at the body's `location`, or another device answers there, it is looked for on the network by its UDN: the response's `location`, like the known list's, is where it answered. **503** when it answers nowhere |
 | DELETE | `/upnp-renderer/{udn}/connection` | Disconnect renderer `{udn}` — switches back to Local DAC |
 | GET | `/upnp-renderer/{udn}/status` | Live playback state — `transport_state`, `title`, `artist`, `album`, `position`, `duration`, `volume`, `renderer_name`, **`reachable`**, **`queue_position`**, **`queue_total`**, **`queue_next_title`**, **`queue_next_artist`**, **`queue_next_album`**, **`queue_next_cover_token`**, **`queue_next_pro`** (the next track is a streaming service's — see `pro` on `/library/queue`) |
 | PUT | `/upnp-renderer/{udn}/volume` | Set volume 0–100 |

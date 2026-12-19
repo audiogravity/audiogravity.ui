@@ -12,7 +12,7 @@ vi.mock('../atoms/ag-status-indicator.js', () => ({}));
 vi.mock('./ag-volume-popover.js', () => ({}));
 
 import {
-    AUDIO_OUTPUT_CHANGED, announceOutputChange, speakerRowState, speakerHeader,
+    AUDIO_OUTPUT_CHANGED, announceOutputChange, speakerRowState, speakerHeader, speakerLine,
     activeSpeakerCard, inUseSpeakerCard, idleSpeakerCard, scanButton, noneFound, discoveredSpeakerCard,
 } from './network-speaker-rows.js';
 
@@ -57,6 +57,36 @@ describe('speakerRowState', () => {
         [{ active: false, reachable: false, transportState: 'PLAYING' }, { state: '', label: '' }],
     ])('%o reads as %o', (speaker, expected) => {
         expect(speakerRowState(speaker)).toEqual(expected);
+    });
+});
+
+describe('speakerLine', () => {
+    // One line for every card: the UPnP and Cast rows said nothing under the name, and
+    // the AirPlay card gave an address only to tell two speakers of one name apart.
+    it('says what the speaker is, then its address', () => {
+        expect(speakerLine('UPnP', '192.0.2.10')).toBe('UPnP\u00A0· 192.0.2.10');
+        expect(speakerLine('Google Cast', '192.0.2.11')).toBe('Google Cast\u00A0· 192.0.2.11');
+    });
+
+    it('puts what a card adds between the two', () => {
+        expect(speakerLine('AirPlay 2', 'asks for a code', '192.0.2.46'))
+            .toBe('AirPlay 2\u00A0· asks for a code\u00A0· 192.0.2.46');
+    });
+
+    it('holds each dot to the part before it, so a line that wraps never starts with one', () => {
+        // At 320 px the box's own renderer read "UPnP · this device", then "· 192.168.100.200".
+        const line = speakerLine('UPnP', 'this device', '192.0.2.20');
+        expect(line).not.toMatch(/ ·/);   // no ordinary space, where a line may break, before a dot
+        expect(line.split('· ')).toEqual(['UPnP\u00A0', 'this device\u00A0', '192.0.2.20']);
+    });
+
+    it.each([
+        [['Google Cast', ''], 'Google Cast'],
+        [['Google Cast', undefined], 'Google Cast'],
+        [['AirPlay', '', '192.0.2.88'], 'AirPlay\u00A0· 192.0.2.88'],
+        [['AirPlay', 'not supported', null], 'AirPlay\u00A0· not supported'],
+    ])('leaves out a part it does not have, with its separator: %o', (parts, expected) => {
+        expect(speakerLine(...parts)).toBe(expected);
     });
 });
 

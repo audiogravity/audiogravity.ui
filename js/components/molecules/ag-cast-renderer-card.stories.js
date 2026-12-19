@@ -9,7 +9,9 @@ export default {
  * Default state, as the Outputs tab shows it (`mode="choose"`) — the component loads
  * the known Cast speakers from GET /player/outputs (type='cast_renderer') and listens
  * for cast-renderer-status-update events from the SSE stream. A tap on a speaker makes
- * it the output; the selected speaker shows Disconnect and its volume.
+ * it the output; the selected speaker shows Disconnect and its volume. Each says
+ * "Google Cast" and its address under its name — "Google Cast · 192.0.2.11" —, as the
+ * UPnP and AirPlay speakers do.
  *
  * Requires a running backend with the cast_renderer module enabled.
  *

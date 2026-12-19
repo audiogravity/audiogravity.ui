@@ -278,7 +278,9 @@ async function stageDsdDefaults(page) {
  * Stage a network speaker selected and playing: the box's outputs as the dev core lists
  * them, with that speaker the active one — and the box's own output no longer —, and the
  * speaker's status playing at `volume`. Playing there for real would sound in a room of
- * the lab; the figure only needs what the card is told.
+ * the lab; the figure only needs what the card is told. Every network speaker is given
+ * an address of a home network, 192.168.1.20 on: the line under each name prints it, and
+ * the lab's own addresses stay out of the published figures.
  *
  * @param {import('playwright').Page} page - The page, before it loads.
  * @param {object} speaker
@@ -286,16 +288,28 @@ async function stageDsdDefaults(page) {
  * @param {string} speaker.routePrefix - Its card's routes: `/cast-renderer`, `/airplay-renderer`.
  * @param {string} speaker.name - Its name, among the speakers the dev core knows.
  * @param {number} [speaker.volume=40] - The volume its status reports.
+ * @param {boolean} [speaker.unpaired=false] - Show the AirPlay speakers that ask for a code
+ *     as they are before their first pairing, whatever pairing the dev core holds.
  * @returns {Promise<void>}
  */
-async function stageSpeakerPlaying(page, { type, routePrefix, name, volume = 40 }) {
+async function stageSpeakerPlaying(page, { type, routePrefix, name, volume = 40, unpaired = false }) {
     await page.route(/\/player\/outputs(\?|$)/, async (route) => {
         const response = await route.fetch();
         const outputs = await response.json();
+        let next = 20;
         for (const output of outputs) {
             const chosen = output.type === type && output.friendly_name === name;
             output.active = chosen;
             if (chosen) output.reachable = true;
+            // A Cast or AirPlay speaker says where it is by its host, a UPnP renderer by
+            // the address of its description.
+            if (output.host) output.host = `192.168.1.${next++}`;
+            if (output.location) {
+                const url = new URL(output.location);
+                url.hostname = `192.168.1.${next++}`;
+                output.location = url.href;
+            }
+            if (unpaired && output.access === 'pin') output.access_granted = false;
         }
         await route.fulfill({ response, json: outputs });
     });
@@ -817,11 +831,13 @@ export const RECIPES = {
         // The AirPlay card, at the end of the Network speakers section: the selected
         // speaker with its Disconnect and its volume, the other speakers the box knows —
         // then the line under the section, which leads to Manage, where new ones are
-        // searched for. Staged, as 'cast-speakers'.
+        // searched for. Staged, as 'cast-speakers'; an Apple TV the box is paired with is
+        // shown asking for its code, as the text under the figure explains.
         tab: 'library', height: 2600,
         needs: [`the AirPlay speaker ${AIRPLAY_SPEAKER} among the speakers the box knows`],
         stage: (page) => stageSpeakerPlaying(page,
-            { type: 'airplay_renderer', routePrefix: '/airplay-renderer', name: AIRPLAY_SPEAKER }),
+            { type: 'airplay_renderer', routePrefix: '/airplay-renderer', name: AIRPLAY_SPEAKER,
+              unpaired: true }),
         async run(page) {
             await outputsView(page);
             await speakerCardsStaged(page, 'ag-airplay-renderer-card', AIRPLAY_SPEAKER);

@@ -3,7 +3,7 @@
  */
 import { describe, it, expect , vi, afterEach} from 'vitest';
 import {
-    safeToFixed, formatMemory, formatUptime, formatWindowSpan, formatCpuFrequency, slowedBySupply, formatRate, fmtDuration, getActivityLevelForCPU, getActivityLevelForMemory, getActivityLevelForRate, pickPrimaryCoverToken, formatTimestamp, loadConnection, reloadCards, svgIcon, catalogueErrorMessage, radioPlayErrorMessage, fmtIsoDate, isPast, planLabel, loadWithState, trackTitle } from './utils-lit.js';
+    safeToFixed, formatMemory, formatUptime, formatWindowSpan, formatCpuFrequency, slowedBySupply, formatRate, fmtDuration, getActivityLevelForCPU, getActivityLevelForMemory, getActivityLevelForRate, pickPrimaryCoverToken, formatTimestamp, loadConnection, reloadCards, svgIcon, catalogueErrorMessage, radioPlayErrorMessage, fmtIsoDate, isPast, planLabel, loadWithState, trackTitle, locationHost } from './utils-lit.js';
 
 /** A promise and the hands that settle it, for reads made to end in a chosen order. */
 function deferred() {
@@ -512,5 +512,39 @@ describe('planLabel', () => {
     it('shows an unknown plan as given instead of inventing one', () => {
         expect(planLabel('enterprise', null)).toBe('enterprise');
         expect(planLabel(null, null)).toBe('—');
+    });
+});
+
+describe('locationHost', () => {
+    // One reading of a UPnP device's address, for the media servers' rows and for the
+    // renderers' line: the servers' read it with its port, the renderers' read it again
+    // without.
+    it.each([
+        ['http://192.0.2.42:9791/a3f9/Upnp/device.xml', '192.0.2.42'],
+        ['http://renderer.local:8080/desc.xml', 'renderer.local'],
+        // An IPv6 host comes in brackets in a URL; the line shows the address alone.
+        ['http://[2001:db8::7]:49152/description.xml', '2001:db8::7'],
+    ])('reads the address alone from %o', (location, expected) => {
+        expect(locationHost(location)).toBe(expected);
+    });
+
+    it.each([
+        ['http://192.0.2.42:9791/a3f9/Upnp/device.xml', '192.0.2.42:9791'],
+        // A port written nowhere is the scheme's: there is none to show.
+        ['http://192.0.2.42/a3f9/Upnp/device.xml', '192.0.2.42'],
+        // With a port, an IPv6 address keeps its brackets: without them it would not read.
+        ['http://[2001:db8::7]:49152/description.xml', '[2001:db8::7]:49152'],
+    ])('reads the host a server answers on, port included, from %o', (location, expected) => {
+        expect(locationHost(location, { port: true })).toBe(expected);
+    });
+
+    it.each([[''], [undefined], [null]])('says nothing of a device without an address (%o)', (location) => {
+        expect(locationHost(location)).toBe('');
+        expect(locationHost(location, { port: true })).toBe('');
+    });
+
+    it('says nothing of an address it cannot read, rather than take the list down', () => {
+        expect(locationHost('not a url')).toBe('');
+        expect(locationHost('not a url', { port: true })).toBe('');
     });
 });

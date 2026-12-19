@@ -49,7 +49,7 @@ export function announceOutputChange(sender = null) {
  *   every other one unreachable, whether it is on or not — the rows said "offline" under
  *   speakers playing in the next room.
  *
- * The line under the name is the card's own (an AirPlay speaker's version). The
+ * The line under the name is speakerLine's: what the speaker is, and its address. The
  * transport no longer goes there in lowercase — "playing", "stopped", "idle": it said
  * again what the word says, or what needs no word at rest.
  *
@@ -67,6 +67,31 @@ export function speakerRowState({ active, reachable, transportState }) {
     }
     if (transportState === 'PAUSED_PLAYBACK') return { state: 'down', label: 'Paused' };
     return { state: '', label: '' };
+}
+
+/**
+ * What joins the parts of a speaker's line: the dot held to the part before it by a
+ * no-break space (U+00A0), an ordinary one after it. A line too long for its row —
+ * a narrow phone, a long address — wraps after the dot, never before it: at 320 px,
+ * "UPnP · this device" then "· 192.168.100.200" started its second line on the dot.
+ */
+const SEPARATOR = '\u00A0· ';
+
+/**
+ * The line under a speaker's name, one rule for every card, for a speaker known or
+ * found, in the Outputs tab and in Manage: its protocol, what its card adds — what an
+ * AirPlay speaker asks for, "this device" for the box's own UPnP renderer —, then its
+ * address, joined by " · ". The UPnP and Cast
+ * rows said nothing there, and the AirPlay card gave an address only to tell two
+ * speakers of one name apart: the list read three ways.
+ *
+ * @param {...string} parts - The protocol first ("UPnP", "Google Cast", "AirPlay 2",
+ *   "AirPlay"), the address last. An empty part — an address the core does not hold —
+ *   is left out, with its separator.
+ * @returns {string}
+ */
+export function speakerLine(...parts) {
+    return parts.filter(Boolean).join(SEPARATOR);
 }
 
 /**

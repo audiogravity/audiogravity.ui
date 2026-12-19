@@ -21,10 +21,10 @@
  * AirPlay (the first version) for a speaker found by the search or one known and not
  * selected — whether that one is on, the box does not know: it follows the selected
  * speaker alone — then "asks for a code" or "asks for a password" while the box holds
- * neither, "not supported" for the first Apple TVs' pairing. Two speakers of the
- * same name — two boxes both called "audiogravity" — are told apart by their address.
- * A refusal of the core (the first Apple TVs, the box's own receiver, a speaker that
- * does not answer) is shown as it words it.
+ * neither, "not supported" for the first Apple TVs' pairing, then its address, as every
+ * network speaker's line ends (speakerLine) — which also tells two speakers of one name
+ * apart, two boxes both called "audiogravity". A refusal of the core (the first Apple
+ * TVs, the box's own receiver, a speaker that does not answer) is shown as it words it.
  *
  * Loading, searching, the selected speaker's state and volume, disconnecting, removal,
  * and keeping in step with the other cards are the base class's
@@ -52,7 +52,7 @@ import './ag-volume-popover.js';
 import './ag-airplay-access-dialog.js';
 import { NetworkSpeakerCard } from './network-speaker-card.js';
 import {
-    speakerRowState, speakerHeader, scanButton, discoveredSpeakerCard, noneFound,
+    speakerRowState, speakerHeader, speakerLine, scanButton, discoveredSpeakerCard, noneFound,
 } from './network-speaker-rows.js';
 
 /** What a speaker asks for before anything plays there, said under its name (core ACCESS_VALUES). */
@@ -83,18 +83,22 @@ export function airplayVersion(speaker) {
 }
 
 /**
- * A speaker's line, from what is said of it first: then what it asks for that the box
- * does not hold, and its address when another listed speaker has its name.
- * @param {string} first - What the line starts with.
- * @param {{access?: string, access_granted?: boolean, host?: string}} speaker
- * @param {boolean} namesake - Another speaker listed has the same name.
+ * What a speaker asks for that the box does not hold, as its line says it between its
+ * AirPlay and its address: a code, a password, or a pairing not supported.
+ * @param {{access?: string, access_granted?: boolean}} speaker
+ * @returns {string} '' when it asks for nothing, or the box holds it.
+ */
+export function asksFor(speaker) {
+    return speaker?.access === 'unsupported' || needsAccess(speaker) ? ASKS_FOR[speaker.access] : '';
+}
+
+/**
+ * A speaker's whole line: its AirPlay, what it asks for, its address (speakerLine).
+ * @param {{airplay2?: boolean, access?: string, access_granted?: boolean, host?: string}} speaker
  * @returns {string}
  */
-export function speakerLine(first, speaker, namesake) {
-    const parts = [first];
-    if (speaker.access === 'unsupported' || needsAccess(speaker)) parts.push(ASKS_FOR[speaker.access]);
-    if (namesake && speaker.host) parts.push(speaker.host);
-    return parts.join(' · ');
+export function airplayLine(speaker) {
+    return speakerLine(airplayVersion(speaker), asksFor(speaker), speaker?.host);
 }
 
 class AgAirPlayRendererCard extends NetworkSpeakerCard {
@@ -122,22 +126,6 @@ class AgAirPlayRendererCard extends NetworkSpeakerCard {
     /** @returns {object[]} The speakers the last search found that are not known yet. */
     get _found() {
         return this._discovered?.filter(d => !this._known.some(k => k.id === d.id)) ?? [];
-    }
-
-    /**
-     * The names listed more than once, known and found together: those speakers are
-     * told apart by their address.
-     * @returns {Set<string>}
-     */
-    get _namesakes() {
-        const seen = new Set();
-        const twice = new Set();
-        for (const s of [...this._known, ...this._found]) {
-            const name = s.friendly_name || s.id;
-            if (seen.has(name)) twice.add(name);
-            seen.add(name);
-        }
-        return twice;
     }
 
     // ── Selection ─────────────────────────────────────────────────────────────
@@ -195,10 +183,9 @@ class AgAirPlayRendererCard extends NetworkSpeakerCard {
         // Before the first load the card above says "Loading…" for the section; a
         // second line would only repeat it. Later reloads keep the rows and the button.
         if (!this._loaded) return nothing;
-        const namesakes = this._namesakes;
         return html`
-            ${this._known.map(s => this._renderSpeakerRow(s, namesakes))}
-            ${this._manages ? this._renderScanSection(namesakes) : nothing}
+            ${this._known.map(s => this._renderSpeakerRow(s))}
+            ${this._manages ? this._renderScanSection() : nothing}
         `;
     }
 
@@ -234,23 +221,20 @@ class AgAirPlayRendererCard extends NetworkSpeakerCard {
     }
 
     /**
-     * Row for a known AirPlay speaker: each says its AirPlay under its name, and the
-     * selected one whether it plays (speakerRowState) — whether the others are on, the
-     * box does not know.
+     * Row for a known AirPlay speaker: each says its AirPlay and its address under its
+     * name (airplayLine), and the selected one whether it plays (speakerRowState) —
+     * whether the others are on, the box does not know.
      * @param {{id:string, friendly_name:string, reachable:boolean, active:boolean,
      *          airplay2?:boolean, access?:string, access_granted?:boolean, host?:string}} speaker
-     * @param {Set<string>} namesakes - Names listed more than once.
      */
-    _renderSpeakerRow(speaker, namesakes) {
+    _renderSpeakerRow(speaker) {
         const { id, friendly_name, reachable, active } = speaker;
-        const name = friendly_name || id;
         const switching = this._switching === id;
         const row = speakerRowState({
             active, reachable, transportState: active ? (this._status?.transport_state ?? null) : null,
         });
         const header = speakerHeader({
-            icon: iconAirplay, name,
-            desc: speakerLine(airplayVersion(speaker), speaker, namesakes.has(name)),
+            icon: iconAirplay, name: friendly_name || id, desc: airplayLine(speaker),
             switching, state: row.state, label: row.label,
         });
         return this._speakerRow({
@@ -260,18 +244,14 @@ class AgAirPlayRendererCard extends NetworkSpeakerCard {
         });
     }
 
-    /**
-     * The search button, and the speakers it found that are not known yet.
-     * @param {Set<string>} namesakes - Names listed more than once.
-     */
-    _renderScanSection(namesakes) {
+    /** The search button, and the speakers it found that are not known yet. */
+    _renderScanSection() {
         const found = this._found;
         return html`
             <div class="lib-hqp-discover">
                 ${scanButton({ scanning: this._scanning, label: 'Scan AirPlay speakers', onScan: () => this._scan() })}
                 ${found.map(d => discoveredSpeakerCard({
-                    icon: iconAirplay, name: d.friendly_name || d.id,
-                    desc: speakerLine(airplayVersion(d), d, namesakes.has(d.friendly_name || d.id)),
+                    icon: iconAirplay, name: d.friendly_name || d.id, desc: airplayLine(d),
                     onSelect: () => this._select(d),
                 }))}
                 ${this._discovered !== null && found.length === 0 && !this._scanning

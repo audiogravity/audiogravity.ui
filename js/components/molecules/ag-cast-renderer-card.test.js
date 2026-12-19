@@ -8,7 +8,7 @@
  * - _onStatusEvent(): the selected speaker's state, kept in the list
  * - a swiped speaker is removed only once confirmed
  * - render: rows, as the card's mode wants them (Outputs tab or Manage), search results,
- *   nothing found
+ *   nothing found; the line under the name, known or found: "Google Cast" and the address
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -30,7 +30,7 @@ import { AgCastRendererCard } from './ag-cast-renderer-card.js';
 import { AUDIO_OUTPUT_CHANGED, announceOutputChange } from './network-speaker-rows.js';
 
 const SALON = { id: 'cast-1', type: 'cast_renderer', name: 'Salon', friendly_name: 'Salon',
-                model_name: 'Google Nest Mini', host: '10.0.1.171', port: 8009,
+                model_name: 'Google Nest Mini', host: '192.0.2.30', port: 8009,
                 reachable: true, active: false };
 const DAC = { id: 'mpd_0', type: 'mpd_output', name: 'Abacus', output_id: 0, active: true };
 
@@ -117,7 +117,7 @@ describe('AgCastRendererCard selection', () => {
         window.removeEventListener(AUDIO_OUTPUT_CHANGED, heard);
         expect(apiPut).toHaveBeenCalledWith('/cast-renderer/cast-1/connection', {
             id: 'cast-1', friendly_name: 'Salon', model_name: 'Google Nest Mini',
-            host: '10.0.1.171', port: 8009,
+            host: '192.0.2.30', port: 8009,
         });
         expect(heard).toHaveBeenCalledTimes(1);
         expect(el._switching).toBeNull();
@@ -326,8 +326,29 @@ describe('AgCastRendererCard render', () => {
                             _discovered: [SALON, { id: 'cast-3', friendly_name: 'Cuisine', model_name: '' }] });
         const out = str(el._renderScanSection());
         expect(out).toContain('Cuisine');
-        expect(out).toContain('Google Cast');  // a model left unnamed
         expect(out.match(/Salon/g)).toBeNull();
+    });
+
+    it('says "Google Cast" and its address under its name, selected or not, as the other speakers do', () => {
+        // The UPnP and Cast rows said nothing there, beside AirPlay's "AirPlay 2".
+        const line = '<div class="lib-hqp-desc">Google Cast\u00A0· 192.0.2.30</div>';
+        expect(str(makeEl({ _known: [SALON] }).render())).toContain(line);
+        expect(str(makeEl({ _known: [{ ...SALON, active: true }], _status: { transport_state: 'PLAYING' } })
+            .render())).toContain(line);
+    });
+
+    it('says of one found what it says of one known: "Google Cast" and its address, not its model', () => {
+        const el = makeEl({ _discovered: [{ id: 'cast-3', friendly_name: 'Cuisine',
+                                            model_name: 'Google Nest Audio', host: '192.0.2.31', port: 8009 }] });
+        const out = str(el._renderScanSection());
+        expect(out).toContain('<div class="lib-hqp-desc">Google Cast\u00A0· 192.0.2.31</div>');
+        expect(out).not.toContain('Nest Audio');
+    });
+
+    it('says "Google Cast" alone when the core holds no address for it', () => {
+        const out = str(makeEl({ _discovered: [{ id: 'cast-3', friendly_name: 'Cuisine', model_name: '' }] })
+            ._renderScanSection());
+        expect(out).toContain('<div class="lib-hqp-desc">Google Cast</div>');
     });
 
     it('a search that found nothing new says so', () => {

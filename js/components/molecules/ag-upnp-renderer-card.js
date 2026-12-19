@@ -12,6 +12,9 @@
  * In Manage (`mode="manage"`), a swipe forgets a renderer, and "Scan renderers" discovers
  * new ones via GET /upnp-renderer/discover — a tap on one found makes it the output.
  * Volume control is shown for the active renderer when reachable, in the Outputs tab.
+ * Each renderer, known or found, says "UPnP" and its address under its name
+ * (speakerLine), as the Cast and AirPlay speakers say theirs — the box's own one too,
+ * "this device" between them.
  *
  * @element ag-upnp-renderer-card
  *
@@ -25,12 +28,16 @@ import { html, nothing } from 'lit';
 import { apiPut } from '../../api.js';
 import { subscribeRendererStatus } from '../../library-store.js';
 import { iconCast } from '../../ag-icons.js';
+import { locationHost } from '../utils-lit.js';
 import '../atoms/ag-status-indicator.js';
 import './ag-volume-popover.js';
 import { NetworkSpeakerCard } from './network-speaker-card.js';
 import {
-    speakerRowState, speakerHeader, scanButton, discoveredSpeakerCard, noneFound,
+    speakerRowState, speakerHeader, speakerLine, scanButton, discoveredSpeakerCard, noneFound,
 } from './network-speaker-rows.js';
+
+/** What a renderer's line under its name starts with. */
+const PROTOCOL = 'UPnP';
 
 /**
  * The UPnP renderers. Loading, searching, the selected
@@ -119,16 +126,17 @@ class AgUpnpRendererCard extends NetworkSpeakerCard {
      * another; in Manage another one is swiped away (drag left past the threshold,
      * then confirm), the active one never.
      *
-     * @param {{udn:string, friendly_name:string, reachable:boolean, active:boolean}} renderer
+     * @param {{udn:string, friendly_name:string, location?:string, reachable:boolean, active:boolean}} renderer
      */
     _renderRendererRow(renderer) {
-        const { udn, friendly_name, reachable, active } = renderer;
+        const { udn, friendly_name, location, reachable, active } = renderer;
         const switching = this._switching === udn;
         const { state, label } = speakerRowState({
             active, reachable, transportState: this._status?.transport_state ?? null,
         });
         const header = speakerHeader({
-            icon: iconCast, name: friendly_name || udn, desc: '', switching, state, label,
+            icon: iconCast, name: friendly_name || udn,
+            desc: speakerLine(PROTOCOL, locationHost(location)), switching, state, label,
         });
         return this._speakerRow({
             id: udn, header, active, reachable,
@@ -150,7 +158,7 @@ class AgUpnpRendererCard extends NetworkSpeakerCard {
                     ? this._renderLocalDeviceRow(r)
                     : discoveredSpeakerCard({
                         icon: iconCast, name: r.friendly_name,
-                        desc: `${r.manufacturer || ''} ${r.model_name || ''}`,
+                        desc: speakerLine(PROTOCOL, locationHost(r.location)),
                         onSelect: () => this._connectNew(r),
                     }))}
 
@@ -170,7 +178,12 @@ class AgUpnpRendererCard extends NetworkSpeakerCard {
      * "Local DAC" output, so selecting it would be a redundant duplicate. The
      * backend also rejects a connect to it (HTTP 400).
      *
-     * @param {{udn:string, friendly_name:string}} r - The discovered local renderer.
+     * Its line is every renderer's, with "this device" between the protocol and the
+     * address. It said "This device · receives external casts", the one line of the
+     * list that read otherwise.
+     *
+     * @param {{udn:string, friendly_name:string, location?:string}} r - The discovered
+     *   local renderer.
      * @returns {import('lit').TemplateResult}
      */
     _renderLocalDeviceRow(r) {
@@ -185,7 +198,7 @@ class AgUpnpRendererCard extends NetworkSpeakerCard {
                     </div>
                     <div class="lib-hqp-col">
                         <div class="lib-hqp-name">${r.friendly_name || r.udn}</div>
-                        <div class="lib-hqp-desc">This device · receives external casts</div>
+                        <div class="lib-hqp-desc">${speakerLine(PROTOCOL, 'this device', locationHost(r.location))}</div>
                     </div>
                     <span class="lib-hqp-desc">Not selectable</span>
                 </div>

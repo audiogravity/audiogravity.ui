@@ -9,6 +9,8 @@
  * - _renderRendererRow(): Playing / Paused / nothing at rest / Unreachable — a word only while
  *   something happens or something stands in the way
  * - _renderScanSection(): empty / populated / filters out known renderers
+ * - the line under the name, known or found, the box's own renderer's too: "UPnP" and the
+ *   address (how it is read from `location`: locationHost, in utils-lit.test.js)
  * - _activeId getter
  * - a swiped renderer is removed only once confirmed
  */
@@ -340,8 +342,21 @@ describe('AgUpnpRendererCard._renderRendererRow()', () => {
         const el = makeEl({ _status: { transport_state: 'PLAYING' } });
         const r = { ...baseRenderer, active: true, reachable: true };
         const out = str(el._renderRendererRow(r));
-        expect(out).not.toContain('lib-hqp-desc');
         expect(out).not.toContain('playing');
+    });
+
+    it('says "UPnP" and its address under its name, selected or not, as the other speakers do', () => {
+        // The UPnP and Cast rows said nothing there, beside AirPlay's "AirPlay 2".
+        const r = { ...baseRenderer, location: 'http://192.0.2.10:49152/description.xml' };
+        const line = '<div class="lib-hqp-desc">UPnP\u00A0· 192.0.2.10</div>';
+        expect(str(makeEl()._renderRendererRow(r))).toContain(line);
+        expect(str(makeEl({ _status: { transport_state: 'PLAYING' } })
+            ._renderRendererRow({ ...r, active: true }))).toContain(line);
+    });
+
+    it('says "UPnP" alone when the core holds no address for it', () => {
+        expect(str(makeEl()._renderRendererRow(baseRenderer)))
+            .toContain('<div class="lib-hqp-desc">UPnP</div>');
     });
 });
 
@@ -366,6 +381,17 @@ describe('AgUpnpRendererCard._renderScanSection()', () => {
             _discovered: [{ udn: 'uuid:new', friendly_name: 'New Renderer', manufacturer: 'JF', model_name: 'UpMPD' }],
         });
         expect(str(el._renderScanSection())).toContain('New Renderer');
+    });
+
+    it('says of one found what it says of one known: "UPnP" and its address, not its maker and model', () => {
+        const el = makeEl({
+            _discovered: [{ udn: 'uuid:new', friendly_name: 'New Renderer', manufacturer: 'JF Light Industries',
+                            model_name: 'UpMPD', location: 'http://192.0.2.12:49152/description.xml' }],
+        });
+        const out = str(el._renderScanSection());
+        expect(out).toContain('<div class="lib-hqp-desc">UPnP\u00A0· 192.0.2.12</div>');
+        expect(out).not.toContain('UpMPD');
+        expect(out).not.toContain('JF Light Industries');
     });
 
     it('filters out renderers already in known list', () => {
@@ -404,14 +430,22 @@ describe('AgUpnpRendererCard._renderScanSection()', () => {
     it('renders a co-located (is_local) renderer as a non-selectable info row', () => {
         const el = makeEl({
             _known: [],
-            _discovered: [{ udn: 'uuid:self', friendly_name: 'AudioGravity', is_local: true }],
+            _discovered: [{ udn: 'uuid:self', friendly_name: 'AudioGravity', is_local: true,
+                            location: 'http://192.0.2.20:49152/description.xml' }],
         });
         const out = str(el._renderScanSection());
         expect(out).toContain('AudioGravity');
-        expect(out).toContain('receives external casts');
+        // Every renderer's line, "this device" in the middle: it read "This device ·
+        // receives external casts", the one line of the list that read otherwise.
+        expect(out).toContain('<div class="lib-hqp-desc">UPnP\u00A0· this device\u00A0· 192.0.2.20</div>');
         expect(out).toContain('Not selectable');
         // Must NOT be offered as a connectable renderer (no "Available" indicator).
         expect(out).not.toContain('Available');
+    });
+
+    it("says what the box's own renderer is even when the search brought no address for it", () => {
+        const el = makeEl({ _discovered: [{ udn: 'uuid:self', friendly_name: 'AudioGravity', is_local: true }] });
+        expect(str(el._renderScanSection())).toContain('<div class="lib-hqp-desc">UPnP\u00A0· this device</div>');
     });
 
     it('still offers remote renderers as selectable alongside a local one', () => {
