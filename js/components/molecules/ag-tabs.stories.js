@@ -91,7 +91,7 @@ export const VerticalWithLibraryFolded = () => html`
   </div>
 `;
 
-// Every source but the radio: the six tabs, the one shown highlighted. They take two
+// Every source but the radio: the seven tabs, the one shown highlighted. They take two
 // lines in the column, and the second starts at the left (lib-nav--wrapped).
 export const VerticalWithLibrary = () => html`
   <div style="position: relative; height: 560px; overflow: hidden;">

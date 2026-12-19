@@ -2,7 +2,7 @@ import { LitElement, html } from 'lit';
 import { apiGet, apiPost } from '../../api.js';
 import { currentPipeline, isNewerPipeline } from '../../core/pipeline-state.js';
 import { subscribePlayerState } from '../../library-store.js';
-import { ROON_IDS, originBadge, originBadgeName } from '../library-constants.js';
+import { ROON_IDS, STEERING_ALIASES, originBadge, originBadgeName } from '../library-constants.js';
 import { iconSmartphone, iconServer, iconCpu, iconAudioWaveform, iconAudioLines, iconVolume, iconMusicNote as iconFileMusic, iconDatabase, iconConnection } from '../../ag-icons.js';
 import '../atoms/ag-source-badge.js';
 
@@ -296,13 +296,7 @@ ag-mobile-pipeline .amp-output-pill.active .amp-pill-dot { background: var(--col
         // Direct match first
         if (steerability[svcKey] !== undefined) return steerability[svcKey] ? svcKey : null;
         // Aliases
-        const aliases = {
-            'shairport-sync': 'airplay',
-            'shairport_sync': 'airplay',
-            'roonbridge':     'roonbridge',
-            'mono-sgen':      'roonbridge',  // Roon Bridge ALSA process name
-        };
-        const mapped = aliases[svcKey];
+        const mapped = STEERING_ALIASES[svcKey];
         if (mapped && steerability[mapped]) return mapped;
         // Fallback: color key
         const colorMap = { roon: 'roonbridge', airplay: 'airplay', mpd: 'mpd' };

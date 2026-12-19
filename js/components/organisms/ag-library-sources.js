@@ -1,19 +1,20 @@
 /**
  * @module AgLibrarySources
  * @description Source switcher view. Lists all available audio sources
- * and lets the user select the active library source.
- * For Roon sources, expands to show available zones fetched from GET /api/library/roon-zones.
+ * and lets the user select the active library source — Roon too, straight away: its
+ * zones are Roon's outputs, chosen in the Outputs tab, with the box's connectors, HQPlayer
+ * and the network speakers, which stood at the bottom of this view (ag-library-outputs).
  * Source list is fetched from GET /api/player/state/snapshot (sources[] field).
  * UPnP servers are loaded from GET /api/library/upnp-known-servers (backend-persisted) on mount;
  * a manual scan calls GET /api/library/upnp-servers and the backend auto-saves results.
- * On a Starter box the Pro sources keep their card behind a padlock, and the media servers,
- * the streaming services and HQPlayer show what they offer instead of calling routes the
- * core refuses — nothing at all until the licence is read.
+ * On a Starter box the Pro sources keep their card behind a padlock, and the media servers
+ * and the streaming services show what they offer instead of calling routes the core
+ * refuses — nothing at all until the licence is read.
  *
  * @element ag-library-sources
  *
  * @attr {string} source-id - Currently active source ID
- * @attr {string} zone-id   - Currently active zone ID (Roon)
+ * @attr {string} zone-display-name - The Roon zone the player shows, named under an active Roon card
  *
  * @fires lib-source-change - Bubbles. detail: { sourceId, zoneId }
  */
@@ -28,20 +29,15 @@ import { LicenseController } from '../../core/LicenseController.js';
 import '../molecules/ag-pro-lock-card.js';
 import '../atoms/ag-status-indicator.js';
 import '../molecules/ag-library-source-card.js';
-import '../molecules/ag-upnp-renderer-card.js';
-import '../molecules/ag-cast-renderer-card.js';
-import '../molecules/ag-airplay-renderer-card.js';
 import { SwipeToDismissController, swipeRow } from '../../core/SwipeToDismissController.js';
 import { confirmRemoval } from '../../ui-helpers.js';
 import '../molecules/ag-highresaudio-connection.js';
-import '../molecules/ag-hqplayer-output.js';
 import '../molecules/ag-qobuz-connection.js';
 import '../molecules/ag-tidal-connection.js';
 
 export class AgLibrarySources extends LitElement {
     static properties = {
         sourceId:        { type: String, attribute: 'source-id' },
-        zoneId:          { type: String, attribute: 'zone-id' },
         zoneDisplayName: { type: String, attribute: 'zone-display-name' },
         _nodes:          { state: true },
         _loading:        { state: true },
@@ -58,7 +54,6 @@ export class AgLibrarySources extends LitElement {
     constructor() {
         super();
         this.sourceId        = '';
-        this.zoneId          = '';
         this.zoneDisplayName = '';
         this._nodes          = [];
         this._loading        = false;
@@ -506,39 +501,6 @@ export class AgLibrarySources extends LitElement {
         `;
     }
 
-    /**
-     * HQPlayer: Pro, as the output and for its settings. Its padlock on Starter — the card
-     * is not mounted, so nothing asks the core for it — and the card with Pro.
-     *
-     * @returns {import('lit').TemplateResult|typeof nothing}
-     */
-    _renderHqplayer() {
-        const state = proState(this._license);
-        if (state === 'unknown') return nothing;
-        if (state === 'locked') {
-            return html`
-                <div class="lib-hqp-section">
-                    <div class="lib-hqp-header">
-                        <span class="lib-src-lbl">HQPlayer</span>
-                    </div>
-                    <ag-pro-lock-card name="HQPlayer" description="Upsampling, filters and DSD conversion"
-                        .icon=${'./pics/hqplayer.webp'}></ag-pro-lock-card>
-                </div>
-            `;
-        }
-        return html`
-            <div class="lib-hqp-section">
-                <div class="lib-hqp-header">
-                    <span class="lib-src-lbl">HQPlayer</span>
-                    <button class="lib-upnp-rescan" @click=${() => this.querySelector('ag-hqplayer-output')?._refresh()}>
-                        Re-scan
-                    </button>
-                </div>
-                <ag-hqplayer-output></ag-hqplayer-output>
-            </div>
-        `;
-    }
-
     render() {
         // Only while there is nothing to show. Read again after a connection changed, the
         // screen stays as it is: blanked, it lost the reader's place and rebuilt every
@@ -562,7 +524,6 @@ export class AgLibrarySources extends LitElement {
                             .node=${this._withStatus(n, playing)}
                             ?active=${true}
                             ?locked=${isLockedSource(n, this._license)}
-                            zone-id=${this.zoneId}
                             zone-display-name=${this.zoneDisplayName}
                             @source-select=${this._onSourceSelect}
                         ></ag-library-source-card>
@@ -596,23 +557,6 @@ export class AgLibrarySources extends LitElement {
 
                 ${this._renderUpnpServers(playing)}
                 ${this._renderStreamingServices()}
-                ${this._renderHqplayer()}
-
-                <div class="lib-hqp-section">
-                    <div class="lib-hqp-header">
-                        <span class="lib-src-lbl">Audio Output</span>
-                        <button class="lib-upnp-rescan" @click=${() => {
-                            this.querySelector('ag-upnp-renderer-card')?._load();
-                            this.querySelector('ag-cast-renderer-card')?._load();
-                            this.querySelector('ag-airplay-renderer-card')?._load();
-                        }}>
-                            Reload
-                        </button>
-                    </div>
-                    <ag-upnp-renderer-card></ag-upnp-renderer-card>
-                    <ag-cast-renderer-card></ag-cast-renderer-card>
-                    <ag-airplay-renderer-card></ag-airplay-renderer-card>
-                </div>
 
                 <div style="height:12px"></div>
             </div>

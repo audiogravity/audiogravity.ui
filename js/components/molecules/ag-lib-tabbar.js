@@ -1,13 +1,14 @@
 /**
  * @module AgLibTabbar
  * @description Inner navigation tabbar for the library player overlay.
- * Renders six tabs: Browse, Search, Queue, Sources, Radio, Stats.
+ * Renders seven tabs: Browse, Search, Queue, Sources, Outputs, Radio, Stats.
  *
  * @element ag-lib-tabbar
  *
- * @attr {string} tab - Active tab key: 'browse' | 'search' | 'queue' | 'library' | 'radio' | 'stats'
+ * @attr {string} tab - Active tab key: 'browse' | 'search' | 'queue' | 'library' |
+ *   'outputs' | 'radio' | 'stats'
  * @attr {Array<string>} tabs - Which tabs to show, in order. Omitted shows all
- *   six. A source that holds no /library catalogue passes a shorter list rather
+ *   seven. A source that holds no /library catalogue passes a shorter list rather
  *   than leaving tabs that lead nowhere: the radio's stations are neither albums
  *   nor artists, so Browse answered an empty grid and Search an error.
  *
@@ -15,7 +16,9 @@
  */
 import { LitElement, html, nothing } from 'lit';
 import { keepInView } from '../../core/keep-in-view.js';
-import { iconQueue, iconSearch, iconQueuePlay, iconLibraryGrid, iconRadio, iconBarChart } from '../../ag-icons.js';
+import {
+    iconQueue, iconSearch, iconQueuePlay, iconLibraryGrid, iconOutput, iconRadio, iconBarChart,
+} from '../../ag-icons.js';
 
 // The 'library' tab opens the list of sources to browse, and says so: called Library,
 // it read twice in the tab menu, right under the Library entry it belongs to. The key
@@ -25,6 +28,10 @@ const TABS = [
     { key: 'search',  label: 'Search',  icon: iconSearch      },
     { key: 'queue',   label: 'Queue',   icon: iconQueuePlay   },
     { key: 'library', label: 'Sources', icon: iconLibraryGrid },
+    // Where the music plays: the box's connectors, HQPlayer, the network speakers —
+    // or Roon's zones when Roon is the source. Choosing what to hear and where to
+    // hear it were one screen; the second was a sub-view behind a button.
+    { key: 'outputs', label: 'Outputs', icon: iconOutput      },
     { key: 'radio',   label: 'Radio',   icon: iconRadio       },
     // The listening history: what the box played, whatever the source browsed.
     { key: 'stats',   label: 'Stats',   icon: iconBarChart    },

@@ -1,5 +1,5 @@
 /**
- * Unit tests for network-speaker-rows.js — the rows both Audio Output cards share.
+ * Unit tests for network-speaker-rows.js — the rows the network speakers' cards share.
  */
 import { describe, it, expect, vi } from 'vitest';
 

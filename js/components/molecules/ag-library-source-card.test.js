@@ -20,16 +20,14 @@ vi.mock('lit', () => ({
 }));
 // library-constants reaches the API to refresh the origin labels at startup.
 vi.mock('../../api.js', () => ({ apiGet: vi.fn(async () => ({})) }));
-vi.mock('../../library-store.js', () => ({ getRoonZones: vi.fn() }));
 vi.mock('../atoms/ag-status-indicator.js', () => ({}));
-vi.mock('./ag-roon-status.js', () => ({}));
 
 import { AgLibrarySourceCard } from './ag-library-source-card.js';
 
 /** Render a card for one source descriptor and collect its template values. */
 function rendered(node) {
     const el = Object.create(AgLibrarySourceCard.prototype);
-    Object.assign(el, { node, active: false, zoneId: '', zoneDisplayName: '' });
+    Object.assign(el, { node, active: false, zoneDisplayName: '' });
     el._isRoon = () => false;
     const out = [];
     const walk = (tpl) => {
@@ -139,7 +137,7 @@ describe('AgLibrarySourceCard — a Pro source on a Starter box', () => {
 
     const card = (locked, node = { id: 'src_qobuz', name: 'Qobuz', kind: 'streaming', status: 'idle' }) => {
         const el = Object.create(AgLibrarySourceCard.prototype);
-        Object.assign(el, { node, active: false, locked, zoneId: '', zoneDisplayName: '' });
+        Object.assign(el, { node, active: false, locked, zoneDisplayName: '' });
         el.dispatchEvent = vi.fn();
         return el;
     };
@@ -168,7 +166,7 @@ describe('AgLibrarySourceCard — a Pro source on a Starter box', () => {
         document.body.appendChild(tabs);
         try {
             const el = card(true);
-            await el._toggleExpand();
+            el._onTap();
             expect(tabs.selectTab).toHaveBeenCalledWith('admin', { keepOpen: false });
             expect(el.dispatchEvent).not.toHaveBeenCalled();
         } finally {
@@ -176,44 +174,44 @@ describe('AgLibrarySourceCard — a Pro source on a Starter box', () => {
         }
     });
 
-    it('does not unfold Roon\'s zones: Roon is Pro', async () => {
-        const { getRoonZones } = await import('../../library-store.js');
-        getRoonZones.mockClear();
+    it('selects nothing of Roon either: Roon is Pro', () => {
         const el = card(true, { id: 'src_mono-sgen', name: 'Roon', kind: 'roon', status: 'idle' });
-        await el._toggleExpand();
-        expect(getRoonZones).not.toHaveBeenCalled();
-        expect(markup(el.render())).not.toContain('lib-src-chevron');
+        el._onTap();
+        expect(el.dispatchEvent).not.toHaveBeenCalled();
     });
 });
 
-describe('AgLibrarySourceCard — Roon\'s zones read again', () => {
-    // The status panel says "connected" each time it is put on the page, and the card
-    // answers by reading the zones again. Shown "Loading zones…" in its place during
-    // that read, the panel came back after it and said "connected" again: with Roon
-    // connected and no zone, the zones were read without pause while the card stayed
-    // unfolded.
-    it('keeps the status panel on the page while the zones are read again', async () => {
-        const { getRoonZones } = await import('../../library-store.js');
-        let answer;
-        getRoonZones.mockReturnValueOnce(new Promise(resolve => { answer = resolve; }));
+describe('AgLibrarySourceCard — Roon is selected straight away', () => {
+    // Its zones unfolded under the card, mixing where to hear with what to hear: they are
+    // Roon's outputs, in the Outputs tab (ag-roon-zone-list). The page takes the zone the
+    // player shows when Roon is picked without one.
+    const roon = (extra = {}) => {
         const el = Object.create(AgLibrarySourceCard.prototype);
-        Object.assign(el, { _roonZones: [], _zonesLoading: false });
-        const reading = el._reloadZones();
-        expect(el._zonesLoading).toBe(false);
-        answer([{ zone_id: 'z1', display_name: 'Living room' }]);
-        await reading;
-        expect(getRoonZones).toHaveBeenLastCalledWith({ force: true });
-        expect(el._roonZones).toEqual([{ zone_id: 'z1', display_name: 'Living room' }]);
-        expect(el._zonesLoading).toBe(false);
+        Object.assign(el, {
+            node: { id: 'src_mono-sgen', name: 'Roon', kind: 'roon', status: 'idle' },
+            active: false, locked: false, zoneDisplayName: '', ...extra,
+        });
+        el.dispatchEvent = vi.fn();
+        return el;
+    };
+
+    it('a tap selects Roon, without a zone', () => {
+        const el = roon();
+        el._onTap();
+        const sent = el.dispatchEvent.mock.calls[0][0];
+        expect(sent.type).toBe('source-select');
+        expect(sent.detail).toEqual({ sourceId: 'src_mono-sgen', zoneId: '', zoneDisplayName: '' });
     });
 
-    it('is left with no zone when the reading fails', async () => {
-        const { getRoonZones } = await import('../../library-store.js');
-        getRoonZones.mockRejectedValueOnce(new Error('503'));
-        const el = Object.create(AgLibrarySourceCard.prototype);
-        Object.assign(el, { _roonZones: [{ zone_id: 'old' }], _zonesLoading: false });
-        await el._reloadZones();
-        expect(el._roonZones).toEqual([]);
-        expect(el._zonesLoading).toBe(false);
+    it('unfolds nothing: no chevron, no zone', () => {
+        const drawn = flat(roon().render());
+        expect(drawn).not.toContain('lib-src-chevron');
+        expect(drawn).not.toContain('zone');
+    });
+
+    it('names the zone the player shows under the active card, the source until it is known', () => {
+        expect(flat(roon({ active: true, zoneDisplayName: 'digital' }).render()))
+            .toContain('<span class="lib-src-desc">digital</span>');
+        expect(flat(roon({ active: true }).render())).toContain('<span class="lib-src-desc">Roon</span>');
     });
 });

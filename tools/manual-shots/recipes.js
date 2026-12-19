@@ -318,6 +318,34 @@ async function sourcesView(page) {
 }
 
 /**
+ * Open the library's Outputs tab for a source of the given kind.
+ *
+ * The tab offers what its source can play to — Roon's zones for Roon, the box's connectors,
+ * HQPlayer and the network speakers for what plays through the box's queue — and is handed
+ * the transport on arrival: with Roon playing in the lab, the box's connectors would not be
+ * on it. Set through the page's state, as a pick in Sources would, without that pick's
+ * POST /player/source.
+ *
+ * @param {import('playwright').Page} page - The Library tab.
+ * @param {string} [kind='library'] - The `kind` of the source, as the player state lists it.
+ * @returns {Promise<Clip>} The box of the whole tab.
+ * @throws {Error} When the box lists no source of that kind.
+ */
+async function outputsView(page, kind = 'library') {
+    const found = await page.evaluate(`(() => {
+        const l = ${LIB};
+        const source = (l._rawSources ?? []).find((s) => s.kind === ${JSON.stringify(kind)});
+        if (!source) return false;
+        l._outputsSourceId = source.source_id;
+        l._setView('outputs');
+        return true;
+    })()`);
+    if (!found) throw new Error(`no ${kind} source on this box`);
+    await page.waitForTimeout(4000);
+    return box(page, '.lib-view.active ag-library-outputs');
+}
+
+/**
  * The licence panel, once its badge is drawn.
  *
  * @param {import('playwright').Page} page - The Admin tab.
@@ -470,11 +498,15 @@ export const RECIPES = {
         run: tabMenu,
     },
     outputs: {
+        // The box's connectors, each named by the device it feeds, down to the last of
+        // them: HQPlayer and the network speakers follow, in the same tab.
         tab: 'library', height: 1400,
         async run(page) {
-            await page.evaluate(`${LIB}._setView('outputs')`);
-            await page.waitForTimeout(3000);
-            return { clip: await box(page, '.lib-view.active .lib-out-list') };
+            const tab = await outputsView(page);
+            const last = await boxOf(page.locator('.lib-view.active ag-library-outputs .lib-out-card').last());
+            const next = page.locator('.lib-view.active ag-library-outputs .lib-hqp-section').first();
+            const end = endBefore(last, (await next.count()) > 0 ? await boxOf(next) : null, 14);
+            return { clip: { ...tab, height: end - tab.y } };
         },
     },
     browse: {
@@ -597,7 +629,7 @@ export const RECIPES = {
         tab: 'library', height: 2600,
         needs: ['HQPlayer Desktop reachable on the network, NAA running'],
         async run(page) {
-            await page.evaluate(`${LIB}._setView('library')`);
+            await outputsView(page);
             await page.locator('ag-hqplayer-output ag-status-indicator[label="Connected"]').waitFor({ timeout: 30000 });
             await hqplayerVolumeShown(page);
             // Staged: turning "Use as output" on for real would route every play of the
@@ -611,8 +643,8 @@ export const RECIPES = {
         tab: 'library', height: 2600,
         needs: ['HQPlayer Embedded running on the box'],
         async run(page) {
-            await page.evaluate(`${LIB}._setView('library')`);
-            await page.waitForTimeout(5000);
+            await outputsView(page);
+            await page.waitForTimeout(1000);
             await hqplayerVolumeShown(page);
             return { clip: await box(page, 'ag-hqplayer-output') };
         },
@@ -944,24 +976,24 @@ export const RECIPES = {
         async run(page) { return { clip: fullWindow(page) }; },
     },
     'cast-speakers': {
-        // The Audio Output section: the box's outputs and UPnP renderers, then the Cast
-        // card with the selected speaker — its Disconnect and its volume — and the search.
+        // The Network speakers section of the Outputs tab: the UPnP renderers, then the
+        // Cast card with the selected speaker — its Disconnect and its volume — and the search.
         tab: 'library', height: 2600,
         needs: [PLAYBACK, 'a Google Cast speaker selected and playing'],
         async run(page) {
-            await sourcesView(page);
-            // The last section of the view; the window is tall enough to hold it unscrolled.
-            const section = page.locator('.lib-view.active ag-library-sources .lib-hqp-section').last();
+            await outputsView(page);
+            // The last section of the tab; the window is tall enough to hold it unscrolled.
+            const section = page.locator('.lib-view.active ag-library-outputs .lib-hqp-section').last();
             return { clip: await boxOf(section) };
         },
     },
     'airplay-speakers': {
-        // The AirPlay card alone, at the end of the Audio Output section: the known speakers,
-        // the selected one with its Disconnect and its volume, and the search.
+        // The AirPlay card alone, at the end of the Network speakers section: the known
+        // speakers, the selected one with its Disconnect and its volume, and the search.
         tab: 'library', height: 2600,
         needs: [PLAYBACK, 'an AirPlay speaker selected and playing'],
         async run(page) {
-            await sourcesView(page);
+            await outputsView(page);
             // The card starts where the Cast card's search button ends, at a fractional
             // pixel, and the clip is rounded out to whole pixels: the figure took the
             // button's bottom edge, and rounded the other way lost its own top border
@@ -974,7 +1006,7 @@ export const RECIPES = {
                     b.style.setProperty('visibility', 'hidden');
                 }
             });
-            const card = page.locator('.lib-view.active ag-library-sources ag-airplay-renderer-card');
+            const card = page.locator('.lib-view.active ag-library-outputs ag-airplay-renderer-card');
             return { clip: await boxOf(card) };
         },
     },
@@ -986,7 +1018,7 @@ export const RECIPES = {
         tab: 'library', height: 812,
         needs: [PLAYBACK, 'an Apple TV that asks for a code, the box holding no pairing with it'],
         async run(page) {
-            await sourcesView(page);
+            await outputsView(page);
             const name = process.env.AG_PAIRING_SPEAKER || 'AD TV';
             await page.locator('.lib-view.active ag-airplay-renderer-card .lib-hqp-card',
                                { hasText: name }).first().click();

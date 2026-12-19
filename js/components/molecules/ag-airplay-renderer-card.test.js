@@ -45,7 +45,7 @@ const DAC = { id: 'mpd_0', type: 'mpd_output', name: 'Abacus', output_id: 0, act
 function makeEl(overrides = {}) {
     const el = Object.create(AgAirPlayRendererCard.prototype);
     Object.assign(el, {
-        _known: [], _mpdOutputs: [], _status: null, _volume: null, _loading: false,
+        _known: [], _status: null, _volume: null, _loading: false,
         _loaded: true, _scanning: false, _discovered: null, _switching: null, _asking: null,
         _swipe: { styleFor: () => '', swiping: false, start() {}, move() {}, end() {} },
     }, overrides);
@@ -111,14 +111,13 @@ describe('what a speaker asks for', () => {
 });
 
 describe('AgAirPlayRendererCard._load', () => {
-    it('keeps the AirPlay speakers and the box outputs, and reads the selected one', async () => {
+    it('keeps the AirPlay speakers, and reads the selected one', async () => {
         apiGet.mockImplementation(async (url) => url === '/player/outputs'
             ? [DAC, { ...HOMEPOD, active: true }, { id: 'cast-1', type: 'cast_renderer' }]
             : { volume: 42, transport_state: 'PLAYING' });
         const el = makeEl();
         await el._load();
         expect(el._known.map(s => s.id)).toEqual(['4AB9FE9F3492']);
-        expect(el._mpdOutputs.map(o => o.id)).toEqual(['mpd_0']);
         expect(apiGet).toHaveBeenCalledWith('/airplay-renderer/4AB9FE9F3492/status');
         expect(el._volume).toBe(42);
     });
@@ -193,8 +192,9 @@ describe('AgAirPlayRendererCard selection', () => {
     });
 
     it('disconnect deselects the speaker through its own route, and enables no output of the box', async () => {
-        const el = makeEl({ _mpdOutputs: [{ ...DAC, name: 'analog', output_id: 0 },
-                                         { ...DAC, id: 'mpd_1', output_id: 1 }] });
+        apiGet.mockResolvedValue([{ ...DAC, name: 'analog', active: false },
+                                  { ...DAC, id: 'mpd_1', output_id: 1, active: false }]);
+        const el = makeEl({ _known: [{ ...HOMEPOD, active: true, reachable: true }] });
         await el._disconnect('4AB9FE9F3492');
         expect(apiDelete).toHaveBeenCalledWith('/airplay-renderer/4AB9FE9F3492/connection');
         expect(apiPut).not.toHaveBeenCalled();

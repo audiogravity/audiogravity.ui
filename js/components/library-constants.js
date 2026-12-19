@@ -312,6 +312,20 @@ export const BROWSE_KINDS = new Set(['library', 'streaming', 'roon', 'radio']);
  *  the door. Touching one opens the player, which is all there is to do with it. */
 export const INPUT_KINDS = new Set(['input']);
 
+/**
+ * The steering service (POST /steering/switch-output) of the services whose steering
+ * name is not their own, keyed by the id without its `src_` — the core's alias table
+ * (_TOPOLOGY_ID_MAP, modules/steering/device_switcher.py). Sent unaliased, the AirPlay
+ * receiver's switch went through, but past the warning the interface gives before
+ * restarting it. Roon Bridge runs as `mono-sgen`.
+ */
+export const STEERING_ALIASES = {
+    'shairport-sync': 'airplay',
+    'shairport_sync': 'airplay',
+    'mono-sgen':      'roonbridge',
+    'roonbridge':     'roonbridge',
+};
+
 /* ─── Searchable library sources ─── */
 
 /** Maps known source IDs to a display label and a deduplication group

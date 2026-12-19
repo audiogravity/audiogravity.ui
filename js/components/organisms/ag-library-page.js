@@ -27,7 +27,7 @@
 import { LitElement, html, nothing } from 'lit';
 import { apiGet, apiPost } from '../../api.js';
 import { getSnapshot, getRoonZones, subscribePlayerState } from '../../library-store.js';
-import { iconBack, iconQueue, iconRefresh, iconOutput, iconInfo } from '../../ag-icons.js';
+import { iconQueue, iconRefresh, iconInfo } from '../../ag-icons.js';
 import { ROON_IDS, SOURCE_MARKS, SOURCE_META, normalizeSearchSources, resolvePlayingSource } from '../library-constants.js';
 import { isLockedSource, openLicensePanel, proState } from '../../license-tiers.js';
 import { LicenseController } from '../../core/LicenseController.js';
@@ -280,7 +280,11 @@ ag-lib-tabbar {
      line instead of a tab cut off where no finger can reach it. And since nothing scrolls,
      nothing clips the focus ring either: the 5px the page's bar keeps above and below its
      tabs for it, and takes back with a negative margin, go. Kept here, they stuck out of
-     the tray over the bottom of the Library entry and took its taps (measured). */
+     the tray over the bottom of the Library entry and took its taps (measured);
+   - a gap keeps the words apart wherever the free space does not: on the last line the
+     filler below takes it all, and two tabs there met at their letters — "RadioStats",
+     once Outputs made the seventh tab (Chromium, 2026-12-19). The first line then holds
+     four tabs, Outputs leading the second. */
 ag-lib-tabbar.lib-menu {
     display: block;
     flex: none;
@@ -291,6 +295,7 @@ ag-lib-tabbar.lib-menu {
 }
 .lib-menu .lib-nav {
     flex-wrap: wrap;
+    column-gap: var(--spacing-xs);
     overflow: visible;
     padding-block: 0;
     margin-block: 0;
@@ -389,7 +394,7 @@ ag-library-page {
 /** Maps internal view keys to the tab key shown active in ag-lib-tabbar. */
 const VIEW_TAB = {
     browse: 'browse', search: 'search', queue: 'queue',
-    library: 'library', outputs: 'library',
+    library: 'library', outputs: 'outputs',
     radio: 'radio', stats: 'stats',
     'roon-browser': 'browse', 'upnp-browser': 'browse',
     artist: 'browse',
@@ -422,7 +427,7 @@ export class AgLibraryPage extends LitElement {
         _upnpServers:     { state: true },
         /** Non-null when an external source change is detected — drives the banner. */
         _pendingSource:   { state: true },
-        /** What the OUTPUTS view is given — see where _syncActiveSource writes it. */
+        /** The source whose outputs the OUTPUTS tab shows — see where _syncActiveSource writes it. */
         _outputsSourceId: { state: true },
         /** Artist drill-down: the artist whose albums the browse is filtered to. */
         _artistId:        { state: true },
@@ -604,19 +609,16 @@ export class AgLibraryPage extends LitElement {
             let adopt = playing?.id;
             if (!this._isBrowsable(state.sources, adopt)) adopt = state.source_id;
             if (!this._isBrowsable(state.sources, adopt)) return;
-            // The OUTPUTS view asks a different question — which SERVICE feeds the
-            // DAC — so it is fed separately. That view DERIVES a service name from
-            // what it is handed, which is wrong for every content source and worse
-            // for a stale Roon id; this field only preserves what it used to get.
-            // BACKLOG: have that view ask /steering/status instead — see BACKLOG.md.
-            // Fed with exactly what `_sourceId` used to hold before this method
-            // started storing content ids: the transport on arrival, the reader's own
-            // pick on the gesture paths below. Handing it `src_qobuz` instead posted
-            // `{service:'qobuz'}` to /steering/switch-output, unknown to the core.
+            // The OUTPUTS tab asks a different question — where the engine of what
+            // plays sends it — so it is fed separately: the transport on arrival (an
+            // AirPlay stream while the reader browses Qobuz is the AirPlay receiver's
+            // output to choose), the reader's own pick on the gesture paths below. The
+            // tab reads that source's kind to know which engine it steers (outputsFor,
+            // ag-library-outputs.js); it no longer derives one from the id.
             //
             // Written on arrival and on those gestures, never on a refresh and never
             // on a live state — both would have erased the reader's pick before they
-            // reached the Outputs button, and an SSE arrives every three seconds.
+            // reached the Outputs tab, and an SSE arrives every three seconds.
             this._outputsSourceId = state.source_id;
             if (state.zone_id) this._zoneId = state.zone_id;
             this._zoneDisplayName = state.zone_display_name || '';
@@ -964,7 +966,10 @@ export class AgLibraryPage extends LitElement {
     _onTabChange(e) {
         this._artistId = '';
         this._artistName = '';
-        const map = { browse: 'browse', search: 'search', queue: 'queue', library: 'library', radio: 'radio', stats: 'stats' };
+        const map = {
+            browse: 'browse', search: 'search', queue: 'queue', library: 'library',
+            outputs: 'outputs', radio: 'radio', stats: 'stats',
+        };
         this._setView(map[e.detail.tab] ?? 'browse');
     }
 
@@ -994,7 +999,7 @@ export class AgLibraryPage extends LitElement {
      */
     get _sourceTabs() {
         const kind = this._rawSources?.find(s => s.source_id === this._sourceId)?.kind;
-        return kind === 'radio' ? ['queue', 'library', 'radio', 'stats'] : null;
+        return kind === 'radio' ? ['queue', 'library', 'outputs', 'radio', 'stats'] : null;
     }
 
     /**
@@ -1012,7 +1017,9 @@ export class AgLibraryPage extends LitElement {
         this._pendingSource = null;
         this._artistId = '';
         this._artistName = '';
-        const { sourceId, zoneId = '', zoneDisplayName = '', location = '', serverName = '' } = e.detail;
+        const {
+            sourceId, zoneId = '', zoneDisplayName = '', location = '', serverName = '', keepView = false,
+        } = e.detail;
         if (this._isLockedSourceId(sourceId)) {
             openLicensePanel(this._license);
             return;
@@ -1023,10 +1030,8 @@ export class AgLibraryPage extends LitElement {
             this._upnpLocation   = location;
             this._upnpName       = serverName;
             this._sourceId       = sourceId;
-            // Left behind, the outputs view kept steering the source picked BEFORE
-            // this one — and a stale Roon id there moves the Roon zone's output and
-            // reports success, which is worse than the visible failure an unknown
-            // service gives. Fixing what that view derives is its own job.
+            // Left behind, the outputs tab kept showing the outputs of the source
+            // picked BEFORE this one — Roon's zones, after a media server was opened.
             this._outputsSourceId = sourceId;
             this._zoneId         = '';
             this._zoneDisplayName = '';
@@ -1039,13 +1044,15 @@ export class AgLibraryPage extends LitElement {
             }
         } else {
             this._sourceId       = sourceId;
-            // The outputs view steers a SERVICE, and picking a source is the reader
-            // naming it — Roon steers `roonbridge`, and deriving that from the
-            // transport of what happens to play would steer MPD instead.
+            // Picking a source is the reader naming whose outputs they will choose —
+            // Roon's zones for Roon; read from the transport of what happens to play,
+            // the tab would offer the box's connectors instead.
             this._outputsSourceId = sourceId;
             this._zoneId         = zoneId;
             this._zoneDisplayName = zoneDisplayName;
-            this._setView('browse');
+            // A Roon zone picked in the Outputs tab (keepView) leaves the reader there:
+            // they chose where Roon plays, not something to browse.
+            if (!keepView) this._setView('browse');
             // A Roon zone reaches this branch only when the reader picked it: the core
             // shows it while the box plays no zone of its own, even another room's.
             const body = this._isRoon(sourceId)
@@ -1398,22 +1405,11 @@ export class AgLibraryPage extends LitElement {
                 <div class="lib-view lib-view--list ${isLibrary ? 'active' : ''}">
                     <div class="lib-topbar">
                         <ag-lib-tabbar tab=${VIEW_TAB[_view] ?? 'browse'} .tabs=${this._sourceTabs} @lib-tab-change=${this._onTabChange}></ag-lib-tabbar>
-                        <div class="lib-topbar-right">
-                            <button class="lib-action" @click=${() => this._navigate('outputs')}
-                                    aria-label="Outputs">
-                                <svg viewBox="0 0 24 24" stroke="currentColor" fill="none"
-                                     stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-                                    ${iconOutput}
-                                </svg>
-                                <span>Outputs</span>
-                            </button>
-                        </div>
                     </div>
                     <div class="lib-body">
                         <div class="lib-scroll">
                             <ag-library-sources
                                 source-id=${_sourceId}
-                                zone-id=${_zoneId}
                                 zone-display-name=${_zoneDisplayName}
                                 @lib-source-change=${this._onSourceChange}
                             ></ag-library-sources>
@@ -1424,23 +1420,16 @@ export class AgLibraryPage extends LitElement {
                 <div class="lib-view lib-view--list ${isOutputs ? 'active' : ''}">
                     <div class="lib-topbar">
                         <ag-lib-tabbar tab=${VIEW_TAB[_view] ?? 'browse'} .tabs=${this._sourceTabs} @lib-tab-change=${this._onTabChange}></ag-lib-tabbar>
-                        <div class="lib-topbar-right">
-                            <button class="lib-action" @click=${() => this._navigate('library')}
-                                    aria-label="Back to sources">
-                                <svg viewBox="0 0 24 24" stroke="currentColor" fill="none"
-                                     stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-                                    ${iconBack}
-                                </svg>
-                                <span>Back</span>
-                            </button>
-                        </div>
                     </div>
                     <div class="lib-body">
                         <div class="lib-scroll">
                             <ag-library-outputs
                                 source-id=${this._outputsSourceId || _sourceId}
+                                zone-id=${_zoneId}
+                                .sources=${this._rawSources ?? []}
                                 ?locked=${this._isLockedSourceId(this._outputsSourceId || _sourceId)}
-                                @lib-output-change=${() => this._navigate('library')}
+                                ?visible=${isOutputs}
+                                @lib-source-change=${this._onSourceChange}
                             ></ag-library-outputs>
                         </div>
                     </div>

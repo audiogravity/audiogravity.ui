@@ -19,8 +19,8 @@ vi.mock('../../ag-icons.js', () => ({
     iconTabPerformance: '', iconTabLibrary: '', iconHeadphones: '', iconSettingsSliders: '',
     iconSliders: '', iconShield: '', iconLock: '', iconBell: '', iconDownload: '',
     // ag-lib-tabbar's, which the column carries: read when its module loads.
-    iconQueue: '', iconSearch: '', iconQueuePlay: '', iconLibraryGrid: '', iconRadio: '',
-    iconBarChart: '',
+    iconQueue: '', iconSearch: '', iconQueuePlay: '', iconLibraryGrid: '', iconOutput: '',
+    iconRadio: '', iconBarChart: '',
 }));
 vi.mock('../../auth.js', () => ({ getCurrentUser: vi.fn() }));
 vi.mock('../../api.js', () => ({ apiGet: vi.fn() }));

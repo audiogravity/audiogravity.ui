@@ -1,7 +1,8 @@
 /**
  * @module LibrarySources
- * @description Styles for ag-library-sources: source cards, Roon zones,
- * and the UPnP discovery panel.
+ * @description Styles for ag-library-sources: source cards and the UPnP
+ * discovery panel. Roon's zones are listed in the Outputs tab
+ * (library-outputs.css).
  */
 
 .lib-src-list { padding: 14px 20px; }
@@ -68,52 +69,6 @@
 .lib-src-card-hd.off .lib-src-name {
     opacity: 0.45;
     filter: grayscale(60%);
-}
-
-.lib-src-chevron {
-    color: var(--text-tertiary);
-    transition: transform var(--transition-fast);
-    flex-shrink: 0;
-}
-
-.lib-src-chevron.open { transform: rotate(180deg); }
-
-.lib-src-zones { border-top: 1px solid var(--border-color); }
-
-.lib-src-zone-row {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 11px 14px;
-    cursor: pointer;
-    border-bottom: 1px solid var(--border-color);
-    font-size: var(--font-size-sm);
-}
-
-.lib-src-zone-row:last-child  { border-bottom: 0; }
-
-@media (hover: hover) {
-    .lib-src-zone-row:hover       { background: var(--bg-secondary); }
-}
-.lib-src-zone-row.active      { background: var(--bg-tertiary); }
-
-.lib-src-zone-row.loading {
-    color: var(--text-tertiary);
-    font-size: var(--font-size-xs);
-    cursor: default;
-}
-
-.lib-src-zone-name {
-    flex: 1;
-    font-weight: 500;
-}
-
-.lib-src-zone-state {
-    font-family: var(--font-family);
-    font-size: var(--font-size-xxs);
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: var(--text-tertiary);
 }
 
 .lib-src-ic {
@@ -371,7 +326,8 @@ body.dark-mode .lib-src-mark-dark { display: block; }
     align-self: flex-start;
 }
 
-/* The Google Cast and AirPlay speakers' cards, under the UPnP renderers' in Audio Output:
+/* The Google Cast and AirPlay speakers' cards, under the UPnP renderers' in the Network
+   speakers of the Outputs tab:
    each set off from the search button of the card above by more than a card's rows are
    from each other (about 4.5px), so that the button reads as its own card's. The gap of
    the discover column (6px) hardly told the cards apart, and the AirPlay card, without

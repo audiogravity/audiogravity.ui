@@ -137,6 +137,7 @@ import './components/molecules/ag-stats-recording.js';
 import './components/molecules/ag-stats-shares.js';
 import './components/molecules/ag-stats-top.js';
 import './components/molecules/ag-roon-status.js';
+import './components/molecules/ag-roon-zone-list.js';
 import './components/molecules/ag-upnp-item.js';
 import './components/molecules/ag-radio-card.js';
 import './components/molecules/ag-hqplayer-output.js';

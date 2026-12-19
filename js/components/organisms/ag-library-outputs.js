@@ -1,35 +1,67 @@
 /**
  * @module AgLibraryOutputs
- * @description Output / DAC selector view. Lists all physical audio outputs
- * from the steering module and allows switching the active output.
- * Fetches from GET /api/steering/outputs.
+ * @description The Outputs tab of the library: where the music plays.
+ *
+ * - **This box** — the box's connectors (GET /steering/status), each named by the device it
+ *   feeds (`target_device_label`: "Heed Abacus"), the connector under the name. The one
+ *   the playing engine is set on is marked at rest (`current_devices`), not only while a
+ *   stream runs through it — unless a network speaker is the player's output: the box
+ *   then plays nothing. A tap moves that engine to the connector
+ *   (POST /steering/switch-output); for AG's own player (MPD), the core takes the music
+ *   back from a network speaker first.
+ * - **HQPlayer** and **Network speakers** — their cards, which stood at the bottom of the
+ *   Sources tab: the rest of where AG's queue can play.
+ * - With Roon as the source, Roon's zones instead (ag-roon-zone-list): a network speaker
+ *   plays AG's queue, never Roon, and Roon chooses its own outputs.
+ *
+ * Which engine the connectors steer is read from the source's kind in the player state
+ * (`outputsFor`), never derived from the text of its id: the services, the radio and the
+ * media servers play over MPD, an input over its own receiver. Until those kinds have
+ * come, the tab says "Loading…": guessed, a tap could move the wrong engine.
  *
  * @element ag-library-outputs
  *
- * @attr {string} source-id - Active source ID (used to derive service name for switch-output)
+ * @attr {string} source-id - The source whose outputs are chosen: what plays on arrival,
+ *   the reader's pick after it (ag-library-page, `_outputsSourceId`).
+ * @attr {string} zone-id - The Roon zone the player shows: checked among Roon's zones.
  * @attr {boolean} locked - The source is a Pro one (Roon, HQPlayer) on a Starter box: its
  *   outputs are Pro too — the core refuses the switch — so the padlock stands where READY
  *   stood, and a tap leads to the licence panel.
- * @fires lib-output-change - Bubbles. detail: { outputId } — user selected an output
+ * @attr {boolean} visible - Whether the tab is on screen. Shown again, it reads the
+ *   connectors again: an engine's output may have been moved from elsewhere (the
+ *   signal path's pills, another phone).
+ * @prop {Array<object>} sources - `sources[]` of the player state: the kind of each source.
+ *
+ * @fires lib-source-change - Bubbles. detail: { sourceId, zoneId, zoneDisplayName, keepView: true }
+ *   — a Roon zone was chosen; the page selects it, and stays on this tab.
  *
  * @dependency ag-pro-lock - The padlock of a locked output
+ * @dependency ag-pro-lock-card - HQPlayer, or Roon's zones, on a Starter box
+ * @dependency ag-roon-zone-list - Roon's zones
+ * @dependency ag-hqplayer-output - HQPlayer as the output, and its settings
+ * @dependency ag-upnp-renderer-card, ag-cast-renderer-card, ag-airplay-renderer-card - The network speakers
  */
-import { LitElement, html } from 'lit';
+import { LitElement, html, nothing } from 'lit';
 import { apiGet, apiPost } from '../../api.js';
 import { loadWithState } from '../utils-lit.js';
 import { showToast, showConfirm } from '../../ui-helpers.js';
-import { openLicensePanel } from '../../license-tiers.js';
+import { openLicensePanel, proState } from '../../license-tiers.js';
+import { LicenseController } from '../../core/LicenseController.js';
+import { subscribePlayerState } from '../../library-store.js';
+import { activeOutput, isNetworkSpeakerOutput, HQPLAYER_SOURCE_ID } from '../../player-utils.js';
+import { ROON_IDS, STEERING_ALIASES, SOURCE_ICONS } from '../library-constants.js';
+import { announceOutputChange } from '../molecules/network-speaker-rows.js';
 import {
     iconConnectorUsbA, iconConnectorToslink,
     iconConnectorRj45, iconConnectorDefault,
 } from '../../ag-icons.js';
 import '../atoms/ag-pro-lock.js';
-
-/** Maps pipeline source IDs to their steerable service name when the two differ. */
-const SOURCE_TO_SERVICE = {
-    'src_mono-sgen': 'roonbridge',
-    'src_roon':      'roonbridge',
-};
+import '../molecules/ag-pro-lock-card.js';
+import '../molecules/ag-roon-zone-list.js';
+import '../molecules/ag-hqplayer-output.js';
+import '../molecules/ag-upnp-renderer-card.js';
+import '../molecules/ag-cast-renderer-card.js';
+import '../molecules/ag-airplay-renderer-card.js';
 
 const CONNECTOR_ICONS = {
     'usb-a':   iconConnectorUsbA,
@@ -38,13 +70,58 @@ const CONNECTOR_ICONS = {
     'default': iconConnectorDefault,
 };
 
+/**
+ * What the Outputs tab offers for a source: Roon's zones for Roon, otherwise the box's
+ * connectors, for the service that plays the source.
+ *
+ * Read from the source's kind, as the player state gives it. The id alone was read
+ * before — `src_qobuz` became the service `qobuz`, which the core does not know, so a
+ * switch failed for every streaming service, the radio and a media server; and the
+ * AirPlay receiver's id reached the core past the warning its restart deserves.
+ *
+ * @param {string} sourceId - The source whose outputs are chosen.
+ * @param {Array<{source_id: string, kind?: string, name?: string}>} [sources] - `sources[]`
+ *   of the player state; empty until the page has received it.
+ * @returns {{roon: true}|{roon: false, pending: true}|{roon: false, service: string, input: string, queue: boolean}}
+ *   `pending` while the kinds are not known yet. For the connectors: the steering
+ *   `service`; the name of the input they are for (`input`, '' for AG's queue); and
+ *   whether the source is AG's queue (`queue`) — played by MPD or by HQPlayer, which a
+ *   network speaker can play instead of the box.
+ */
+export function outputsFor(sourceId = '', sources = []) {
+    const entry = sources.find(s => s.source_id === sourceId);
+    if (ROON_IDS.has(sourceId) || entry?.kind === 'roon') return { roon: true };
+    if (entry?.kind === 'input') {
+        const own = sourceId.replace(/^src_/, '');
+        return { roon: false, service: STEERING_ALIASES[own] ?? own, input: entry.name || own, queue: false };
+    }
+    if (sourceId === HQPLAYER_SOURCE_ID) return { roon: false, service: 'hqplayer', input: '', queue: true };
+    // The kinds not received yet — the tab opened from the full-screen player as the page
+    // starts: what plays may be an input, and taken for AG's queue, a tap would move MPD
+    // and let go of the network speaker playing that queue. The core always lists the
+    // box's library — MPD is in the pipeline's fixed list of services, never left out
+    // (read in the core, 2026-12-19) — so an empty list is one not received, not a box
+    // without sources. Not "a source missing from the list": a media server never is in
+    // it, and is AG's queue.
+    if (sources.length === 0) return { roon: false, pending: true };
+    // A catalogue — the library, a streaming service, the radio, a media server — or a
+    // network speaker's handle: AG's queue, which MPD plays on the box.
+    return { roon: false, service: 'mpd', input: '', queue: true };
+}
+
 export class AgLibraryOutputs extends LitElement {
     static properties = {
         sourceId: { type: String, attribute: 'source-id' },
-        locked: { type: Boolean },
+        zoneId:   { type: String, attribute: 'zone-id' },
+        locked:   { type: Boolean },
+        visible:  { type: Boolean },
+        sources:  { attribute: false },
         _outputs: { state: true },
+        _currentDevices: { state: true },
+        _speakerPlays:   { state: true },
         _loading: { state: true },
         _switching: { state: true },
+        _license: { state: true },
     };
 
     createRenderRoot() { return this; }
@@ -52,33 +129,96 @@ export class AgLibraryOutputs extends LitElement {
     constructor() {
         super();
         this.sourceId = '';
+        this.zoneId = '';
         this.locked = false;
+        this.visible = false;
+        /** @type {Array<object>} */
+        this.sources = [];
         this._outputs = [];
+        /** Where each steering service plays: `current_devices` of GET /steering/status. */
+        this._currentDevices = {};
+        /** A network speaker is the player's output: no connector of the box plays. */
+        this._speakerPlays = false;
         this._loading = false;
         this._switching = null;   // id of the output currently being switched to
+        /** Keeps `_license`: HQPlayer's card is Pro (LicenseController). */
+        this._licenseCtl = new LicenseController(this);
+        this._unsubscribeState = null;
     }
 
     connectedCallback() {
         super.connectedCallback();
         this._load();
-    }
-
-    async _load() {
-        await loadWithState(this, async () => {
-            this._outputs = await apiGet('/steering/outputs');
+        // Which output the player uses moves on its own — a speaker chosen from another
+        // phone — and the subscription is multiplexed with the page's, not a second stream.
+        this._unsubscribeState = subscribePlayerState((state) => {
+            this._speakerPlays = isNetworkSpeakerOutput(activeOutput(state));
         });
     }
 
+    disconnectedCallback() {
+        super.disconnectedCallback();
+        this._unsubscribeState?.();
+        this._unsubscribeState = null;
+    }
+
+    /**
+     * Read the connectors again when the tab comes back on screen.
+     *
+     * @param {Map<string, unknown>} changed - Lit's changed-properties map.
+     * @returns {void}
+     */
+    updated(changed) {
+        // From hidden to shown, not the first render: the mount has just read them.
+        if (changed.has('visible') && this.visible && changed.get('visible') === false) {
+            this._load();
+        }
+    }
+
+    /** Read the connectors, and where each engine plays (one request). */
+    async _load() {
+        await loadWithState(this, async () => {
+            const status = await apiGet('/steering/status');
+            this._outputs = status?.available_outputs ?? [];
+            this._currentDevices = status?.current_devices ?? {};
+        });
+    }
+
+    /** @returns {ReturnType<typeof outputsFor>} What the tab offers for its source. */
+    get _offer() {
+        return outputsFor(this.sourceId, this.sources ?? []);
+    }
+
+    /**
+     * Whether the engine the connectors steer plays on this one.
+     *
+     * Where the engine is set, read at rest (`current_devices`, under the service's own
+     * key); without that reading, where a stream runs now (`active`). The core gives
+     * `hqplayer` only while the box's own HQPlayer is the one played through: streaming
+     * to the box's NAA, HQPlayer plays where it chooses, and the box's idle HQPlayer's
+     * setting would mark a connector that plays nothing. None while a network speaker
+     * plays AG's queue: the box plays nothing.
+     *
+     * @param {object} output - A connector of GET /steering/status.
+     * @returns {boolean}
+     */
+    _isSelected(output) {
+        const offer = this._offer;
+        if (offer.roon) return false;
+        if (offer.queue && this._speakerPlays) return false;
+        const device = this._currentDevices?.[offer.service];
+        return device ? output.system_device_id === device : !!output.active;
+    }
+
     async _activate(output) {
-        // Guard: ignore clicks on the active output or while a switch is in flight.
-        if (output.active || this._switching) return;
+        // Guard: ignore clicks on the selected output or while a switch is in flight.
+        if (this._switching || this._isSelected(output)) return;
         if (this.locked) {
             openLicensePanel();
             return;
         }
-
-        const fallback = (this.sourceId || '').replace('src_', '') || 'mpd';
-        const service  = SOURCE_TO_SERVICE[this.sourceId] ?? fallback;
+        const { service } = this._offer;
+        if (!service) return;
 
         // Claim the in-flight guard up front so a second click (incl. during the
         // AirPlay confirm dialog) is ignored.
@@ -100,10 +240,9 @@ export class AgLibraryOutputs extends LitElement {
             // The backend reports honestly (SPEC §10): a switch that was not applied
             // returns 4xx (error detail), so a resolved POST means it took.
             await apiPost('/steering/switch-output', { service, output: output.id });
-            this.dispatchEvent(new CustomEvent('lib-output-change', {
-                detail: { outputId: output.id },
-                bubbles: true,
-            }));
+            // MPD's switch took the music back from a network speaker: the speakers'
+            // cards move their marks.
+            if (service === 'mpd') announceOutputChange(this);
         } catch (e) {
             console.error('[outputs] switch failed:', e);
             showToast('error', 'Output switch failed', e?.message || 'Could not switch output');
@@ -118,27 +257,142 @@ export class AgLibraryOutputs extends LitElement {
         }
     }
 
+    /**
+     * A Roon zone chosen: the page selects it, and stays on this tab.
+     *
+     * @param {CustomEvent<{zoneId: string, zoneDisplayName: string}>} e - `zone-select`.
+     * @returns {void}
+     */
+    _onZoneSelect(e) {
+        e.stopPropagation();
+        const { zoneId, zoneDisplayName = '' } = e.detail ?? {};
+        this.dispatchEvent(new CustomEvent('lib-source-change', {
+            detail: { sourceId: this.sourceId, zoneId, zoneDisplayName, keepView: true },
+            bubbles: true,
+        }));
+    }
+
     render() {
-        // Only while there is nothing to show: read again after a switch, the list stays
-        // on screen and the active output moves in it.
-        if (this._loading && this._outputs.length === 0) return html`<div class="lib-loading">Loading…</div>`;
+        const offer = this._offer;
+        if (offer.roon) return this._renderRoonZones();
+        // Which engine the connectors would steer is not known yet (outputsFor): nothing
+        // to tap until it is. Otherwise only while there is nothing to show: read again
+        // after a switch, the list stays on screen and the active output moves in it.
+        if (offer.pending || (this._loading && this._outputs.length === 0)) {
+            return html`<div class="lib-loading">Loading…</div>`;
+        }
 
         return html`
             <div class="lib-out-list">
+                <span class="lib-src-lbl">${offer.input ? `This box · ${offer.input}` : 'This box'}</span>
                 ${this._outputs.length === 0
                     ? html`<div class="lib-empty">No outputs configured</div>`
                     : this._outputs.map(o => this._renderCard(o))
                 }
+                ${offer.queue ? this._renderHqplayer() : nothing}
+                ${offer.queue ? this._renderNetworkSpeakers() : nothing}
                 <div style="height:12px"></div>
             </div>
         `;
     }
 
+    /**
+     * Roon's zones — behind the Pro padlock on a Starter box: Roon is Pro.
+     *
+     * @returns {import('lit').TemplateResult}
+     */
+    _renderRoonZones() {
+        return html`
+            <div class="lib-out-list">
+                <span class="lib-src-lbl">Roon zones</span>
+                ${this.locked
+                    ? html`<ag-pro-lock-card name="Roon" description="Play in the zones of your Roon setup"
+                        .icon=${SOURCE_ICONS['src_mono-sgen']}></ag-pro-lock-card>`
+                    : html`<ag-roon-zone-list zone-id=${this.zoneId} ?visible=${this.visible}
+                        @zone-select=${this._onZoneSelect}></ag-roon-zone-list>`}
+                <div style="height:12px"></div>
+            </div>
+        `;
+    }
+
+    /**
+     * HQPlayer: Pro, as the output and for its settings. Its padlock on Starter — the card
+     * is not mounted, so nothing asks the core for it — and the card with Pro.
+     *
+     * @returns {import('lit').TemplateResult|typeof nothing}
+     */
+    _renderHqplayer() {
+        const state = proState(this._license);
+        if (state === 'unknown') return nothing;
+        if (state === 'locked') {
+            return html`
+                <div class="lib-hqp-section">
+                    <div class="lib-hqp-header">
+                        <span class="lib-src-lbl">HQPlayer</span>
+                    </div>
+                    <ag-pro-lock-card name="HQPlayer" description="Upsampling, filters and DSD conversion"
+                        .icon=${'./pics/hqplayer.webp'}></ag-pro-lock-card>
+                </div>
+            `;
+        }
+        return html`
+            <div class="lib-hqp-section">
+                <div class="lib-hqp-header">
+                    <span class="lib-src-lbl">HQPlayer</span>
+                    <button class="lib-upnp-rescan" @click=${() => this.querySelector('ag-hqplayer-output')?._refresh()}>
+                        Re-scan
+                    </button>
+                </div>
+                <ag-hqplayer-output></ag-hqplayer-output>
+            </div>
+        `;
+    }
+
+    /**
+     * The network speakers: UPnP renderers, Google Cast and AirPlay speakers, each card
+     * with its own search.
+     *
+     * @returns {import('lit').TemplateResult}
+     */
+    _renderNetworkSpeakers() {
+        return html`
+            <div class="lib-hqp-section">
+                <div class="lib-hqp-header">
+                    <span class="lib-src-lbl">Network speakers</span>
+                    <button class="lib-upnp-rescan" @click=${() => {
+                        this.querySelector('ag-upnp-renderer-card')?._load();
+                        this.querySelector('ag-cast-renderer-card')?._load();
+                        this.querySelector('ag-airplay-renderer-card')?._load();
+                    }}>
+                        Reload
+                    </button>
+                </div>
+                <ag-upnp-renderer-card></ag-upnp-renderer-card>
+                <ag-cast-renderer-card></ag-cast-renderer-card>
+                <ag-airplay-renderer-card></ag-airplay-renderer-card>
+            </div>
+        `;
+    }
+
+    /**
+     * A connector of the box, named by the device it feeds, the connector under the name.
+     *
+     * @param {object} output - A connector of GET /steering/status.
+     * @returns {import('lit').TemplateResult}
+     */
     _renderCard(output) {
-        const isActive   = output.active;
+        const isActive   = this._isSelected(output);
         const isSwitching = this._switching === output.id;
         const connector  = output.connector ?? 'default';
         const icon       = CONNECTOR_ICONS[connector] ?? CONNECTOR_ICONS.default;
+        // The listener knows the DAC, not the box's optical port: the device it feeds
+        // names a connector, which then says which one it is. Without a device, the
+        // connector's own label, and its type and sound card under it.
+        const device     = output.target_device_label;
+        const name       = device || output.label;
+        const desc       = device
+            ? output.label
+            : [output.connector?.toUpperCase(), output.alsa_card_name].filter(Boolean).join(' · ');
         const badge      = isSwitching
             ? html`<span class="lib-out-badge line">SWITCHING…</span>`
             : isActive
@@ -158,12 +412,8 @@ export class AgLibraryOutputs extends LitElement {
                             <svg viewBox="0 0 24 24">${icon}</svg>
                         </div>
                         <div class="lib-out-col">
-                            <div class="lib-out-name">${output.label}</div>
-                            <div class="lib-out-desc">
-                                ${output.connector?.toUpperCase() ?? ''}
-                                ${output.alsa_card_name ? ` · ${output.alsa_card_name}` : ''}
-                                ${output.target_device_id ? ` → ${output.target_device_id}` : ''}
-                            </div>
+                            <div class="lib-out-name">${name}</div>
+                            ${desc ? html`<div class="lib-out-desc">${desc}</div>` : nothing}
                         </div>
                     </div>
                     ${badge}

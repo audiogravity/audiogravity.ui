@@ -1,9 +1,10 @@
 /**
  * @module NetworkSpeakerCard
- * @description What the Audio Output cards share beyond their rows: the UPnP
- * renderers' card, the Google Cast speakers' and the AirPlay speakers' — loading the
- * outputs, searching the network, the selected speaker's state and volume, removing a
- * speaker, and keeping each other right when one changes the output.
+ * @description What the network speaker cards share beyond their rows — the UPnP
+ * renderers' card, the Google Cast speakers' and the AirPlay speakers', in the Network
+ * speakers section of the Outputs tab: loading their speakers, searching the network,
+ * the selected speaker's state and volume, sending the music back to the box, removing
+ * a speaker, and keeping each other right when one changes the output.
  *
  * A base class, not a component: each card extends it, names its kind of speaker in
  * static fields, and keeps what is its own — selecting (the requests differ), and its
@@ -29,7 +30,6 @@ import { AUDIO_OUTPUT_CHANGED, announceOutputChange } from './network-speaker-ro
 export class NetworkSpeakerCard extends LitElement {
 
     static properties = {
-        _mpdOutputs: { state: true },  // List<MpdOutput> from GET /player/outputs (type=mpd_output)
         _known:      { state: true },  // the card's speakers from GET /player/outputs (its outputType)
         _status:     { state: true },  // RendererStatus of the selected speaker (SSE)
         _volume:     { state: true },  // optimistic volume for a responsive slider
@@ -45,7 +45,6 @@ export class NetworkSpeakerCard extends LitElement {
 
     constructor() {
         super();
-        this._mpdOutputs = [];
         this._known      = [];
         this._status     = null;
         this._volume     = null;
@@ -91,14 +90,13 @@ export class NetworkSpeakerCard extends LitElement {
         announceOutputChange(this);
     }
 
-    /** Load the box's outputs, the card's speakers, and the selected speaker's state. */
+    /** Load the card's speakers, and the selected speaker's state. */
     async _load() {
         const { outputType, routePrefix } = this.constructor;
         this._loading = true;
         try {
             const outputs = await apiGet('/player/outputs') ?? [];
-            this._mpdOutputs = outputs.filter(o => o.type === 'mpd_output');
-            this._known      = outputs.filter(o => o.type === outputType);
+            this._known = outputs.filter(o => o.type === outputType);
             const id = this._activeId;
             if (id) {
                 try {
@@ -112,8 +110,7 @@ export class NetworkSpeakerCard extends LitElement {
             }
         } catch (e) {
             console.warn(`[${outputType}] Load failed:`, e.message);
-            this._mpdOutputs = [];
-            this._known      = [];
+            this._known = [];
         } finally {
             this._loading = false;
             this._loaded  = true;
@@ -144,7 +141,7 @@ export class NetworkSpeakerCard extends LitElement {
         const { idField, removeTitle } = this.constructor;
         const speaker = this._known.find(s => s[idField] === id);
         if (!speaker) return;
-        if (!await confirmRemoval(removeTitle, speaker.friendly_name || id, 'Audio Output')) return;
+        if (!await confirmRemoval(removeTitle, speaker.friendly_name || id, 'Network speakers')) return;
         await this._remove(id);
     }
 
@@ -197,12 +194,12 @@ export class NetworkSpeakerCard extends LitElement {
     /**
      * Send the music back to the box: deselect this speaker, through its own route.
      *
-     * The box plays again on the output it had: selecting a speaker leaves MPD's
-     * outputs as they are. Disconnect used to enable the FIRST of MPD's outputs
-     * (PUT /player/mpd-output) — the box's only one when it was written, but a box set
-     * up by AG has one per connector, enabled one at a time, and the music came back on
-     * the first, not on the one in use (read in the code, 2026-12-19: build_mpd,
-     * enable_mpd_output).
+     * The box plays again on the output it had, the connector the Outputs tab marks:
+     * selecting a speaker leaves MPD's outputs as they are. Disconnect used to enable
+     * the FIRST of MPD's outputs (PUT /player/mpd-output) — the box's only one when it
+     * was written, but a box set up by AG has one per connector, enabled one at a time,
+     * and the music came back on the first, not on the one in use (read in the code,
+     * 2026-12-19: build_mpd, enable_mpd_output).
      * @param {string} id - The selected speaker.
      */
     async _disconnect(id) {
