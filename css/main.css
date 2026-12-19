@@ -71,6 +71,7 @@
 @import 'components/library-queue.css';
 @import 'components/library-sources.css';
 @import 'components/library-outputs.css';
+@import 'components/chain-line.css';
 @import 'components/library-manage.css';
 @import 'components/library-album-card.css';
 @import 'components/library-radio.css';

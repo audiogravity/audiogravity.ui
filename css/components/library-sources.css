@@ -47,17 +47,80 @@
 }
 
 /**
- * @component .lib-src-card-hd.inert
- * @description An input at rest. It is a source — it does put out sound — but it
- * hides the source behind it, so there is no catalogue to open on this side and
- * a tap has nothing to answer. Showing a pointer over it would promise one.
+ * @component .lib-src-inputs
+ * @description What the box receives — AirPlay, the UPnP Bridge — at the bottom of
+ * Sources, under "Received by the box": two tiles to a row (chosen on mock-ups,
+ * 2026-12-19). Each is a source — it does put out sound — but it hides the source behind
+ * it, so nothing is browsed on this side; kept small, and apart from what is.
  */
-.lib-src-card-hd.inert {
+.lib-src-inputs-lbl {
+    margin-top: var(--spacing-lg);
+}
+
+.lib-src-inputs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--spacing-sm);
+}
+
+/**
+ * @component .lib-src-input
+ * @description One input: its icon, its name over its state, and a chevron when a tap
+ * leads to the Services tab, where one switched off is started. Framed as the chosen card
+ * is while it diffuses.
+ */
+.lib-src-input {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-sm);
+    width: 100%;
+    padding: var(--spacing-sm);
+    border: 1px solid var(--border-color);
+    color: var(--text-primary);
+    font-family: var(--font-family);
+    text-align: left;
+    cursor: pointer;
+}
+
+.lib-src-input .lib-src-ic {
+    width: 28px;
+    height: 28px;
+}
+
+.lib-src-input .lib-src-col {
+    flex: 1;
+}
+
+.lib-src-input .lib-src-name {
+    font-size: var(--font-size-sm);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.lib-src-input.active {
+    border-color: var(--text-primary);
+    border-width: 1.5px;
+    background: var(--bg-secondary);
+}
+
+.lib-src-input.active .lib-src-ic {
+    background: var(--text-primary);
+    color: var(--bg-primary);
+    border-color: var(--text-primary);
+}
+
+/**
+ * @component .lib-src-input.inert
+ * @description An input on and at rest, or one switched off for a guest: a tap has
+ * nothing to answer, and showing a pointer over it would promise one.
+ */
+.lib-src-input.inert {
     cursor: default;
 }
 
 /**
- * @component .lib-src-card-hd.off
+ * @component .lib-src-input.off
  * @description An input whose software is stopped: a phone does not see the box, and
  * nothing can arrive through it. Its icon and name fade as an unavailable tile does —
  * the same opacity and filter as tile.css `.unavailable` — and its state, an empty ring
@@ -65,10 +128,21 @@
  * name included, though faded it falls under the 4.5:1 for text — measured on the pixels
  * in Chromium: 3.4 / 2.7 / 2.9:1 in Minimal / Slate / Gravity light, 4.2 to 4.4:1 in dark.
  */
-.lib-src-card-hd.off .lib-src-ic,
-.lib-src-card-hd.off .lib-src-name {
+.lib-src-input.off .lib-src-ic,
+.lib-src-input.off .lib-src-name {
     opacity: 0.45;
     filter: grayscale(60%);
+}
+
+.lib-src-input-chev {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: var(--text-secondary);
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
 }
 
 .lib-src-ic {

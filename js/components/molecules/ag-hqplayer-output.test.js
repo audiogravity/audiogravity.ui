@@ -2,9 +2,12 @@
  * Unit tests for ag-hqplayer-output.js.
  *
  * Covers the _renderCard() connection state logic:
- * - fullyConnected (available + naa_available) → "Connected" indicator, "Use as output" toggle visible
+ * - fullyConnected (available + naa_available) → no word at rest, "Playing" or "Paused" while
+ *   HQPlayer has something in the player (`diffusion`), "Use as output" toggle visible
  * - available but naa offline → "NAA offline" indicator, toggle hidden
- * - HQPlayer offline → "Offline" indicator, toggle hidden
+ * - HQPlayer offline → "Unreachable" indicator, toggle hidden
+ * - the words that stand in the way — "No output", "NAA offline", "Unreachable" — in the
+ *   same steady orange ('warning')
  * - …unless the setting is ON, which must stay switchable off at all times —
  *   since the automatic clear was removed, the toggle is the ONLY way out.
  *
@@ -42,6 +45,7 @@ function makeEl(connectionOverrides = {}) {
         naa_available: false,
         ...connectionOverrides,
     };
+    el.diffusion   = '';
     el._applying   = false;
     el._useAsOutput = false;
     el._status     = null;
@@ -79,11 +83,27 @@ describe('AgHqplayerOutput._renderCard — connection state display', () => {
             expect(html).toContain('connected');
         });
 
-        it('shows "Connected" status label', () => {
+        it('says nothing at rest — it said "Connected", playing or not', () => {
             const html = renderToString(el._renderCard());
-            expect(html).toContain('Connected');
+            expect(html).not.toContain('<ag-status-indicator');
+            expect(html).not.toContain('Connected');
             expect(html).not.toContain('NAA offline');
-            expect(html).not.toContain('Offline');
+            expect(html).not.toContain('Unreachable');
+        });
+
+        it('says "Playing" while HQPlayer plays, and "Paused" while it is paused', () => {
+            el.diffusion = 'playing';
+            expect(renderToString(el._renderCard())).toContain('<ag-status-indicator state="up" label="Playing">');
+            el.diffusion = 'paused';
+            expect(renderToString(el._renderCard())).toContain('<ag-status-indicator state="down" label="Paused">');
+        });
+
+        it('says "Applying…" while a setting goes to HQPlayer, whatever it plays', () => {
+            el.diffusion = 'playing';
+            el._applying = true;
+            const html = renderToString(el._renderCard());
+            expect(html).toContain('label="Applying…"');
+            expect(html).not.toContain('Playing');
         });
 
         it('renders the "Use as output" toggle', () => {
@@ -109,6 +129,12 @@ describe('AgHqplayerOutput._renderCard — connection state display', () => {
             expect(html).not.toContain('Connected');
         });
 
+        it('says it in the steady orange of what blocks the sound, as "Unreachable"', () => {
+            // It was 'down', the grey of a pause, though nothing can play.
+            expect(renderToString(el._renderCard()))
+                .toMatch(/<ag-status-indicator state="warning"\s+label=NAA offline>/);
+        });
+
         it('hides the "Use as output" toggle', () => {
             const html = renderToString(el._renderCard());
             expect(html).not.toContain('Use as output');
@@ -125,11 +151,19 @@ describe('AgHqplayerOutput._renderCard — connection state display', () => {
             expect(html).not.toMatch(/lib-hqp-card connected/);
         });
 
-        it('shows "Offline" status label', () => {
+        it('says "Unreachable", the word of the line and the full-screen player, in steady orange', () => {
             const html = renderToString(el._renderCard());
-            expect(html).toContain('Offline');
-            expect(html).not.toContain('Connected');
+            expect(html).toContain('label="Unreachable"');
+            expect(html).toContain('state="warning"');
+            expect(html).not.toContain('Offline');
             expect(html).not.toContain('NAA offline');
+        });
+
+        it('says it whatever a stale player state says it plays', () => {
+            el.diffusion = 'playing';
+            const html = renderToString(el._renderCard());
+            expect(html).toContain('label="Unreachable"');
+            expect(html).not.toContain('Playing');
         });
 
         it('hides the "Use as output" toggle', () => {
@@ -157,11 +191,11 @@ describe('AgHqplayerOutput._renderCard — connection state display', () => {
             expect(html).toContain('Use as output');
         });
 
-        it('still reports the connection as offline — visibility is not connectivity', () => {
+        it('still reports the connection as unreachable — visibility is not connectivity', () => {
             const el = makeEl({ available: false, naa_available: true });
             el._useAsOutput = true;
             const html = renderToString(el._renderCard());
-            expect(html).toContain('Offline');
+            expect(html).toContain('Unreachable');
             expect(html).not.toMatch(/lib-hqp-card connected/);
         });
     });
@@ -833,10 +867,16 @@ describe('AgHqplayerOutput._renderCard — the box\'s own HQPlayer with no outpu
         expect(html).not.toContain('lib-hqp-card connected');
     });
 
+    it('says "No output" in the steady orange of what blocks the sound, as "Unreachable"', () => {
+        expect(renderToString(local({ no_output: true })._renderCard()))
+            .toMatch(/<ag-status-indicator state="warning"\s+label=No output>/);
+    });
+
     it('stays as before once an output is chosen', () => {
         const html = renderToString(local({ no_output: false })._renderCard());
         expect(html).not.toContain('lib-hqp-no-output');
-        expect(html).toContain('Connected');
+        expect(html).not.toContain('No output');
+        expect(html).toContain('lib-hqp-card connected');
     });
 
     it('never says it of an HQPlayer on the network', () => {
@@ -845,7 +885,8 @@ describe('AgHqplayerOutput._renderCard — the box\'s own HQPlayer with no outpu
             available: true, naa_available: true, no_output: true,
         })._renderCard());
         expect(html).not.toContain('lib-hqp-no-output');
-        expect(html).toContain('Connected');
+        expect(html).not.toContain('No output');
+        expect(html).toContain('lib-hqp-card connected');
     });
 
     it('takes a core from before the field for one with an output', () => {
@@ -893,13 +934,13 @@ describe("AgHqplayerOutput._renderCard — this box's own HQPlayer", () => {
 
     it('is connected with no NAA — it plays straight to the DAC', () => {
         const html = renderToString(makeEl(LOCAL)._renderCard());
-        expect(html).toContain('Connected');
+        expect(html).toContain('lib-hqp-card connected');
         expect(html).not.toContain('NAA offline');
     });
 
-    it('says offline when it runs without answering', () => {
+    it('says unreachable when it runs without answering', () => {
         const html = renderToString(makeEl({ ...LOCAL, available: false })._renderCard());
-        expect(html).toContain('Offline');
+        expect(html).toContain('Unreachable');
         expect(html).toContain('This box');
     });
 

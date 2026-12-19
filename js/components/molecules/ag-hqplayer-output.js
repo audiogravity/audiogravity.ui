@@ -27,10 +27,21 @@
  *
  * Until an output is chosen for it in the Config tab (`connection.no_output`),
  * the box's own HQPlayer plays to nothing — as its package installs it — and the
- * core refuses a play: the card reads "No output" instead of "Connected", and
- * says where the output is chosen (2026-11-30).
+ * core refuses a play: the card reads "No output", and says where the output is
+ * chosen (2026-11-30).
+ *
+ * Its word follows the library's rule — one only when something happens or something
+ * stands in the way: "Playing" or "Paused" while HQPlayer has something in the player
+ * (`diffusion`), "Applying…" while a setting goes to it, "No output", "NAA offline" or
+ * "Unreachable" when it cannot play; nothing when it is joined and idle. It said
+ * "Connected" then, playing or not. The three that stand in the way are a steady
+ * orange, as "Unreachable" everywhere: something blocks the sound. "No output" and
+ * "NAA offline" were grey, the look of a pause.
  *
  * @element ag-hqplayer-output
+ *
+ * @prop {('playing'|'paused'|'')} diffusion - What HQPlayer is doing, from its entry in
+ *   the player state (sourceDiffusion): the Outputs tab passes it with every state.
  *
  * @fires lib-manage - Bubbles, from the line shown while no HQPlayer is chosen:
  *   detail { section: 'hqplayer' } — the page opens Manage there (manage-link.js).
@@ -72,6 +83,7 @@ class AgHqplayerOutput extends HqplayerCard {
     static DRAG_RELEASE_MS = 250;
 
     static properties = {
+        diffusion:    { attribute: false },
         _filters:     { state: true },
         _shapers:     { state: true },
         _modes:       { state: true },
@@ -84,6 +96,8 @@ class AgHqplayerOutput extends HqplayerCard {
 
     constructor() {
         super();
+        /** @type {'playing'|'paused'|''} */
+        this.diffusion    = '';
         this._filters     = [];
         this._shapers     = [];
         this._modes       = [];
@@ -444,6 +458,22 @@ class AgHqplayerOutput extends HqplayerCard {
         return manageLink({ lead: 'No HQPlayer chosen yet. Find one in', section: 'hqplayer' });
     }
 
+    /**
+     * The word of an HQPlayer joined and ready to play: "Playing" or "Paused" while it
+     * has something in the player, nothing at rest.
+     *
+     * @returns {import('lit').TemplateResult|typeof nothing}
+     */
+    _renderDiffusion() {
+        if (this.diffusion === 'playing') {
+            return html`<ag-status-indicator state="up" label="Playing"></ag-status-indicator>`;
+        }
+        if (this.diffusion === 'paused') {
+            return html`<ag-status-indicator state="down" label="Paused"></ag-status-indicator>`;
+        }
+        return nothing;
+    }
+
     /** Render the connected/offline HQPlayer card with optional DSP panel. */
     _renderCard() {
         const local         = !!this._connection.local;
@@ -473,13 +503,13 @@ class AgHqplayerOutput extends HqplayerCard {
                         </div>
                     </div>
                     ${this._applying
-                        ? html`<ag-status-indicator state="pending" label="Applying"></ag-status-indicator>`
+                        ? html`<ag-status-indicator state="pending" label="Applying…"></ag-status-indicator>`
                         : fullyConnected
-                            ? html`<ag-status-indicator state="up" label="Connected"></ag-status-indicator>`
+                            ? this._renderDiffusion()
                             : available
-                                ? html`<ag-status-indicator state="down"
+                                ? html`<ag-status-indicator state="warning"
                                        label=${noOutput ? 'No output' : 'NAA offline'}></ag-status-indicator>`
-                                : html`<ag-status-indicator state="down" label="Offline"></ag-status-indicator>`
+                                : html`<ag-status-indicator state="warning" label="Unreachable"></ag-status-indicator>`
                     }
                 </div>
 

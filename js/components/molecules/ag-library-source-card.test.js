@@ -21,8 +21,13 @@ vi.mock('lit', () => ({
 // library-constants reaches the API to refresh the origin labels at startup.
 vi.mock('../../api.js', () => ({ apiGet: vi.fn(async () => ({})) }));
 vi.mock('../atoms/ag-status-indicator.js', () => ({}));
+/** The session's role: a guest has no START on a Services tile. */
+const session = { guest: false };
+vi.mock('../../auth.js', () => ({ isGuest: () => session.guest }));
+vi.mock('../../service-focus.js', () => ({ openServiceTile: vi.fn() }));
 
 import { AgLibrarySourceCard } from './ag-library-source-card.js';
+import { openServiceTile } from '../../service-focus.js';
 
 /** Render a card for one source descriptor and collect its template values. */
 function rendered(node) {
@@ -69,33 +74,38 @@ describe('AgLibrarySourceCard — an input switched off says so', () => {
     // out by the core and never reaches the card.
     const input = (extra) => ({ id: 'src_shairport-sync', name: 'AirPlay', kind: 'input', status: '', ...extra });
 
-    it('reads "Off" when its software is stopped, with an empty ring and a faded card', () => {
+    it('reads "Off" when its software is stopped, with an empty ring and a faded tile', () => {
         // Told apart twice (chosen on mock-ups): the indicator's 'off' state draws the
-        // ring, the header's 'off' class fades the icon and the name.
-        const values = rendered(input({ running: false }));
-        expect(values).toContain('Off');
-        // Twice: once the indicator's state (the ring), once the header's class (the fade).
-        expect(values.filter(v => v === 'off')).toHaveLength(2);
-        expect(values).not.toContain('Idle');
-        expect(values).not.toContain('down');
+        // ring, the tile's 'off' class fades the icon and the name.
+        const drawn = flat(tileOf(input({ running: false })).render());
+        expect(drawn).toContain('<ag-status-indicator state="off" label="Off">');
+        expect(drawn).toMatch(/class="plain-btn lib-src-input\s+off/);
+        expect(drawn).not.toContain('Idle');
     });
 
     it.each([
         ['running', true],
         ['state unknown', null],
         ['a core that does not send it', undefined],
-    ])('reads "Idle" when %s, with the filled grey dot and nothing faded', (_name, running) => {
-        const values = rendered(input({ running }));
-        expect(values).toContain('Idle');
-        expect(values).toContain('down');
-        expect(values).not.toContain('Off');
-        expect(values).not.toContain('off');
+    ])('says nothing when %s, and nothing is faded', (_name, running) => {
+        // "Idle" said nothing either, and was not checked: a word only when something
+        // happens or something stands in the way.
+        const drawn = flat(tileOf(input({ running })).render());
+        expect(drawn).not.toContain('<ag-status-indicator');
+        expect(drawn).not.toContain('Idle');
+        expect(drawn).not.toMatch(/lib-src-input[^"]*\boff\b/);
     });
 
-    it('reads "Active" while it plays, whatever an old reading says', () => {
-        const values = rendered(input({ status: 'active', running: false }));
-        expect(values).toContain('Active');
-        expect(values).not.toContain('off');
+    it('reads "Playing" while it plays, whatever an old reading says, and is framed', () => {
+        const drawn = flat(tileOf(input({ status: 'active', running: false })).render());
+        expect(drawn).toContain('<ag-status-indicator state="up" label="Playing">');
+        expect(drawn).toMatch(/class="plain-btn lib-src-input active/);
+        expect(drawn).not.toContain('Off');
+    });
+
+    it('reads "Paused" in grey while it is paused: the green dot is the sound coming out', () => {
+        const drawn = flat(tileOf(input({ status: 'paused' })).render());
+        expect(drawn).toContain('<ag-status-indicator state="down" label="Paused">');
     });
 
     it('never says "Off" of a catalogue', () => {
@@ -103,6 +113,96 @@ describe('AgLibrarySourceCard — an input switched off says so', () => {
         const values = rendered({ id: 'src_mpd', name: 'Local Library', kind: 'library', status: '', running: false });
         expect(values).not.toContain('Off');
         expect(values).not.toContain('off');
+    });
+});
+
+/** A card for one source descriptor, with what a tap sends recorded. */
+function tileOf(node) {
+    const el = Object.create(AgLibrarySourceCard.prototype);
+    Object.assign(el, { node, active: false, locked: false, signIn: false, zoneDisplayName: '' });
+    el.dispatchEvent = vi.fn();
+    return el;
+}
+
+describe('AgLibrarySourceCard — an input, a tile under "Received by the box"', () => {
+    const input = (extra) => ({ id: 'src_shairport-sync', name: 'AirPlay', kind: 'input', status: '', ...extra });
+
+    it('is a real button, not a card with a header', () => {
+        const drawn = flat(tileOf(input({})).render());
+        expect(drawn).toMatch(/^\s*<button type="button"\s+class="plain-btn lib-src-input/);
+        expect(drawn).not.toContain('lib-src-card');
+    });
+
+    it('switched off, leads to the Services tab on the tile of its service', () => {
+        openServiceTile.mockClear();
+        const el = tileOf(input({ running: false }));
+        expect(flat(el.render())).toContain('lib-src-input-chev');
+        el._onTap();
+        expect(openServiceTile).toHaveBeenCalledWith('shairport-sync.service');
+        expect(el.dispatchEvent).not.toHaveBeenCalled();
+    });
+
+    it('names the unit after the input\'s id, the UPnP Bridge too', () => {
+        expect(tileOf(input({ id: 'src_upmpdcli', name: 'UPnP Bridge' }))._unit()).toBe('upmpdcli.service');
+    });
+
+    it('switched off, leads nowhere for a guest, whose tile has no START', () => {
+        openServiceTile.mockClear();
+        session.guest = true;
+        try {
+            const el = tileOf(input({ running: false }));
+            const drawn = flat(el.render());
+            expect(drawn).not.toContain('lib-src-input-chev');
+            expect(drawn).toContain('aria-disabled=true');
+            el._onTap();
+            expect(openServiceTile).not.toHaveBeenCalled();
+        } finally {
+            session.guest = false;
+        }
+    });
+
+    it('at rest and on, a tap has nothing to answer', () => {
+        openServiceTile.mockClear();
+        const el = tileOf(input({ running: true }));
+        const drawn = flat(el.render());
+        expect(drawn).toMatch(/lib-src-input[^"]*\binert\b/);
+        expect(drawn).toContain('aria-disabled=true');
+        expect(drawn).not.toContain('lib-src-input-chev');
+        const sent = vi.spyOn(window, 'dispatchEvent');
+        try {
+            el._onTap();
+            expect(sent).not.toHaveBeenCalled();
+        } finally {
+            sent.mockRestore();
+        }
+        expect(openServiceTile).not.toHaveBeenCalled();
+    });
+
+    it.each([['active'], ['paused']])('while it diffuses (%s), a tap opens the player on it', (status) => {
+        const el = tileOf(input({ status, running: true }));
+        expect(flat(el.render())).toContain('aria-disabled=false');
+        const sent = vi.spyOn(window, 'dispatchEvent');
+        try {
+            el._onTap();
+            const [event] = sent.mock.calls[0];
+            expect(event.type).toBe('np-expand');
+            expect(event.detail).toEqual({ source_id: 'src_shairport-sync', item: null });
+        } finally {
+            sent.mockRestore();
+        }
+    });
+});
+
+describe('AgLibrarySourceCard — a catalogue says a word only while it diffuses', () => {
+    const catalogue = (status) => tileOf({ id: 'src_qobuz', name: 'Qobuz', kind: 'streaming', status });
+
+    it('says nothing at rest: the frame of the card chosen says it is chosen', () => {
+        expect(flat(catalogue('').render())).not.toContain('<ag-status-indicator');
+    });
+
+    it('says "Playing" while it plays, "Paused" in grey while it is paused', () => {
+        expect(flat(catalogue('active').render())).toContain('<ag-status-indicator state="up" label="Playing">');
+        expect(flat(catalogue('paused').render())).toContain('<ag-status-indicator state="down" label="Paused">');
     });
 });
 
@@ -116,12 +216,12 @@ describe('AgLibrarySourceCard — how "Off" is drawn', () => {
     it('fades the icon and the name as an unavailable tile, the state left out', () => {
         const unavailable = cssRuleBody(tile, '.config-tile.unavailable > .service-body');
         for (const part of ['.lib-src-ic', '.lib-src-name']) {
-            const body = cssRules(lib).find(r => r.selectors.includes(`.lib-src-card-hd.off ${part}`))?.body;
+            const body = cssRules(lib).find(r => r.selectors.includes(`.lib-src-input.off ${part}`))?.body;
             expect(declared(body, 'opacity')).toBe(declared(unavailable, 'opacity'));
             expect(declared(body, 'filter')).toBe(declared(unavailable, 'filter'));
         }
         // The ring and the word must stay readable: nothing fades the indicator.
-        expect(lib).not.toMatch(/\.lib-src-card-hd\.off[^{]*(ag-status-indicator|service-state)/);
+        expect(lib).not.toMatch(/\.lib-src-input\.off[^{]*(ag-status-indicator|service-state)/);
     });
 
     it('draws an empty ring in the grey of the filled dot at rest', () => {
@@ -148,8 +248,8 @@ describe('AgLibrarySourceCard — a Pro source on a Starter box', () => {
         expect(drawn).not.toContain('<ag-status-indicator');
     });
 
-    it('shows its state when it is not locked', () => {
-        const drawn = markup(card(false).render());
+    it('shows its state when it is not locked, while it plays', () => {
+        const drawn = markup(card(false, { id: 'src_qobuz', name: 'Qobuz', kind: 'streaming', status: 'active' }).render());
         expect(drawn).toContain('<ag-status-indicator');
         expect(drawn).not.toContain('<ag-pro-lock>');
     });
@@ -258,6 +358,8 @@ describe('AgLibrarySourceCard — a streaming service not signed in yet', () => 
     it('is never said of a source the box lists', () => {
         const drawn = flat(card({ signIn: false }).render());
         expect(drawn).not.toContain('Sign in');
-        expect(drawn).toContain('<ag-status-indicator');
+        expect(drawn).not.toContain('lib-src-signin');
+        expect(flat(card({ signIn: false, node: { id: 'src_tidal', name: 'Tidal', kind: 'streaming', status: 'active' } })
+            .render())).toContain('label="Playing"');
     });
 });

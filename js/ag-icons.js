@@ -210,6 +210,11 @@ export const iconArrowLeft = svg`
     <path d="m12 19-7-7 7-7"/>
     <path d="M19 12H5"/>`;
 
+/** Arrow pointing right — one step of a chain to the next (the library's chain line). (Lucide: arrow-right) */
+export const iconArrowRight = svg`
+    <path d="M5 12h14"/>
+    <path d="m12 5 7 7-7 7"/>`;
+
 /** Checkmark. (Lucide: check) */
 export const iconCheck = svg`<path d="M20 6 9 17l-5-5"/>`;
 

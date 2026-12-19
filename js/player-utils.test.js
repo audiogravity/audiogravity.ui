@@ -643,3 +643,171 @@ describe('isNetworkSpeakerOutput', () => {
         expect(isSelfManagedDriver({ control_id: 'src_mpd' })).toBe(false);
     });
 });
+
+// ---------------------------------------------------------------------------
+// The library's chain line: what is in the player, from where to where
+// ---------------------------------------------------------------------------
+
+import { formatLabel, sourceDiffusion, chainLine, MPD_SOURCE_ID, HQPLAYER_SOURCE_ID } from './player-utils.js';
+
+describe('formatLabel', () => {
+    it('writes a PCM track as its codec, bit depth and rate', () => {
+        expect(formatLabel({ format: '24bit', sample_rate: '96kHz', codec: 'FLAC' })).toBe('FLAC 24bit / 96kHz');
+        expect(formatLabel({ format: '16bit', sample_rate: '44.1kHz', codec: null })).toBe('16bit / 44.1kHz');
+    });
+
+    it('writes a DSD track as its level alone: its rate is in the name', () => {
+        expect(formatLabel({ format: 'DSD128', sample_rate: '5.6MHz', codec: 'DSF' })).toBe('DSD128');
+    });
+
+    it('writes a lossy stream as its codec and bitrate: it has no bit depth to give', () => {
+        expect(formatLabel({ format: 'Lossy', sample_rate: '44.1kHz', codec: 'AAC', bitrate: '256kbps' }))
+            .toBe('AAC 256kbps');
+    });
+
+    it('says nothing of a format not known', () => {
+        expect(formatLabel(null)).toBe('');
+        expect(formatLabel(undefined)).toBe('');
+        expect(formatLabel({})).toBe('');
+    });
+});
+
+describe('sourceDiffusion', () => {
+    const sources = [
+        { source_id: MPD_SOURCE_ID, playing: true, playback_status: 'Playing' },
+        { source_id: HQPLAYER_SOURCE_ID, playing: true, playback_status: 'Paused' },
+        { source_id: 'src_shairport-sync', playing: false, playback_status: null },
+        { source_id: 'src_mono-sgen', playing: true, playback_status: 'Stopped' },
+    ];
+
+    it('reads each engine by its own entry', () => {
+        expect(sourceDiffusion(sources, MPD_SOURCE_ID)).toBe('playing');
+        expect(sourceDiffusion(sources, HQPLAYER_SOURCE_ID)).toBe('paused');
+    });
+
+    it('says nothing of an engine at rest, stopped, missing or unnamed', () => {
+        // `playing` is set for Paused too: the entry's own state is what is read.
+        expect(sourceDiffusion(sources, 'src_shairport-sync')).toBe('');
+        expect(sourceDiffusion(sources, 'src_mono-sgen')).toBe('');
+        expect(sourceDiffusion(sources, 'src_upmpdcli')).toBe('');
+        expect(sourceDiffusion(sources, '')).toBe('');
+        expect(sourceDiffusion(null, MPD_SOURCE_ID)).toBe('');
+    });
+});
+
+describe('chainLine', () => {
+    const path = (...labels) => labels.map(label => ({ label, active: true, link: null }));
+    const box = (extra = {}) => ({
+        outputs: [{ id: 'local', type: 'local', name: 'Heed Abacus', reachable: true, active: true }],
+        active_output_id: 'local',
+        ...extra,
+    });
+
+    it('names the two ends of the path, the state and the format', () => {
+        expect(chainLine(box({
+            playback_status: 'Playing',
+            signal_path: path('Qobuz', 'MPD', 'USB', 'Heed Abacus'),
+            format: { format: '24bit', sample_rate: '96kHz', codec: 'FLAC' },
+        }))).toEqual({ steps: ['Qobuz', 'Heed Abacus'], status: 'playing', format: 'FLAC 24bit / 96kHz', rest: false });
+    });
+
+    it('follows the player paused too: it is still in the player', () => {
+        // Measured on the dev box: Roon paused in the zone "digital".
+        expect(chainLine(box({
+            playback_status: 'Paused',
+            signal_path: path('Roon', 'Roon Server', 'Roon Bridge', 'Heed Abacus'),
+        }))).toEqual({ steps: ['Roon', 'Heed Abacus'], status: 'paused', format: '', rest: false });
+    });
+
+    it('names HQPlayer in between when the sound goes through it, by a short name', () => {
+        expect(chainLine(box({
+            playback_status: 'Playing',
+            signal_path: path('Qobuz', 'HQPlayer Desktop', 'HQPlayer NAA', 'USB', 'Heed Abacus'),
+        })).steps).toEqual(['Qobuz', 'HQPlayer', 'Heed Abacus']);
+    });
+
+    it('names HQPlayer once when the path starts with it', () => {
+        expect(chainLine(box({
+            playback_status: 'Playing',
+            signal_path: path('HQPlayer Desktop', 'HQPlayer NAA', 'Heed Abacus'),
+        })).steps).toEqual(['HQPlayer Desktop', 'Heed Abacus']);
+    });
+
+    it('ends on HQPlayer when its sound comes out elsewhere', () => {
+        expect(chainLine(box({
+            playback_status: 'Playing', signal_path: path('Qobuz', 'HQPlayer Desktop'),
+        })).steps).toEqual(['Qobuz', 'HQPlayer Desktop']);
+    });
+
+    it('ends on the network speaker or the Roon zone the sound reaches', () => {
+        expect(chainLine(box({ playback_status: 'Playing', signal_path: path('Qobuz', 'audiogravity', 'Salon') }))
+            .steps).toEqual(['Qobuz', 'Salon']);
+        expect(chainLine(box({ playback_status: 'Playing', signal_path: path('Roon', 'Kitchen') }))
+            .steps).toEqual(['Roon', 'Kitchen']);
+    });
+
+    it('says "unreachable" while the output chosen cannot be reached, whatever plays', () => {
+        const state = {
+            playback_status: 'Playing', signal_path: path('Qobuz', 'audiogravity', 'Salon'),
+            outputs: [{ id: 'uuid:s', type: 'cast_renderer', name: 'Salon', reachable: false, active: true }],
+            active_output_id: 'uuid:s',
+        };
+        expect(chainLine(state).status).toBe('unreachable');
+        // At rest: the queue's output, named, does not answer — and the line is at rest.
+        expect(chainLine({ ...state, playback_status: null, signal_path: [] }, { source: 'Qobuz' }))
+            .toEqual({ steps: ['Qobuz', 'Salon'], status: 'unreachable', format: '', rest: true });
+    });
+
+    it('says nothing of the queue\'s output at rest when the page names a Roon zone instead', () => {
+        // The box's outputs carry no answer of a Roon zone: the queue's speaker asleep
+        // made the line say "Roon → Living room · Unreachable" of a zone that answers.
+        const asleep = {
+            outputs: [{ id: 'uuid:s', type: 'upnp_renderer', name: 'Salon', reachable: false, active: true }],
+            active_output_id: 'uuid:s',
+        };
+        expect(chainLine(asleep, { source: 'Roon', output: 'Living room' }))
+            .toEqual({ steps: ['Roon', 'Living room'], status: 'stopped', format: '', rest: true });
+    });
+
+    it('names where the player plays, not the page\'s Roon zone, while something is in it', () => {
+        // No path to draw: the end is the player's output, the zone being what Sources
+        // would play on at rest.
+        const line = chainLine(box({ playback_status: 'Playing', source_name: 'AirPlay' }),
+            { source: 'Roon', output: 'Living room' });
+        expect(line).toEqual({ steps: ['AirPlay', 'Heed Abacus'], status: 'playing', format: '', rest: false });
+    });
+
+    it('with nothing in the player, names the source chosen and where the queue would play', () => {
+        expect(chainLine(box(), { source: 'Qobuz' }))
+            .toEqual({ steps: ['Qobuz', 'Heed Abacus'], status: 'stopped', format: '', rest: true });
+    });
+
+    it('takes the output the page knows better at rest: a Roon zone', () => {
+        expect(chainLine(box(), { source: 'Roon', output: 'digital' }).steps).toEqual(['Roon', 'digital']);
+    });
+
+    it('falls back on the flat output label, then on the source alone', () => {
+        expect(chainLine({ output_label: 'Heed Abacus' }, { source: 'Radio' }).steps).toEqual(['Radio', 'Heed Abacus']);
+        expect(chainLine({}, { source: 'Radio' }).steps).toEqual(['Radio']);
+    });
+
+    it('is null when there is nothing to name', () => {
+        expect(chainLine(null)).toBeNull();
+        expect(chainLine({})).toBeNull();
+    });
+
+    it('with something in the player and no path, names what the player names, in its state', () => {
+        // A path without labels is no path: "Stopped" would be said of music playing.
+        expect(chainLine(box({
+            playback_status: 'Paused', source_name: 'AirPlay', signal_path: [{ label: '' }],
+            format: { format: 'Lossy', codec: 'AAC', bitrate: '256kbps' },
+        }), { source: 'Radio' })).toEqual({ steps: ['AirPlay', 'Heed Abacus'], status: 'paused', format: 'AAC 256kbps', rest: false });
+        expect(chainLine(box({ playback_status: 'Playing' }), { source: 'Radio' }))
+            .toEqual({ steps: ['Radio', 'Heed Abacus'], status: 'playing', format: '', rest: false });
+    });
+
+    it('takes no name the player gives once it has stopped', () => {
+        expect(chainLine(box({ playback_status: 'Stopped', source_name: 'Roon' }), { source: 'Qobuz' }).steps)
+            .toEqual(['Qobuz', 'Heed Abacus']);
+    });
+});

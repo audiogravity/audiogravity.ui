@@ -1164,7 +1164,7 @@ export class AgNowPlayingFullscreen extends LitElement {
                         <div class="npfs-out-value-row">
                             <span class="npfs-out-value">${label}</span>
                             ${unreachable
-                                ? html`<span class="npfs-out-idle">Unreachable</span>`
+                                ? html`<span class="npfs-out-idle npfs-out-unreachable">Unreachable</span>`
                                 : idle ? html`<span class="npfs-out-idle">Stopped</span>` : nothing}
                             ${s?.output_connector
                                 ? html`<ag-connector-badge .connector=${s.output_connector}></ag-connector-badge>`

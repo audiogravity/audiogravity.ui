@@ -4,11 +4,13 @@
  *
  * - **This box** — the box's connectors (GET /steering/status), each named by the device it
  *   feeds (`target_device_label`: "Heed Abacus"), the connector under the name. The one
- *   the playing engine is set on is marked at rest (`current_devices`), not only while a
+ *   the playing engine is set on is framed at rest (`current_devices`), not only while a
  *   stream runs through it — unless a network speaker is the player's output: the box
- *   then plays nothing. A tap moves that engine to the connector
- *   (POST /steering/switch-output); for AG's own player (MPD), the core takes the music
- *   back from a network speaker first.
+ *   then plays nothing. It says PLAYING or PAUSED while that engine has something in the
+ *   player, and the others nothing: a word only when something happens (the library's
+ *   rule; READY, which every other connector said, is gone). A tap moves that engine to
+ *   the connector (POST /steering/switch-output); for AG's own player (MPD), the core
+ *   takes the music back from a network speaker first.
  * - **HQPlayer** and **Network speakers** — their cards, which stood at the bottom of the
  *   Sources tab: the rest of where AG's queue can play. Only chosen here: which HQPlayer,
  *   and the speakers the box knows, are found and forgotten in Manage
@@ -27,13 +29,15 @@
  *   the reader's pick after it (ag-library-page, `_outputsSourceId`).
  * @attr {string} zone-id - The Roon zone the player shows: checked among Roon's zones.
  * @attr {boolean} locked - The source is a Pro one (Roon, HQPlayer) on a Starter box: its
- *   outputs are Pro too — the core refuses the switch — so the padlock stands where READY
- *   stood, and a tap leads to the licence panel.
+ *   outputs are Pro too — the core refuses the switch — so each connector not chosen
+ *   carries a padlock, and a tap leads to the licence panel.
  * @attr {boolean} visible - Whether the tab is on screen. Shown again, it reads the
  *   connectors again — an engine's output may have been moved from elsewhere (the
  *   signal path's pills, another phone) — and has its cards read their state again: a
  *   speaker forgotten, an HQPlayer chosen from another device reach them by no event.
- * @prop {Array<object>} sources - `sources[]` of the player state: the kind of each source.
+ * @prop {Array<object>} sources - `sources[]` of the player state: the kind of each source,
+ *   and what each engine is doing (the chosen connector's PLAYING / PAUSED). The page
+ *   passes it anew with every state.
  *
  * @fires lib-source-change - Bubbles. detail: { sourceId, zoneId, zoneDisplayName, keepView: true }
  *   — a Roon zone was chosen; the page selects it, and stays on this tab.
@@ -53,7 +57,9 @@ import { showToast, showConfirm } from '../../ui-helpers.js';
 import { openLicensePanel, proState } from '../../license-tiers.js';
 import { LicenseController } from '../../core/LicenseController.js';
 import { subscribePlayerState } from '../../library-store.js';
-import { activeOutput, isNetworkSpeakerOutput, HQPLAYER_SOURCE_ID } from '../../player-utils.js';
+import {
+    activeOutput, isNetworkSpeakerOutput, sourceDiffusion, HQPLAYER_SOURCE_ID, MPD_SOURCE_ID,
+} from '../../player-utils.js';
 import { ROON_IDS, STEERING_ALIASES, SOURCE_ICONS } from '../library-constants.js';
 import { announceOutputChange } from '../molecules/network-speaker-rows.js';
 import { manageLink } from '../molecules/manage-link.js';
@@ -88,20 +94,27 @@ const CONNECTOR_ICONS = {
  * @param {string} sourceId - The source whose outputs are chosen.
  * @param {Array<{source_id: string, kind?: string, name?: string}>} [sources] - `sources[]`
  *   of the player state; empty until the page has received it.
- * @returns {{roon: true}|{roon: false, pending: true}|{roon: false, service: string, input: string, queue: boolean}}
+ * @returns {{roon: true}|{roon: false, pending: true}|{roon: false, service: string, input: string, queue: boolean, engine: string}}
  *   `pending` while the kinds are not known yet. For the connectors: the steering
- *   `service`; the name of the input they are for (`input`, '' for AG's queue); and
- *   whether the source is AG's queue (`queue`) — played by MPD or by HQPlayer, which a
- *   network speaker can play instead of the box.
+ *   `service`; the name of the input they are for (`input`, '' for AG's queue); whether
+ *   the source is AG's queue (`queue`) — played by MPD or by HQPlayer, which a network
+ *   speaker can play instead of the box; and the `source_id` of that engine's own entry
+ *   in `sources[]` (`engine`), which says whether it plays: MPD's for every catalogue,
+ *   whatever the content.
  */
 export function outputsFor(sourceId = '', sources = []) {
     const entry = sources.find(s => s.source_id === sourceId);
     if (ROON_IDS.has(sourceId) || entry?.kind === 'roon') return { roon: true };
     if (entry?.kind === 'input') {
         const own = sourceId.replace(/^src_/, '');
-        return { roon: false, service: STEERING_ALIASES[own] ?? own, input: entry.name || own, queue: false };
+        return {
+            roon: false, service: STEERING_ALIASES[own] ?? own, input: entry.name || own, queue: false,
+            engine: sourceId,
+        };
     }
-    if (sourceId === HQPLAYER_SOURCE_ID) return { roon: false, service: 'hqplayer', input: '', queue: true };
+    if (sourceId === HQPLAYER_SOURCE_ID) {
+        return { roon: false, service: 'hqplayer', input: '', queue: true, engine: HQPLAYER_SOURCE_ID };
+    }
     // The kinds not received yet — the tab opened from the full-screen player as the page
     // starts: what plays may be an input, and taken for AG's queue, a tap would move MPD
     // and let go of the network speaker playing that queue. The core always lists the
@@ -112,7 +125,7 @@ export function outputsFor(sourceId = '', sources = []) {
     if (sources.length === 0) return { roon: false, pending: true };
     // A catalogue — the library, a streaming service, the radio, a media server — or a
     // network speaker's handle: AG's queue, which MPD plays on the box.
-    return { roon: false, service: 'mpd', input: '', queue: true };
+    return { roon: false, service: 'mpd', input: '', queue: true, engine: MPD_SOURCE_ID };
 }
 
 export class AgLibraryOutputs extends LitElement {
@@ -208,6 +221,16 @@ export class AgLibraryOutputs extends LitElement {
     }
 
     /**
+     * What the engine the connectors steer is doing: read from its own entry in the
+     * player state (`outputsFor` names it), which the page passes with every state.
+     *
+     * @returns {'playing'|'paused'|''} '' at rest, and for Roon's zones.
+     */
+    get _diffusion() {
+        return sourceDiffusion(this.sources, this._offer.engine);
+    }
+
+    /**
      * Whether the engine the connectors steer plays on this one.
      *
      * Where the engine is set, read at rest (`current_devices`, under the service's own
@@ -268,7 +291,7 @@ export class AgLibraryOutputs extends LitElement {
             // Re-fetch the real state so the UI reflects what actually happened
             // (rollback to the previous output if the switch did not take). The output
             // asked for says SWITCHING until it has come back: the list stays on screen
-            // while it is read again, and cleared first, it put ACTIVE back on the
+            // while it is read again, and cleared first, it put the frame back on the
             // output left for the length of the read, then moved it again.
             await this._load();
             this._switching = null;
@@ -358,7 +381,8 @@ export class AgLibraryOutputs extends LitElement {
                 <div class="lib-hqp-header">
                     <span class="lib-src-lbl">HQPlayer</span>
                 </div>
-                <ag-hqplayer-output></ag-hqplayer-output>
+                <ag-hqplayer-output
+                    .diffusion=${sourceDiffusion(this.sources, HQPLAYER_SOURCE_ID)}></ag-hqplayer-output>
             </div>
         `;
     }
@@ -404,13 +428,19 @@ export class AgLibraryOutputs extends LitElement {
         const desc       = device
             ? output.label
             : [output.connector?.toUpperCase(), output.alsa_card_name].filter(Boolean).join(' · ');
+        // A word only while something happens through it: the engine has something in
+        // the player, through the connector it is set on. At rest the frame says which
+        // one is chosen, and the others have nothing to say.
+        const diffusion  = isActive ? this._diffusion : '';
         const badge      = isSwitching
             ? html`<span class="lib-out-badge line">SWITCHING…</span>`
-            : isActive
-                ? html`<span class="lib-out-badge ok">ACTIVE</span>`
-                : this.locked
-                    ? html`<ag-pro-lock></ag-pro-lock>`
-                    : html`<span class="lib-out-badge line">READY</span>`;
+            : diffusion === 'playing'
+                ? html`<span class="lib-out-badge ok">PLAYING</span>`
+                : diffusion === 'paused'
+                    ? html`<span class="lib-out-badge line">PAUSED</span>`
+                    : this.locked && !isActive
+                        ? html`<ag-pro-lock></ag-pro-lock>`
+                        : nothing;
 
         return html`
             <div

@@ -257,9 +257,49 @@ describe('_withStatus — the status is derived, never stored', () => {
         expect(bare()._withStatus(node, new Set())).toMatchObject(node);
     });
 
+    it('marks a card paused when every entry naming it is', () => {
+        const el = bare();
+        const playing = new Set(['src_qobuz', 'src_radio']);
+        const paused = new Set(['src_qobuz']);
+        expect(el._withStatus({ id: 'src_qobuz' }, playing, paused).status).toBe('paused');
+        expect(el._withStatus({ id: 'src_radio' }, playing, paused).status).toBe('active');
+        // Paused is said of a card in the player only.
+        expect(el._withStatus({ id: 'src_mpd' }, playing, new Set(['src_mpd'])).status).toBe('');
+    });
+
     it('reads the key back as a set, so a quiet tick re-renders nothing', () => {
         expect([...bare('a\nb')._playingIds].sort()).toEqual(['a', 'b']);
         expect(bare('')._playingIds.size).toBe(0);
+    });
+});
+
+describe('_pausedKeyFrom — in the player, paused', () => {
+    // The core marks an entry `playing` for Playing and Paused alike: Sources said
+    // "Active" of Roon paused (seen on the dev box, 2026-12-19).
+    const entry = (id, status, extra = {}) => ({
+        source_id: id, kind: 'library', playing: true, playback_status: status, content_source_id: id, ...extra,
+    });
+    const paused = (sources) => {
+        const key = bare()._pausedKeyFrom({ sources });
+        return key ? key.split('\n') : [];
+    };
+
+    it('names a source whose entry is paused, by its content', () => {
+        expect(paused([entry('src_mono-sgen', 'Paused')])).toEqual(['src_mono-sgen']);
+        expect(paused([entry('src_mpd', 'Paused', { content_source_id: 'src_qobuz' })])).toEqual(['src_qobuz']);
+    });
+
+    it('names none that plays on another engine at the same time: one playing is enough', () => {
+        expect(paused([
+            entry('src_mpd', 'Paused', { content_source_id: 'src_qobuz' }),
+            entry('src_hqplayer', 'Playing', { content_source_id: 'src_qobuz' }),
+        ])).toEqual([]);
+    });
+
+    it('names none that is not in the player', () => {
+        expect(paused([entry('src_mpd', 'Paused', { playing: false })])).toEqual([]);
+        expect(paused([entry('src_mpd', 'Playing')])).toEqual([]);
+        expect(paused([])).toEqual([]);
     });
 });
 
@@ -323,7 +363,8 @@ describe('the list follows the live stream', () => {
     function screen() {
         const el = Object.create(AgLibrarySources.prototype);
         for (const [k, v] of Object.entries({
-            _nodes: [], _sourcesKey: '', _liveSources: false, _playingKey: '', _loading: false, _error: null,
+            _nodes: [], _sourcesKey: '', _liveSources: false, _playingKey: '', _pausedKey: '', _loading: false,
+            _error: null,
         })) Object.defineProperty(el, k, { value: v, writable: true });
         return el;
     }
@@ -476,8 +517,11 @@ describe('AgLibrarySources — the Pro sections on each edition', () => {
         const drawn = flat(el._renderUpnpServers(new Set([MINIM.id])));
         expect(drawn).toContain('MinimServer[pi]');
         expect(drawn).toContain('10.0.0.42:9791');
-        expect(drawn).toContain('label=Active');
-        expect(flat(el._renderUpnpServers(new Set()))).toContain('label=Online');
+        // A word only while it plays: "Online" was said of every server known, unchecked.
+        expect(drawn).toMatch(/state=up\s+label=Playing/);
+        expect(flat(el._renderUpnpServers(new Set([MINIM.id]), new Set([MINIM.id]))))
+            .toMatch(/state=down\s+label=Paused/);
+        expect(flat(el._renderUpnpServers(new Set()))).not.toContain('ag-status-indicator');
         // A tap on the row itself: _selectUpnpServer called by hand proved nothing of it.
         const [row] = el._renderUpnpServers(new Set()).values.find(Array.isArray);
         row.values[row.strings.findIndex(s => s.trimEnd().endsWith('@click='))]();
@@ -555,6 +599,35 @@ describe('the screen read again after a connection changed', () => {
                             'ag-airplay-renderer-card', 'Audio Output', 'HQPlayer']) {
             expect(drawn).not.toContain(part);
         }
+    });
+
+    it('names the source chosen "Selected source", and puts what the box receives last', () => {
+        // "Active source" said of the one browsed, playing or not. The inputs stood in the
+        // middle of the list; nothing is browsed on this side of them.
+        const airplay = AgLibrarySources.toNode({
+            source_id: 'src_shairport-sync', name: 'AirPlay', kind: 'input', protocol: 'mpris', running: false,
+        });
+        const radio = AgLibrarySources.toNode({ source_id: 'src_radio', name: 'Radio', kind: 'radio', protocol: 'radio' });
+        const drawn = flat(screenWith({
+            _loading: false, _nodes: [LIBRARY, airplay, radio], _license: { status: 'lifetime', pro: true },
+        }).render());
+        expect(drawn).not.toContain('Active source');
+        const at = (text) => drawn.indexOf(text);
+        expect(at('Selected source')).toBeGreaterThan(-1);
+        expect(at('Selected source')).toBeLessThan(at('Other sources'));
+        expect(at('Other sources')).toBeLessThan(at('UPnP servers'));
+        expect(at('UPnP servers')).toBeLessThan(at('Received by the box'));
+        // One card after the title — the input's —; before it the library's, the radio's
+        // and the three streaming services' to sign in to.
+        const after = drawn.slice(at('Received by the box'));
+        expect(after).toContain('<div class="lib-src-inputs">');
+        expect(after.match(/<ag-library-source-card/g)).toHaveLength(1);
+        expect(drawn.slice(0, at('Received by the box')).match(/<ag-library-source-card/g)).toHaveLength(5);
+    });
+
+    it('leaves out "Received by the box" when the box receives nothing', () => {
+        const drawn = flat(screenWith({ _loading: false, _nodes: [LIBRARY] }).render());
+        expect(drawn).not.toContain('Received by the box');
     });
 
     it('hands the active card the zone to name, and no zone to choose', () => {

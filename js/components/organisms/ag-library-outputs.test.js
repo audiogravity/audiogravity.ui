@@ -5,7 +5,8 @@
  * failures, re-fetch the real state, and guard against redundant clicks. And the Outputs
  * tab it became: the engine the connectors steer read from the source's kind, never from
  * the text of its id, and nothing steered before those kinds have come; the connector an
- * engine is set on marked at rest — HQPlayer's only where the core says it plays; a
+ * engine is set on marked at rest — HQPlayer's only where the core says it plays —, and
+ * saying PLAYING or PAUSED only while that engine has something in the player; a
  * connector of the box named by the device it feeds; Roon's zones for Roon; HQPlayer and
  * the network speakers for AG's queue only — read again, with the connectors, each time
  * the tab comes back on screen.
@@ -56,6 +57,17 @@ const SOURCES = [
     { source_id: 'src_mono-sgen', name: 'Roon', kind: 'roon' },
     { source_id: 'src_shairport-sync', name: 'AirPlay', kind: 'input' },
     { source_id: 'src_upmpdcli', name: 'UPnP Bridge', kind: 'input' },
+];
+
+/**
+ * The sources of a player state where one engine has something in the player.
+ * @param {string} id - The engine's `source_id`.
+ * @param {string} status - Its `playback_status`.
+ * @returns {Array<object>}
+ */
+const withStatus = (id, status) => [
+    ...SOURCES.map(s => (s.source_id === id ? { ...s, playing: true, playback_status: status } : s)),
+    ...(SOURCES.some(s => s.source_id === id) ? [] : [{ source_id: id, playing: true, playback_status: status }]),
 ];
 
 /** A licence with Pro, as /license/status answers it. */
@@ -181,18 +193,22 @@ describe('the engine the connectors steer, read from the source\'s kind', () => 
     it.each([
         ['src_mpd'], ['src_qobuz'], ['src_radio'], ['upnp:uuid:minim'], ['upnp_renderer'], [''],
     ])('AG\'s queue (%s) plays over MPD', (id) => {
-        expect(outputsFor(id, SOURCES)).toEqual({ roon: false, service: 'mpd', input: '', queue: true });
+        expect(outputsFor(id, SOURCES))
+            .toEqual({ roon: false, service: 'mpd', input: '', queue: true, engine: 'src_mpd' });
     });
 
     it('an input steers its own receiver, by its steering name, and is named', () => {
-        expect(outputsFor('src_shairport-sync', SOURCES))
-            .toEqual({ roon: false, service: 'airplay', input: 'AirPlay', queue: false });
-        expect(outputsFor('src_upmpdcli', SOURCES))
-            .toEqual({ roon: false, service: 'upmpdcli', input: 'UPnP Bridge', queue: false });
+        expect(outputsFor('src_shairport-sync', SOURCES)).toEqual({
+            roon: false, service: 'airplay', input: 'AirPlay', queue: false, engine: 'src_shairport-sync',
+        });
+        expect(outputsFor('src_upmpdcli', SOURCES)).toEqual({
+            roon: false, service: 'upmpdcli', input: 'UPnP Bridge', queue: false, engine: 'src_upmpdcli',
+        });
     });
 
     it('HQPlayer as the output steers HQPlayer, and is AG\'s queue', () => {
-        expect(outputsFor('src_hqplayer', SOURCES)).toEqual({ roon: false, service: 'hqplayer', input: '', queue: true });
+        expect(outputsFor('src_hqplayer', SOURCES))
+            .toEqual({ roon: false, service: 'hqplayer', input: '', queue: true, engine: 'src_hqplayer' });
     });
 
     it('Roon is offered its zones, whichever id names it', () => {
@@ -209,7 +225,8 @@ describe('the engine the connectors steer, read from the source\'s kind', () => 
 
     it('knows Roon and HQPlayer by their ids, before the kinds come', () => {
         expect(outputsFor('src_mono-sgen', [])).toEqual({ roon: true });
-        expect(outputsFor('src_hqplayer', [])).toEqual({ roon: false, service: 'hqplayer', input: '', queue: true });
+        expect(outputsFor('src_hqplayer', []))
+            .toEqual({ roon: false, service: 'hqplayer', input: '', queue: true, engine: 'src_hqplayer' });
     });
 
     it('posts the service of a streaming source as MPD\'s', async () => {
@@ -245,15 +262,17 @@ describe('This box: the connectors', () => {
         expect(out).toContain('<div class="lib-out-desc">ANALOG · PCH</div>');
     });
 
-    it('marks the connector MPD is set on at rest, not only while a stream runs', () => {
-        // ACTIVE meant a PCM RUNNING: at rest, every connector said READY.
+    it('frames the connector MPD is set on at rest, not only while a stream runs, with no word', () => {
+        // ACTIVE meant a PCM RUNNING: at rest, every connector said READY. Now the frame
+        // says which one is chosen, and a word comes only while something plays.
         const el = makeEl({
             _outputs: [ANALOG, OPTICAL],
             _currentDevices: { mpd: 'hw:CARD=PCH,DEV=1', airplay: 'hw:CARD=PCH,DEV=0' },
         });
         const [analog, optical] = cards(el);
-        expect(optical).toContain('ACTIVE');
-        expect(analog).toContain('READY');
+        expect(optical.startsWith(' active')).toBe(true);
+        expect(analog.startsWith(' active')).toBe(false);
+        for (const card of [analog, optical]) expect(card).not.toContain('lib-out-badge');
         expect(el._isSelected(OPTICAL)).toBe(true);
     });
 
@@ -295,8 +314,11 @@ describe('This box: the connectors', () => {
         apiPost.mockResolvedValue({ success: true });
         const el = makeEl({
             _outputs: [OPTICAL], _currentDevices: { mpd: 'hw:CARD=PCH,DEV=1' }, _speakerPlays: true,
+            // MPD's entry says what the speaker plays: the box's connector plays none of it.
+            sources: withStatus('src_mpd', 'Playing'),
         });
-        expect(cards(el)[0]).toContain('READY');
+        expect(cards(el)[0].startsWith(' active')).toBe(false);
+        expect(cards(el)[0]).not.toContain('lib-out-badge');
         await el._activate(OPTICAL);   // the connector MPD is set on: the box plays again
         expect(apiPost).toHaveBeenCalledWith('/steering/switch-output', { service: 'mpd', output: 'toslink' });
     });
@@ -358,11 +380,65 @@ describe('This box: the connectors', () => {
     });
 });
 
+describe('the word of the connector chosen: only while something plays through it', () => {
+    // The library's rule: a word only when something happens. ACTIVE said "chosen",
+    // playing or not, and READY was said of every other connector.
+    const USB = { id: 'usb', label: 'USB', connector: 'usb', system_device_id: 'hw:1', active: false };
+    const OPT = { id: 'toslink', label: 'Optical', connector: 'toslink', system_device_id: 'hw:2', active: false };
+    const cards = (el) => flat(el.render()).split('class="lib-out-card').slice(1);
+    const onMpd = { _outputs: [USB, OPT], _currentDevices: { mpd: 'hw:2', airplay: 'hw:1' } };
+
+    it('says PLAYING on the connector MPD is set on while MPD plays, and nothing on the others', () => {
+        const [usb, opt] = cards(makeEl({ ...onMpd, sourceId: 'src_qobuz', sources: withStatus('src_mpd', 'Playing') }));
+        expect(opt).toContain('<span class="lib-out-badge ok">PLAYING</span>');
+        expect(usb).not.toContain('lib-out-badge');
+    });
+
+    it('says PAUSED there while MPD is paused', () => {
+        const [usb, opt] = cards(makeEl({ ...onMpd, sources: withStatus('src_mpd', 'Paused') }));
+        expect(opt).toContain('<span class="lib-out-badge line">PAUSED</span>');
+        expect(usb).not.toContain('lib-out-badge');
+    });
+
+    it('says nothing while another engine plays: AirPlay on the box is not AG\'s queue', () => {
+        const out = flat(makeEl({ ...onMpd, sources: withStatus('src_shairport-sync', 'Playing') }).render());
+        expect(out).not.toContain('lib-out-badge');
+    });
+
+    it('says nothing of a stopped engine, nor of an entry that names no state', () => {
+        expect(flat(makeEl({ ...onMpd, sources: withStatus('src_mpd', 'Stopped') }).render()))
+            .not.toContain('lib-out-badge');
+        expect(flat(makeEl({ ...onMpd, sources: withStatus('src_mpd', null) }).render()))
+            .not.toContain('lib-out-badge');
+    });
+
+    it('says PLAYING on an input\'s own connector while it receives', () => {
+        const [usb, opt] = cards(makeEl({
+            ...onMpd, sourceId: 'src_shairport-sync', sources: withStatus('src_shairport-sync', 'Playing'),
+        }));
+        expect(usb).toContain('PLAYING');
+        expect(opt).not.toContain('lib-out-badge');
+    });
+
+    it('says SWITCHING on the connector asked for, whatever plays', () => {
+        const [usb, opt] = cards(makeEl({ ...onMpd, _switching: 'usb', sources: withStatus('src_mpd', 'Playing') }));
+        expect(usb).toContain('SWITCHING…');
+        expect(opt).toContain('PLAYING');
+    });
+
+    it('hands HQPlayer\'s card what HQPlayer is doing', () => {
+        const values = (el) => flat(el._renderHqplayer());
+        expect(values(makeEl({ sources: withStatus('src_hqplayer', 'Paused') }))).toContain('.diffusion=paused');
+        expect(values(makeEl({ sources: withStatus('src_hqplayer', 'Playing') }))).toContain('.diffusion=playing');
+        expect(values(makeEl())).toMatch(/\.diffusion=><\/ag-hqplayer-output>/);
+    });
+});
+
 describe('what the tab holds besides the box', () => {
     it('AG\'s queue: HQPlayer and the network speakers, moved from the Sources tab', () => {
         const out = flat(makeEl().render());
         expect(out).toContain('This box');
-        expect(out).toContain('<ag-hqplayer-output>');
+        expect(out).toContain('<ag-hqplayer-output');
         expect(out).toContain('Network speakers');
         // The speakers the box knows, to choose from: found and forgotten in Manage.
         expect(out).toContain('<ag-upnp-renderer-card mode="choose">');
@@ -400,7 +476,7 @@ describe('what the tab holds besides the box', () => {
 
     it('an input: its connectors only — a speaker plays AG\'s queue, not what a phone sends', () => {
         const out = flat(makeEl({ sourceId: 'src_shairport-sync' }).render());
-        expect(out).not.toContain('<ag-hqplayer-output>');
+        expect(out).not.toContain('<ag-hqplayer-output');
         expect(out).not.toContain('Network speakers');
     });
 
@@ -452,12 +528,22 @@ describe('the outputs of a Pro source on a Starter box', () => {
         expect(el._switching).toBe(null);
     });
 
-    it('puts the padlock where READY stood, and keeps ACTIVE', () => {
+    it('puts a padlock on each connector not chosen, none on the chosen one', () => {
         const el = makeEl({ locked: true, _outputs: OUTPUTS });
-        const out = flat(el.render());
-        expect(out).toContain('<ag-pro-lock></ag-pro-lock>');
-        expect(out).toContain('ACTIVE');
-        expect(out).not.toContain('READY');
+        const [usb, optical] = flat(el.render()).split('class="lib-out-card').slice(1);
+        expect(usb).not.toContain('<ag-pro-lock>');
+        expect(optical).toContain('<ag-pro-lock></ag-pro-lock>');
+    });
+
+    it('says PLAYING on the chosen one, padlocked or not, while its engine plays', () => {
+        const el = makeEl({
+            sourceId: 'src_hqplayer', locked: true, _outputs: OUTPUTS,
+            sources: withStatus('src_hqplayer', 'Playing'),
+        });
+        const [usb, optical] = flat(el.render()).split('class="lib-out-card').slice(1);
+        expect(usb).toContain('PLAYING');
+        expect(optical).not.toContain('PLAYING');
+        expect(optical).toContain('<ag-pro-lock></ag-pro-lock>');
     });
 
     it('gives the cards that show the padlock the Pro tint, not the active one', () => {
@@ -467,9 +553,9 @@ describe('the outputs of a Pro source on a Starter box', () => {
         expect(cards[1]).toContain('lib-out-card--locked');       // Optical, padlocked
     });
 
-    it('shows READY and no padlock when the source is free', () => {
+    it('shows no padlock, and no word at rest, when the source is free', () => {
         const out = flat(makeEl({ locked: false, _outputs: OUTPUTS }).render());
-        expect(out).toContain('READY');
+        expect(out).not.toContain('lib-out-badge');
         expect(out).not.toContain('<ag-pro-lock>');
     });
 
@@ -520,8 +606,8 @@ describe('before the sources\' kinds have come', () => {
 
 describe('the output asked for, while the list is read again', () => {
     // The list stays on screen now: cleared before the read, the switching mark gave
-    // ACTIVE back to the output left for the length of the read.
-    it('says SWITCHING until the list has come back, and READY nowhere meanwhile', async () => {
+    // ACTIVE — the frame now — back to the output left for the length of the read.
+    it('says SWITCHING until the list has come back', async () => {
         apiPost.mockResolvedValue({ success: true });
         let answer;
         apiGet.mockReturnValue(new Promise((resolve) => { answer = resolve; }));

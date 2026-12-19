@@ -21,8 +21,8 @@ const getRoonZones = vi.fn();
 vi.mock('../../library-store.js', () => ({ getRoonZones: (...a) => getRoonZones(...a) }));
 vi.mock('./ag-roon-status.js', () => ({}));
 
-import { AgRoonZoneList } from './ag-roon-zone-list.js';
-import { flat } from '../../test-utils.js';
+import { AgRoonZoneList, zoneStateWord } from './ag-roon-zone-list.js';
+import { flat, readStylesheet, cssRuleBody } from '../../test-utils.js';
 
 const ZONES = [
     { zone_id: 'z1', display_name: 'Living room', state: 'playing' },
@@ -49,10 +49,30 @@ describe('the zones', () => {
         expect(rows[1]).toContain('aria-current=true');
     });
 
-    it('says the state of each zone', () => {
+    it('says the state of each zone in the library\'s words', () => {
         const out = flat(makeEl({ _zones: ZONES }).render());
-        expect(out).toContain('<span class="lib-zone-state">playing</span>');
-        expect(out).toContain('<span class="lib-zone-state">paused</span>');
+        expect(out).toMatch(/<span class="lib-zone-state[^"]*">Playing<\/span>/);
+        expect(out).toMatch(/<span class="lib-zone-state[^"]*">Paused<\/span>/);
+    });
+
+    it('marks only the zone the sound goes through as playing, for its green', () => {
+        const out = flat(makeEl({ _zones: [...ZONES,
+            { zone_id: 'z4', display_name: 'Kitchen', state: 'loading' }] }).render());
+        expect(out).toContain('<span class="lib-zone-state playing">Playing</span>');
+        expect(out).toMatch(/<span class="lib-zone-state\s*">Paused<\/span>/);
+        expect(out).toMatch(/<span class="lib-zone-state\s*">Loading…<\/span>/);
+    });
+
+    it('says nothing of a stopped zone: the check mark says which one is chosen', () => {
+        const out = flat(makeEl({ _zones: [{ zone_id: 'z3', display_name: 'Bedroom', state: 'stopped' }] }).render());
+        expect(out).toMatch(/<span class="lib-zone-state\s*"><\/span>/);
+        expect(out).not.toMatch(/stopped/i);
+    });
+
+    it('paints Playing green and leaves the other words grey', () => {
+        const css = readStylesheet('css', 'components', 'library-outputs.css');
+        expect(cssRuleBody(css, '.lib-zone-state.playing')).toMatch(/color:\s*var\(--color-success-text\)/);
+        expect(cssRuleBody(css, '.lib-zone-state')).toMatch(/color:\s*var\(--text-tertiary\)/);
     });
 
     it('draws each zone as a real button', () => {
@@ -172,5 +192,16 @@ describe('reading them', () => {
         el.load = vi.fn();
         el.connectedCallback();
         expect(el.load).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('zoneStateWord', () => {
+    // Roon's own states were shown raw: STOPPED, UNKNOWN, any state Roon may add.
+    it.each([
+        ['playing', 'Playing'], ['paused', 'Paused'], ['loading', 'Loading…'],
+        ['PLAYING', 'Playing'], ['stopped', ''], ['unknown', ''], ['buffering', ''],
+        [null, ''], [undefined, ''], ['', ''],
+    ])('%s reads as "%s"', (state, word) => {
+        expect(zoneStateWord(state)).toBe(word);
     });
 });

@@ -127,6 +127,7 @@ import './components/molecules/ag-playback-controls.js';
 import './components/molecules/ag-progress-bar.js';
 import './components/molecules/ag-format-strip.js';
 import './components/molecules/ag-library-source-card.js';
+import './components/molecules/ag-chain-line.js';
 import './components/molecules/ag-pro-lock-card.js';
 import './components/molecules/ag-stats-bars.js';
 import './components/molecules/ag-stats-headline.js';

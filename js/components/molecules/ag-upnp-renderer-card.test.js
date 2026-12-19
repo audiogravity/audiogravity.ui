@@ -6,7 +6,8 @@
  * - render(): the renderers, never the box's own outputs; as the card's mode wants them —
  *   the Outputs tab chooses (a tap plays there), Manage finds and forgets (search, swipe)
  * - Disconnect: the renderer deselected through its own route, no output of the box enabled
- * - _renderRendererRow(): active / idle / reachable / reconnecting
+ * - _renderRendererRow(): Playing / Paused / nothing at rest / Unreachable — a word only while
+ *   something happens or something stands in the way
  * - _renderScanSection(): empty / populated / filters out known renderers
  * - _activeId getter
  * - a swiped renderer is removed only once confirmed
@@ -274,21 +275,30 @@ describe('AgUpnpRendererCard._renderRendererRow()', () => {
         expect(str(el._renderRendererRow(baseRenderer))).toContain('music.#1');
     });
 
-    it('shows Active indicator when active and reachable', () => {
-        const el = makeEl({ _status: { transport_state: 'PLAYING' } });
+    it('says Playing, or Paused, while the selected renderer plays or is paused', () => {
         const r = { ...baseRenderer, active: true, reachable: true };
-        expect(str(el._renderRendererRow(r))).toContain('Active');
+        expect(str(makeEl({ _status: { transport_state: 'PLAYING' } })._renderRendererRow(r))).toContain('Playing');
+        expect(str(makeEl({ _status: { transport_state: 'PAUSED_PLAYBACK' } })._renderRendererRow(r)))
+            .toContain('Paused');
     });
 
-    it('shows Reconnecting indicator when active but not reachable', () => {
+    it('says nothing of the selected renderer at rest: its frame says it is chosen', () => {
+        const el = makeEl({ _status: { transport_state: 'STOPPED' } });
+        const r = { ...baseRenderer, active: true, reachable: true };
+        expect(str(el._renderRendererRow(r))).not.toContain('ag-status-indicator');
+    });
+
+    it('says Unreachable of the selected renderer the box no longer joins, in steady orange', () => {
         const el = makeEl();
         const r = { ...baseRenderer, active: true, reachable: false };
-        expect(str(el._renderRendererRow(r))).toContain('Reconnecting');
+        const row = str(el._renderRendererRow(r));
+        expect(row).toContain('Unreachable');
+        expect(row).toContain('warning');
     });
 
-    it('shows Idle indicator when not active', () => {
-        const el = makeEl();
-        expect(str(el._renderRendererRow(baseRenderer))).toContain('Idle');
+    it('says nothing of a renderer not selected', () => {
+        const el = makeEl({ _status: { transport_state: 'PLAYING' } });
+        expect(str(el._renderRendererRow(baseRenderer))).not.toContain('ag-status-indicator');
     });
 
     it('says nothing of whether a renderer not selected is on: the box does not know', () => {
@@ -326,10 +336,12 @@ describe('AgUpnpRendererCard._renderRendererRow()', () => {
         expect(str(el._renderRendererRow(baseRenderer))).toContain('Switching');
     });
 
-    it('shows transport state description when active', () => {
+    it('no longer writes its transport under the name: the word says it', () => {
         const el = makeEl({ _status: { transport_state: 'PLAYING' } });
         const r = { ...baseRenderer, active: true, reachable: true };
-        expect(str(el._renderRendererRow(r))).toContain('playing');
+        const out = str(el._renderRendererRow(r));
+        expect(out).not.toContain('lib-hqp-desc');
+        expect(out).not.toContain('playing');
     });
 });
 
@@ -413,7 +425,7 @@ describe('AgUpnpRendererCard._renderScanSection()', () => {
         const out = str(el._renderScanSection());
         expect(out).toContain('Not selectable');   // local info row present
         expect(out).toContain('Marantz');           // remote selectable row present
-        expect(out).toContain('Available');         // remote still connectable
+        expect(out).not.toContain('Available');     // the list is the search's result
     });
 });
 

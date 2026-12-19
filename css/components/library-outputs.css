@@ -106,7 +106,7 @@
     letter-spacing: 0.04em;
 
     /* A tag: a tint, no frame (components/badge.css). The card around it is what is
-       pressed; framed, ACTIVE and READY read as buttons of their own. */
+       pressed; framed, a badge (PLAYING, PAUSED…) reads as a button of its own. */
     border: 1px solid transparent;
     border-radius: var(--radius-sm);
     flex-shrink: 0;
@@ -173,4 +173,10 @@
     text-transform: uppercase;
     letter-spacing: 0.08em;
     color: var(--text-tertiary);
+}
+
+/* The sound goes through this zone: green, as the connector's PLAYING badge and the
+   chain line; Paused and Loading… keep the grey above. */
+.lib-zone-state.playing {
+    color: var(--color-success-text);
 }

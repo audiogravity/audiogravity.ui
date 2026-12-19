@@ -57,11 +57,19 @@ Radio.args = {
     active: false,
 };
 
+/* In the player, paused: "Paused" in grey — the green dot is the sound coming out. */
+export const RoonPaused = Template.bind({});
+RoonPaused.args = {
+    node: { id: 'src_mono-sgen', name: 'Roon', status: 'paused', kind: 'roon' },
+    active: true, zoneDisplayName: 'digital',
+};
+
 /*
- * An input diffusing. It IS a source — sound comes out of it — but it hides the
- * source behind it: what a phone pushes over AirPlay has an identity the box
- * cannot see. So there is no catalogue to open on this side, and a tap raises
- * the player instead of a grid.
+ * An input diffusing, drawn as a small tile of the "Received by the box" row at the
+ * bottom of Sources, two to a row. It IS a source — sound comes out of it — but it
+ * hides the source behind it: what a phone pushes over AirPlay has an identity the box
+ * cannot see. So there is no catalogue to open on this side, and a tap raises the
+ * player instead of a grid.
  */
 export const InputPlaying = Template.bind({});
 InputPlaying.args = {
@@ -69,7 +77,8 @@ InputPlaying.args = {
     active: false,
 };
 
-/* The same card at rest: it answers no tap at all, and shows no pointer. */
+/* The same tile at rest: no word — it works, and nothing happens —, it answers no tap
+ * at all, and shows no pointer. */
 export const InputIdle = Template.bind({});
 InputIdle.args = {
     node: { id: 'src_upmpdcli', name: 'UPnP Bridge', status: '', kind: 'input', running: true },
@@ -77,9 +86,29 @@ InputIdle.args = {
 };
 
 /* Its software stopped: "Off" rather than "Idle" — a phone does not see the box at
- * all. One not installed is left out by the core and has no card. */
+ * all —, and a chevron: a tap opens the Services tab on the tile where it is started
+ * (no chevron for a guest, whose tile has no START). One not installed is left out by
+ * the core and has no card. */
 export const InputOff = Template.bind({});
 InputOff.args = {
     node: { id: 'src_shairport-sync', name: 'AirPlay', status: '', kind: 'input', running: false },
     active: false,
+};
+
+/* The row as Sources draws it: two tiles side by side. */
+export const ReceivedByTheBox = {
+    render: () => {
+        const row = document.createElement('div');
+        row.className = 'lib-src-inputs';
+        row.style.maxWidth = '375px';
+        for (const node of [
+            { id: 'src_shairport-sync', name: 'AirPlay', status: '', kind: 'input', running: false },
+            { id: 'src_upmpdcli', name: 'UPnP Bridge', status: 'active', kind: 'input', running: true },
+        ]) {
+            const el = document.createElement('ag-library-source-card');
+            el.node = node;
+            row.appendChild(el);
+        }
+        return row;
+    },
 };

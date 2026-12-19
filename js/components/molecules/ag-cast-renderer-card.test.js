@@ -289,7 +289,9 @@ describe('AgCastRendererCard render', () => {
                             _status: { transport_state: 'PLAYING' }, _volume: 20 });
         const out = str(el.render());
         expect(out).toContain('Salon');
-        expect(out).toContain('playing');
+        // The selected speaker's word, and no longer its transport again under its name.
+        expect(out).toContain('Playing');
+        expect(out).not.toContain('playing');
         expect(out).toContain('Disconnect');
         expect(out).toContain('Bureau');
         expect(out).toContain('lib-rdr-row');

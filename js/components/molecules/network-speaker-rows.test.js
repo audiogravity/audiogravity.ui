@@ -13,7 +13,7 @@ vi.mock('./ag-volume-popover.js', () => ({}));
 
 import {
     AUDIO_OUTPUT_CHANGED, announceOutputChange, speakerRowState, speakerHeader,
-    activeSpeakerCard, inUseSpeakerCard, idleSpeakerCard, scanButton, noneFound,
+    activeSpeakerCard, inUseSpeakerCard, idleSpeakerCard, scanButton, noneFound, discoveredSpeakerCard,
 } from './network-speaker-rows.js';
 
 /** Whether a template binds anything a tap would call. */
@@ -31,19 +31,30 @@ function str(tpl) {
 }
 
 describe('speakerRowState', () => {
+    // The library's rule: a word only when something happens, or something stands in
+    // the way. The row said "Active" of the selected speaker, playing or not, its
+    // transport again in lowercase under the name, and "Idle" of every other.
     it.each([
+        [{ active: true, reachable: true, transportState: 'PLAYING' },
+         { state: 'up', label: 'Playing' }],
         [{ active: true, reachable: true, transportState: 'PAUSED_PLAYBACK' },
-         { desc: 'paused playback', state: 'up', label: 'Active' }],
-        [{ active: true, reachable: true, transportState: null },
-         { desc: 'idle', state: 'up', label: 'Active' }],
+         { state: 'down', label: 'Paused' }],
+        // A change of track keeps the word: without one there, "Playing" blinked off at
+        // every new track.
+        [{ active: true, reachable: true, transportState: 'TRANSITIONING' },
+         { state: 'up', label: 'Playing' }],
+        // At rest: the frame says it is the one chosen.
+        [{ active: true, reachable: true, transportState: 'STOPPED' }, { state: '', label: '' }],
+        [{ active: true, reachable: true, transportState: 'NO_MEDIA_PRESENT' }, { state: '', label: '' }],
+        [{ active: true, reachable: true, transportState: null }, { state: '', label: '' }],
+        // The full-screen player's word for a selected speaker the box no longer joins,
+        // in steady orange: nothing is under way, as the blinking orange would say.
         [{ active: true, reachable: false, transportState: 'PLAYING' },
-         { desc: 'reconnecting…', state: 'pending', label: 'Reconnecting' }],
+         { state: 'warning', label: 'Unreachable' }],
         // Not selected: nothing said of it. The core reports every speaker but the selected
         // one unreachable, on or not — "offline" was said of speakers playing next door.
-        [{ active: false, reachable: true, transportState: null },
-         { desc: '', state: 'down', label: 'Idle' }],
-        [{ active: false, reachable: false, transportState: 'PLAYING' },
-         { desc: '', state: 'down', label: 'Idle' }],
+        [{ active: false, reachable: true, transportState: null }, { state: '', label: '' }],
+        [{ active: false, reachable: false, transportState: 'PLAYING' }, { state: '', label: '' }],
     ])('%o reads as %o', (speaker, expected) => {
         expect(speakerRowState(speaker)).toEqual(expected);
     });
@@ -51,15 +62,28 @@ describe('speakerRowState', () => {
 
 describe('the rows', () => {
     it('a header names the speaker, or says it is switching', () => {
-        const row = { icon: '', name: 'Salon', desc: 'playing', state: 'up', label: 'Active' };
+        const row = { icon: '', name: 'Salon', desc: '', state: 'up', label: 'Playing' };
         expect(str(speakerHeader({ ...row, switching: false }))).toContain('Salon');
         expect(str(speakerHeader({ ...row, switching: true }))).toContain('Switching…');
     });
 
     it('a header has the line under the name only when there is something to say', () => {
-        const row = { icon: '', name: 'Salon', state: 'down', label: 'Idle', switching: false };
-        expect(str(speakerHeader({ ...row, desc: 'playing' }))).toContain('<div class="lib-hqp-desc">playing</div>');
+        const row = { icon: '', name: 'Salon', state: '', label: '', switching: false };
+        expect(str(speakerHeader({ ...row, desc: 'AirPlay 2' }))).toContain('<div class="lib-hqp-desc">AirPlay 2</div>');
         expect(str(speakerHeader({ ...row, desc: '' }))).not.toContain('<div class="lib-hqp-desc">');
+    });
+
+    it('a header has a status only when there is a word to say', () => {
+        const row = { icon: '', name: 'Salon', desc: '', switching: false };
+        expect(str(speakerHeader({ ...row, state: 'up', label: 'Playing' }))).toContain('<ag-status-indicator');
+        expect(str(speakerHeader({ ...row, state: '', label: '' }))).not.toContain('ag-status-indicator');
+    });
+
+    it('a speaker a search found carries no word: the list is the result of the search', () => {
+        const out = str(discoveredSpeakerCard({ icon: '', name: 'Salon', desc: 'Google Cast', onSelect: () => {} }));
+        expect(out).toContain('Salon');
+        expect(out).not.toContain('Available');
+        expect(out).not.toContain('ag-status-indicator');
     });
 
     it('the volume shows only for a reachable speaker that has one', () => {

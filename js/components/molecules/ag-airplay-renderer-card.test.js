@@ -100,7 +100,7 @@ describe('what a speaker asks for', () => {
         expect(speakerLine('AirPlay 2', { ...TV, access_granted: true }, false)).toBe('AirPlay 2');
         expect(speakerLine('AirPlay', BOX, true)).toBe('AirPlay · asks for a password · 192.0.2.88');
         expect(speakerLine('AirPlay', { access: 'unsupported' }, false)).toBe('AirPlay · not supported');
-        expect(speakerLine('playing', HOMEPOD, false)).toBe('playing');
+        expect(speakerLine('AirPlay 2', HOMEPOD, false)).toBe('AirPlay 2');
     });
 
     it('a speaker\'s AirPlay: AirPlay 2, or the first version', () => {
@@ -212,7 +212,11 @@ describe('AgAirPlayRendererCard render', () => {
                             _status: { transport_state: 'PLAYING' }, _volume: 20 });
         const out = str(el.render());
         expect(out).toContain('Kitchen HomePod');
-        expect(out).toContain('playing');
+        // The selected speaker's word; its AirPlay stays under its name, where its
+        // transport went in lowercase.
+        expect(out).toContain('Playing');
+        expect(out).not.toContain('playing');
+        expect(out).toContain('AirPlay 2</div>');
         expect(out).toContain('Disconnect');
         expect(out).toContain('AD TV');
         expect(out).toContain('AirPlay 2 · asks for a code');

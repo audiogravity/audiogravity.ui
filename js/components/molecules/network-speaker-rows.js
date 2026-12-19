@@ -36,29 +36,44 @@ export function announceOutputChange(sender = null) {
 }
 
 /**
- * What a known speaker's row says of it.
+ * What a known speaker's row says of it: a word only while something happens through it,
+ * or when something stands in the way — the library's rule.
  *
- * Nothing of a speaker that is not selected: the box follows the selected one alone,
- * so the core reports every other one unreachable, whether it is on or not — the rows
- * said "offline" under speakers playing in the next room. A card may say what else it
- * knows there (an AirPlay speaker's version).
+ * - The selected speaker, joined: "Playing" or "Paused", from its transport; nothing at
+ *   rest — its frame says it is the one chosen. A change of track (TRANSITIONING) keeps
+ *   "Playing": without a word there, it blinked off at every new track.
+ * - The selected speaker the box no longer joins: "Unreachable", the full-screen
+ *   player's word, in steady orange ('warning') as everywhere the library says it — not
+ *   the blinking orange of work under way, which "Reconnecting" had.
+ * - Any other: nothing. The box follows the selected one alone, so the core reports
+ *   every other one unreachable, whether it is on or not — the rows said "offline" under
+ *   speakers playing in the next room.
+ *
+ * The line under the name is the card's own (an AirPlay speaker's version). The
+ * transport no longer goes there in lowercase — "playing", "stopped", "idle": it said
+ * again what the word says, or what needs no word at rest.
+ *
  * @param {{active: boolean, reachable: boolean, transportState: ?string}} speaker
- * @returns {{desc: string, state: string, label: string}} The line under its name
- *   (empty for a speaker not selected), and its status indicator's state and label.
+ *   `transportState` in the speakers' common vocabulary, UPnP's: PLAYING,
+ *   PAUSED_PLAYBACK, TRANSITIONING, STOPPED, NO_MEDIA_PRESENT.
+ * @returns {{state: string, label: string}} Its status indicator's state and word; both
+ *   '' when there is nothing to say.
  */
 export function speakerRowState({ active, reachable, transportState }) {
-    const state = active && reachable ? 'up' : active && !reachable ? 'pending' : 'down';
-    const label = active && reachable ? 'Active' : active ? 'Reconnecting' : 'Idle';
-    const desc  = !active ? ''
-        : !reachable ? 'reconnecting…'
-        : transportState ? transportState.replace(/_/g, ' ').toLowerCase() : 'idle';
-    return { desc, state, label };
+    if (!active) return { state: '', label: '' };
+    if (!reachable) return { state: 'warning', label: 'Unreachable' };
+    if (transportState === 'PLAYING' || transportState === 'TRANSITIONING') {
+        return { state: 'up', label: 'Playing' };
+    }
+    if (transportState === 'PAUSED_PLAYBACK') return { state: 'down', label: 'Paused' };
+    return { state: '', label: '' };
 }
 
 /**
  * The header every speaker row shares: icon, name, line under it, status.
  * @param {{icon: object, name: string, desc: string, switching: boolean, state: string, label: string}} row
- *   An empty ``desc`` leaves the name alone, centred beside the icon.
+ *   An empty ``desc`` leaves the name alone, centred beside the icon; an empty ``label``
+ *   leaves out the status (speakerRowState).
  * @returns {import('lit').TemplateResult}
  */
 export function speakerHeader({ icon, name, desc, switching, state, label }) {
@@ -74,10 +89,12 @@ export function speakerHeader({ icon, name, desc, switching, state, label }) {
             </div>
             ${switching
                 ? html`<span class="lib-hqp-desc">Switching…</span>`
-                : html`<ag-status-indicator
-                        .state=${state}
-                        .label=${label}>
-                   </ag-status-indicator>`
+                : label
+                    ? html`<ag-status-indicator
+                            .state=${state}
+                            .label=${label}>
+                       </ag-status-indicator>`
+                    : nothing
             }
         </div>
     `;
@@ -178,7 +195,8 @@ export function scanButton({ scanning, label, onScan }) {
 }
 
 /**
- * A speaker the search found and that is not known yet: a tap selects it.
+ * A speaker the search found and that is not known yet: a tap selects it. No word: the
+ * list is the search's result — it said "Available" of each one it found.
  * @param {{icon: object, name: string, desc: string, onSelect: Function}} card
  * @returns {import('lit').TemplateResult}
  */
@@ -196,7 +214,6 @@ export function discoveredSpeakerCard({ icon, name, desc, onSelect }) {
                     <div class="lib-hqp-name">${name}</div>
                     <div class="lib-hqp-desc">${desc}</div>
                 </div>
-                <ag-status-indicator state="down" label="Available"></ag-status-indicator>
             </div>
         </div>
     `;

@@ -91,11 +91,11 @@ class AgCastRendererCard extends NetworkSpeakerCard {
     _renderSpeakerRow(speaker) {
         const { id, friendly_name, reachable, active } = speaker;
         const switching = this._switching === id;
-        const { desc, state, label } = speakerRowState({
+        const { state, label } = speakerRowState({
             active, reachable, transportState: active ? (this._status?.transport_state ?? null) : null,
         });
         const header = speakerHeader({
-            icon: iconSpeaker, name: friendly_name || id, desc, switching, state, label,
+            icon: iconSpeaker, name: friendly_name || id, desc: '', switching, state, label,
         });
         return this._speakerRow({
             id, header, active, reachable, onSelect: () => this._select(speaker),

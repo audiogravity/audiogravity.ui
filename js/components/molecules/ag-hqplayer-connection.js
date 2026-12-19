@@ -11,7 +11,8 @@
  *
  * - **None chosen**: "Scan network" lists the HQPlayers of the local subnet, a tap
  *   chooses one (PUT /hqplayer/connection); an address can be typed for one on another,
- *   routable subnet, which the scan does not reach.
+ *   routable subnet, which the scan does not reach. The ones found carry no word: the
+ *   list is the search's result.
  * - **One on the network chosen**: its name and address, and Forget
  *   (DELETE /hqplayer/connection — the core stops it first: its NAA holds the box's
  *   sound card until then).
@@ -34,7 +35,6 @@ import { apiGet, apiPut, apiDelete } from '../../api.js';
 import { showToast } from '../../ui-helpers.js';
 import { iconWifi, iconExternalLink } from '../../ag-icons.js';
 import { HqplayerCard } from './hqplayer-card.js';
-import '../atoms/ag-status-indicator.js';
 
 /** HQPlayer's control port: the only one it listens on, for a typed address too. */
 const HQPLAYER_PORT = 4321;
@@ -176,7 +176,6 @@ class AgHqplayerConnection extends HqplayerCard {
                                     ${inst.active_mode ? ` · ${inst.active_mode}` : ''}
                                 </div>
                             </div>
-                            <ag-status-indicator state="down" label="Available"></ag-status-indicator>
                         </div>
                     </div>
                 `)}

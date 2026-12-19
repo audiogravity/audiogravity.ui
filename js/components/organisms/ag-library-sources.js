@@ -14,6 +14,12 @@
  * the page's (GET /api/library/upnp-known-servers), read again whenever Manage changes
  * them.
  *
+ * What the box receives — AirPlay, the UPnP Bridge — comes last, under "Received by the
+ * box", as small tiles: nothing is browsed on this side of them. A card says "Playing" or
+ * "Paused" while its source diffuses and nothing at rest; the source chosen is the one
+ * framed under "Selected source". The line above the list, which names what is in the
+ * player from where to where, is the page's (ag-chain-line).
+ *
  * On a Starter box the Pro sources keep their card behind a padlock — the streaming
  * services not signed in included — and the media servers show what they offer instead of
  * calling routes the core refuses: nothing at all until the licence is read.
@@ -57,6 +63,7 @@ export class AgLibrarySources extends LitElement {
         _nodes:          { state: true },
         _loading:        { state: true },
         _playingKey:     { state: true },
+        _pausedKey:      { state: true },
         _license:        { state: true },
     };
 
@@ -71,6 +78,7 @@ export class AgLibrarySources extends LitElement {
         this._nodes          = [];
         this._loading        = false;
         this._playingKey     = '';
+        this._pausedKey      = '';
         /** Keeps `_license`: the box's licence (/license/status) as ag-tabs read it, null until read. */
         this._licenseCtl     = new LicenseController(this);
         this._sourcesKey     = '';
@@ -86,6 +94,7 @@ export class AgLibrarySources extends LitElement {
         // subscription is multiplexed with the page's, not a second stream.
         this._unsubscribeState = subscribePlayerState((state) => {
             this._playingKey = this._playingKeyFrom(state);
+            this._pausedKey = this._pausedKeyFrom(state);
             this._adoptSources(state);
         });
     }
@@ -166,6 +175,32 @@ export class AgLibrarySources extends LitElement {
     }
 
     /**
+     * Build the key naming the sources that diffuse paused: every entry naming one is
+     * paused. The core marks an entry `playing` for both Playing and Paused (what is in
+     * the player); its `playback_status` tells them apart. One entry playing is enough
+     * for its source to read "Playing" — two engines can carry one source at a time.
+     *
+     * @param {object} state - PlayerState, from the snapshot or the SSE stream.
+     * @returns {string} Newline-joined source ids, sorted; '' when none is paused.
+     */
+    _pausedKeyFrom(state) {
+        const paused = new Set();
+        const playing = new Set();
+        for (const src of state?.sources ?? []) {
+            if (!src.playing) continue;
+            const id = this._contentSourceOf(src);
+            if (!id) continue;
+            (src.playback_status === 'Paused' ? paused : playing).add(id);
+        }
+        return [...paused].filter(id => !playing.has(id)).sort().join('\n');
+    }
+
+    /** @returns {Set<string>} The sources diffusing paused right now. */
+    get _pausedIds() {
+        return new Set(this._pausedKey ? this._pausedKey.split('\n') : []);
+    }
+
+    /**
      * Read the source list from the player state.
      *
      * @param {object} [opts]
@@ -177,6 +212,7 @@ export class AgLibrarySources extends LitElement {
         await loadWithState(this, async () => {
             const state = await getSnapshot({ force });
             this._playingKey = this._playingKeyFrom(state);
+            this._pausedKey = this._pausedKeyFrom(state);
             // A list already taken from the live stream is newer than a snapshot
             // served from the cache: the stream answers on mount, often before it.
             // A forced read follows a connection change and is fresh — it applies.
@@ -230,10 +266,13 @@ export class AgLibrarySources extends LitElement {
      *
      * @param {{id: string}} node - A source descriptor from `_nodes`.
      * @param {Set<string>} playing - The sources diffusing right now.
-     * @returns {object} The same descriptor plus its `status`.
+     * @param {Set<string>} [paused] - Those of them that are paused.
+     * @returns {object} The same descriptor plus its `status`: 'active' while it plays,
+     *   'paused', or '' at rest.
      */
-    _withStatus(node, playing) {
-        return { ...node, status: playing.has(node.id) ? 'active' : '' };
+    _withStatus(node, playing, paused = new Set()) {
+        const status = !playing.has(node.id) ? '' : paused.has(node.id) ? 'paused' : 'active';
+        return { ...node, status };
     }
 
     /**
@@ -325,9 +364,10 @@ export class AgLibrarySources extends LitElement {
      * leads to Manage, where they are searched for.
      *
      * @param {Set<string>} playing - Ids of the sources diffusing now.
+     * @param {Set<string>} [paused] - Those of them that are paused.
      * @returns {import('lit').TemplateResult|typeof nothing}
      */
-    _renderUpnpServers(playing) {
+    _renderUpnpServers(playing, paused = new Set()) {
         const state = proState(this._license);
         if (state === 'unknown') return nothing;
         if (state === 'locked') {
@@ -349,11 +389,11 @@ export class AgLibrarySources extends LitElement {
                 : servers.map(srv => html`
                     <div class="lib-src-card ${this.sourceId === srv.id ? 'active' : ''}"
                         @click=${() => this._selectUpnpServer(srv)}>
-                        ${upnpServerHeader(srv, html`
-                            <ag-status-indicator state="up"
-                                label=${playing.has(srv.id) ? 'Active' : 'Online'}
+                        ${upnpServerHeader(srv, playing.has(srv.id) ? html`
+                            <ag-status-indicator state=${paused.has(srv.id) ? 'down' : 'up'}
+                                label=${paused.has(srv.id) ? 'Paused' : 'Playing'}
                             ></ag-status-indicator>
-                        `)}
+                        ` : nothing)}
                     </div>
                 `)
             }
@@ -370,6 +410,7 @@ export class AgLibrarySources extends LitElement {
         // replaces is why the radio had no card at all: every source added to the
         // backend had to be remembered here too, and one was not.
         const playing = this._playingIds;
+        const paused = this._pausedIds;
         const { libSources, inputs } = this._splitByType(this._nodes);
         const active = libSources.filter(n => n.id === this.sourceId);
         const others = libSources.filter(n => n.id !== this.sourceId);
@@ -378,10 +419,10 @@ export class AgLibrarySources extends LitElement {
         return html`
             <div class="lib-src-list">
                 ${active.length > 0 ? html`
-                    <span class="lib-src-lbl">Active source</span>
+                    <span class="lib-src-lbl">Selected source</span>
                     ${active.map(n => html`
                         <ag-library-source-card
-                            .node=${this._withStatus(n, playing)}
+                            .node=${this._withStatus(n, playing, paused)}
                             ?active=${true}
                             ?locked=${isLockedSource(n, this._license)}
                             zone-display-name=${this.zoneDisplayName}
@@ -397,7 +438,7 @@ export class AgLibrarySources extends LitElement {
                     ? html`
                         ${others.map(n => html`
                             <ag-library-source-card
-                                .node=${this._withStatus(n, playing)}
+                                .node=${this._withStatus(n, playing, paused)}
                                 ?locked=${isLockedSource(n, this._license)}
                                 @source-select=${this._onSourceSelect}
                             ></ag-library-source-card>
@@ -414,17 +455,18 @@ export class AgLibrarySources extends LitElement {
                 }
                 <div style="height:6px"></div>
 
-                ${inputs.length > 0 ? html`
-                    <span class="lib-src-lbl">Inputs</span>
-                    ${inputs.map(n => html`
-                        <ag-library-source-card
-                            .node=${this._withStatus(n, playing)}
-                        ></ag-library-source-card>
-                    `)}
-                    <div style="height:6px"></div>
-                ` : nothing}
+                ${this._renderUpnpServers(playing, paused)}
 
-                ${this._renderUpnpServers(playing)}
+                ${inputs.length > 0 ? html`
+                    <span class="lib-src-lbl lib-src-inputs-lbl">Received by the box</span>
+                    <div class="lib-src-inputs">
+                        ${inputs.map(n => html`
+                            <ag-library-source-card
+                                .node=${this._withStatus(n, playing, paused)}
+                            ></ag-library-source-card>
+                        `)}
+                    </div>
+                ` : nothing}
 
                 <div style="height:12px"></div>
             </div>
