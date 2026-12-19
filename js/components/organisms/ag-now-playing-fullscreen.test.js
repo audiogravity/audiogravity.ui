@@ -1916,6 +1916,44 @@ describe('AgNowPlayingFullscreen — the output bar calls only a DAC the DAC', (
     });
 });
 
+describe('AgNowPlayingFullscreen — the output bar says Unreachable in steady orange, Stopped in grey', () => {
+    /** Render the whole player with this output selected and return the word beside its name. */
+    function word(output) {
+        const el = Object.create(AgNowPlayingFullscreen.prototype);
+        for (const [name, value] of Object.entries({
+            _open: true,
+            _state: { source_id: 'qobuz', playing: false, title: 'So What',
+                outputs: [output], active_output_id: output.id },
+            _nextTrack: null, _sources: [],
+        })) {
+            Object.defineProperty(el, name, { value, writable: true, configurable: true });
+        }
+        const host = document.createElement('div');
+        litRender(el.render(), host);
+        return host.querySelector('.npfs-output-bar .npfs-out-value-row .npfs-out-idle');
+    }
+    const speaker = { id: 'upnp:1', type: 'upnp_renderer', name: 'Living Room' };
+    const sheet = () => readStylesheet('css', 'components', 'now-playing-fullscreen.css');
+
+    it('marks a speaker that does not answer as unreachable', () => {
+        const el = word({ ...speaker, reachable: false });
+        expect(el.textContent.trim()).toBe('Unreachable');
+        expect(el.classList.contains('npfs-out-unreachable')).toBe(true);
+    });
+
+    it('leaves a stopped speaker the plain grey word', () => {
+        const el = word({ ...speaker, reachable: true, transport_state: 'STOPPED' });
+        expect(el.textContent.trim()).toBe('Stopped');
+        expect(el.classList.contains('npfs-out-unreachable')).toBe(false);
+    });
+
+    it('paints Unreachable in the warning text colour and keeps Stopped grey', () => {
+        expect(cssRuleBody(sheet(), '.npfs-out-idle.npfs-out-unreachable'))
+            .toMatch(/color:\s*var\(--color-warning-text\)/);
+        expect(cssRuleBody(sheet(), '.npfs-out-idle')).toMatch(/color:\s*var\(--text-tertiary\)/);
+    });
+});
+
 describe('AgNowPlayingFullscreen — a hop over the network in the signal path (issue #17)', () => {
     /** Render the whole player for a signal path and return its path line. */
     function pathLine(signalPath) {

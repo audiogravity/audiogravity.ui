@@ -41,6 +41,13 @@ export const NETWORK_SPEAKER_TYPES = new Set(['upnp_renderer', 'cast_renderer', 
 export const HQPLAYER_SOURCE_ID = 'src_hqplayer';
 
 /**
+ * The box's own player (MPD) in `sources[]`: the entry that carries AG's queue on the box
+ * — the library, a streaming service, the radio, a media server — whatever the content.
+ * @type {string}
+ */
+export const MPD_SOURCE_ID = 'src_mpd';
+
+/**
  * Transport drivers that manage DSD/volume in their own chain — mirrors the
  * backend `_NON_SOURCE_DRIVERS` set (modules/player/service.py: HQPlayer and
  * `SPEAKER_KINDS`): HQPlayer (own DSP chain) and a network speaker (its own
@@ -490,6 +497,120 @@ export function resolutionLabel(bits, rateHz) {
 export function isLiveStream(state) {
     if (typeof state?.live === 'boolean') return state.live;
     return state?.origin === 'radio' && !(Number(state?.duration) > 0);
+}
+
+/**
+ * A track's format in a few words, as the library's chain line writes it under the
+ * chain: "FLAC 24bit / 96kHz", "DSD128", "AAC 256kbps".
+ *
+ * Read from the FormatInfo the core builds (`_parse_format`): `format` holds the bit
+ * depth of a PCM track, the level of a DSD one, or "Lossy"; `sample_rate` and `codec`
+ * what they say. A lossy stream has no bit depth to give, so its bitrate stands in.
+ *
+ * @param {{format?: string|null, sample_rate?: string|null, bitrate?: string|null,
+ *   codec?: string|null}|null|undefined} fmt - FormatInfo.
+ * @returns {string} The words, or '' when the format is not known.
+ */
+export function formatLabel(fmt) {
+    if (!fmt) return '';
+    if (isDsd(fmt)) return fmt.format || fmt.codec || '';
+    if ((fmt.format || '').toUpperCase() === 'LOSSY') {
+        return [fmt.codec, fmt.bitrate].filter(Boolean).join(' ');
+    }
+    const resolution = [fmt.format, fmt.sample_rate].filter(Boolean).join(' / ');
+    return [fmt.codec, resolution].filter(Boolean).join(' ');
+}
+
+/**
+ * What one engine of the box is doing, by its entry in the player state's `sources[]`:
+ * the box's player (MPD_SOURCE_ID), HQPlayer (HQPLAYER_SOURCE_ID), an input.
+ *
+ * Read from the entry's own `playback_status`, not from `playing`: the core sets
+ * `playing` for Paused too — it means "in the player". Each entry carries its own state,
+ * so an engine is told apart from another that plays at the same time (AirPlay on one
+ * connector while the queue plays on another).
+ *
+ * @param {Array<{source_id?: string, playback_status?: string|null}>|null|undefined} sources
+ *   - `sources[]` of a PlayerState.
+ * @param {string} sourceId - The engine's `source_id`.
+ * @returns {'playing'|'paused'|''} '' when the entry is missing or plays nothing.
+ */
+export function sourceDiffusion(sources, sourceId) {
+    if (!sourceId) return '';
+    const status = (sources ?? []).find(s => s?.source_id === sourceId)?.playback_status;
+    if (status === 'Playing') return 'playing';
+    if (status === 'Paused') return 'paused';
+    return '';
+}
+
+/**
+ * The name the chain line gives HQPlayer when the sound goes through it and comes out
+ * further on. Its step carries the product's own name ("HQPlayer Desktop", "HQPlayer
+ * Embedded"): the line is read at a glance, and the full-screen player names it whole.
+ * @type {string}
+ */
+const HQPLAYER_STEP = 'HQPlayer';
+
+/**
+ * A step of the signal path that is HQPlayer's, or its NAA's: the core names them after
+ * the product ("HQPlayer Desktop"), the box's hqplayerd service, or "HQPlayer NAA".
+ * @type {RegExp}
+ */
+const HQPLAYER_LABEL = /hqplayer/i;
+
+/**
+ * What the library's chain line says: what is in the player, from where to where.
+ *
+ * The two ends of the signal path the core builds for the full-screen player (the
+ * source, then the DAC, the network speaker or the Roon zone the sound reaches), with
+ * HQPlayer in between when the sound goes through it — its step is the first of the
+ * middle ones that calls itself HQPlayer: an NAA after it may too. Not when the path
+ * starts with HQPlayer — no source named ahead of it —: it is already on the line. Then
+ * the player's state and the track's format.
+ *
+ * With nothing in the player, the core's state names no source and builds no path: the
+ * line names the source chosen in Sources and the output where the queue would play,
+ * as "stopped" — or "unreachable" when that output does not answer —, and is drawn at
+ * rest. With something in the player and no path, the source the player names, in its
+ * state.
+ *
+ * "Unreachable" is said of the output the box reports on only: at rest with a Roon zone
+ * named in its place, the box's outputs say nothing of that zone — the queue's speaker
+ * asleep made the line say "Roon → Living room · Unreachable" of a zone that answers.
+ *
+ * @param {object|null} state - PlayerState-like object.
+ * @param {object} [rest] - What to name when nothing is in the player.
+ * @param {string} [rest.source=''] - The source chosen in Sources.
+ * @param {string} [rest.output=''] - Where that source would play when the page knows
+ *   it better than the box's outputs do (a Roon zone); '' for the queue's output.
+ * @returns {{steps: string[], status: ('playing'|'paused'|'stopped'|'unreachable'),
+ *   format: string, rest: boolean}|null} The steps to name in order, the state, the
+ *   format ('' when unknown), and whether nothing is in the player — the line is then
+ *   greyed, whatever its word; null when there is nothing to name.
+ */
+export function chainLine(state, { source = '', output = '' } = {}) {
+    const status = state?.playback_status;
+    const inPlayer = status === 'Playing' || status === 'Paused';
+    // The output the box reports on is the one named, unless the page names another.
+    const ownOutput = inPlayer || !output;
+    const word = ownOutput && isOutputUnreachable(state) ? 'unreachable'
+        : !inPlayer ? 'stopped' : status === 'Paused' ? 'paused' : 'playing';
+    const path = (state?.signal_path ?? []).map(step => step?.label).filter(Boolean);
+    if (inPlayer && path.length > 0) {
+        const steps = [path[0]];
+        if (!HQPLAYER_LABEL.test(path[0]) && path.slice(1, -1).some(label => HQPLAYER_LABEL.test(label))) {
+            steps.push(HQPLAYER_STEP);
+        }
+        if (path.length > 1) steps.push(path[path.length - 1]);
+        return { steps, status: word, format: formatLabel(state.format), rest: false };
+    }
+    // Something in the player and no path to draw — a core that builds none — names the
+    // source the player says, not the one chosen, and where the player plays it.
+    const from = (inPlayer && state?.source_name) || source;
+    const end = (!inPlayer && output) || activeOutput(state)?.name || state?.output_label || '';
+    const steps = [from, end].filter(Boolean);
+    if (steps.length === 0) return null;
+    return { steps, status: word, format: inPlayer ? formatLabel(state?.format) : '', rest: !inPlayer };
 }
 
 /**

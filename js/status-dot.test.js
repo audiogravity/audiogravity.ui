@@ -70,6 +70,22 @@ describe('no status dot glows', () => {
         }
     });
 
+    it('is orange, steady and flat when what was chosen does not answer', () => {
+        // "Unreachable", the same everywhere the library says it (2026-12-19): the
+        // blinking orange is work under way, which an output that does not answer is not.
+        const css = read('css', 'components', 'status-indicator.css');
+        for (const selector of ['.service-state-dot.warning', '.profile-status-dot.warning']) {
+            const body = ruleBody(css, selector);
+            expect(body, `no rule for ${selector}`).toBeTruthy();
+            expect(body).toMatch(/background:\s*var\(--color-warning\)/);
+            expect(body, `${selector} glows`).not.toMatch(/box-shadow/);
+            expect(body, `${selector} blinks`).not.toMatch(/animation/);
+        }
+        for (const selector of ['.service-state-text.warning', '.profile-status-text.warning']) {
+            expect(ruleBody(css, selector)).toMatch(/color:\s*var\(--color-warning-text\)/);
+        }
+    });
+
     it('blinks by opacity alone', () => {
         const css = read('css', 'components', 'status-indicator.css');
         const frames = css.match(/@keyframes blinkSlow\s*\{([\s\S]*?\n)\}/);

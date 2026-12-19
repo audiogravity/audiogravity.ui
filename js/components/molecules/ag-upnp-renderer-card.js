@@ -124,11 +124,11 @@ class AgUpnpRendererCard extends NetworkSpeakerCard {
     _renderRendererRow(renderer) {
         const { udn, friendly_name, reachable, active } = renderer;
         const switching = this._switching === udn;
-        const { desc, state, label } = speakerRowState({
+        const { state, label } = speakerRowState({
             active, reachable, transportState: this._status?.transport_state ?? null,
         });
         const header = speakerHeader({
-            icon: iconCast, name: friendly_name || udn, desc, switching, state, label,
+            icon: iconCast, name: friendly_name || udn, desc: '', switching, state, label,
         });
         return this._speakerRow({
             id: udn, header, active, reachable,

@@ -36,6 +36,10 @@ import '../atoms/ag-status-indicator.js';
  * 2026-09-25, as a failed profile reads (`profileStatus` in ag-profile-card.js). A
  * unit systemd keeps restarting after a failure reaches the page as `failed` too.
  *
+ * BACKLOG: the tile's words (UP, IDLE) are not its filter's (RUNNING, STOPPED), nor the
+ * library's "Off" that leads here — audiogravity.ops/BACKLOG.md, "Services : la tuile dit
+ * UP / IDLE, son filtre RUNNING / STOPPED, la Library Off".
+ *
  * @param {string} state - The service's state as the core sends it.
  * @param {boolean} pending - An action on it awaits its outcome.
  * @returns {{statusClass: string, statusText: string}}

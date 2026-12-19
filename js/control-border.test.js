@@ -94,6 +94,8 @@ const NOT_CONTROLS = [
     ['css/components/library-outputs.css', '.lib-zone-row', 'the rule between Roon\'s zones in their framed list, not a button\'s edge'],
     ['css/audio-stack.css', '.ag-prov-card', 'a card that can be pressed: its words and layout tell it, as the Sources cards'],
     ['css/components/library-sources.css', '.lib-src-card', 'a Sources card, now a real button for a Pro feature (ag-pro-lock-card): a card that can be pressed, as the source cards beside it'],
+    ['css/components/library-sources.css', '.lib-src-input', 'an input\'s tile under "Received by the box": a card that can be pressed, framed as the source cards above it'],
+    ['css/components/chain-line.css', '.ag-cl-line', 'the chain line over Sources and Outputs: a card that can be pressed, framed as the cards under it'],
     ['css/config.css', '.config-editor', 'the code editor keeps its own look (user\'s choice, 2026-10-11)'],
 ];
 

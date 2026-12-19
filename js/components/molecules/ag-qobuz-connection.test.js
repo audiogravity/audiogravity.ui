@@ -24,6 +24,7 @@ import { apiGet, apiPost } from '../../api.js';
 import { showToast } from '../../ui-helpers.js';
 import { loadConnection } from '../utils-lit.js';
 import { AgQobuzConnection } from './ag-qobuz-connection.js';
+import { flat } from '../../test-utils.js';
 
 /** Read the description line for a connection state, without mounting. */
 function desc(connection) {
@@ -62,6 +63,25 @@ describe('AgQobuzConnection connected description', () => {
     it('names an unknown format id rather than hiding it', () => {
         expect(desc({ connected: true, subscription: 'Studio', format_id: 99,
                       has_subscription: true })).toBe('Studio · Format 99');
+    });
+});
+
+// The words of the Sources card, which says "Sign in" of a service not signed in yet:
+// the account card said "Connected" and offered "Connect".
+describe('AgQobuzConnection words', () => {
+    const card = (state) => Object.assign(Object.create(AgQobuzConnection.prototype), {
+        _connection: { connected: true, subscription: 'Studio', format_id: 27 }, _connecting: false,
+    }, state);
+
+    it('says "Signed in" of the account signed in', () => {
+        const out = flat(card()._renderConnected());
+        expect(out).toContain('label="Signed in"');
+        expect(out).not.toContain('Connected');
+    });
+
+    it('offers "Sign in", and says it is waiting once pressed', () => {
+        expect(flat(card()._renderDisconnected())).toMatch(/>\s*Sign in\s*</);
+        expect(flat(card({ _connecting: true })._renderDisconnected())).toContain('Waiting for login…');
     });
 });
 

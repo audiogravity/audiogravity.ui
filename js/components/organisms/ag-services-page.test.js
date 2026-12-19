@@ -44,6 +44,9 @@ import { apiGet } from '../../api.js';
 import { EventEmitter } from '../../common.js';
 import { showConfirm } from '../../ui-helpers.js';
 import { flat } from '../../test-utils.js';
+import {
+    SERVICE_FOCUS_EVENT, openServiceTile, peekServiceFocus, takeServiceFocus,
+} from '../../service-focus.js';
 
 
 function page(memoryUnavailable) {
@@ -431,5 +434,116 @@ describe('software this box cannot run has no tile', () => {
             : { state: 'active' }));
         const { servicesList } = await new AgServicesPage().servicesFetch.options.fetchFn();
         expect(servicesList.map(s => s.id)).toEqual(['mpd', 'roonserver']);
+    });
+});
+
+/**
+ * The tile a library input asked for (service-focus.js): an AirPlay switched off leads
+ * here, where its software is started.
+ */
+describe('the tile asked for from the library', () => {
+    afterEach(() => {
+        takeServiceFocus();
+        vi.useRealTimers();
+    });
+
+    /** A page with its list in, its tiles drawn as the grid would draw them. */
+    function focusPage({ filter = 'running', services = SERVICES } = {}) {
+        const el = Object.create(AgServicesPage.prototype);
+        el.services = services;
+        el._filter = filter;
+        el.updateComplete = Promise.resolve();
+        const tiles = services.map((s) => {
+            const card = document.createElement('ag-service-card');
+            card.id = `ag-service-${s.id}`;
+            card.scrollIntoView = vi.fn();
+            return card;
+        });
+        el.querySelector = (selector) => {
+            if (selector === 'ag-card-grid') return { updateComplete: Promise.resolve() };
+            if (selector === 'ag-service-card.is-focused') {
+                return tiles.find(t => t.classList.contains('is-focused')) ?? null;
+            }
+            return null;
+        };
+        el.querySelectorAll = (selector) => (selector === 'ag-service-card' ? tiles : []);
+        return { el, tiles };
+    }
+    const SERVICES = [
+        { id: 'mpd', systemd_unit: 'mpd.service' },
+        { id: 'airplay', systemd_unit: 'shairport-sync.service' },
+    ];
+
+    it('shows it: the filter back on ALL, scrolled into view, marked a moment', async () => {
+        vi.useFakeTimers();
+        const { el, tiles: [, airplay] } = focusPage();
+        openServiceTile('shairport-sync.service');
+        await el._showFocusedService();
+        expect(el._filter).toBe('all');
+        expect(airplay.scrollIntoView).toHaveBeenCalledWith({ block: 'center', behavior: expect.any(String) });
+        expect(airplay.classList.contains('is-focused')).toBe(true);
+        vi.advanceTimersByTime(1999);
+        expect(airplay.classList.contains('is-focused')).toBe(true);
+        vi.advanceTimersByTime(1);
+        expect(airplay.classList.contains('is-focused')).toBe(false);
+    });
+
+    it('takes the request once: coming back to the tab later shows nothing again', async () => {
+        const { el, tiles: [, airplay] } = focusPage();
+        openServiceTile('shairport-sync.service');
+        await el._showFocusedService();
+        airplay.scrollIntoView.mockClear();
+        await el._showFocusedService();
+        expect(airplay.scrollIntoView).not.toHaveBeenCalled();
+    });
+
+    it('keeps the request while the list is not in: the tab may have been built for it', async () => {
+        const { el } = focusPage({ services: [] });
+        openServiceTile('shairport-sync.service');
+        await el._showFocusedService();
+        expect(peekServiceFocus()).toBe('shairport-sync.service');
+        // The list arrives: the page's update shows the tile.
+        const ready = focusPage();
+        ready.el.updated(new Map([['services', []]]));
+        await vi.waitFor(() => expect(ready.tiles[1].classList.contains('is-focused')).toBe(true));
+        expect(ready.tiles[0].classList.contains('is-focused')).toBe(false);
+        expect(peekServiceFocus()).toBeNull();
+    });
+
+    it('moves the mark from a tile shown before', async () => {
+        const { el, tiles: [mpd, airplay] } = focusPage();
+        openServiceTile('mpd.service');
+        await el._showFocusedService();
+        openServiceTile('shairport-sync.service');
+        await el._showFocusedService();
+        expect(mpd.classList.contains('is-focused')).toBe(false);
+        expect(airplay.classList.contains('is-focused')).toBe(true);
+    });
+
+    it('drops a unit this box does not list, and leaves the page as it is', async () => {
+        const { el, tiles } = focusPage();
+        openServiceTile('nqptp.service');
+        await el._showFocusedService();
+        expect(el._filter).toBe('running');
+        expect(peekServiceFocus()).toBeNull();
+        for (const tile of tiles) expect(tile.scrollIntoView).not.toHaveBeenCalled();
+    });
+
+    it('shows it on the event when the page is already built, and no longer once it is gone', async () => {
+        const { el, tiles: [, airplay] } = focusPage();
+        // Bound in the constructor, which Object.create skips — reproduced here.
+        el._bindServiceFocus = () => el._showFocusedService();
+        el.connectedCallback();
+        try {
+            openServiceTile('shairport-sync.service');
+            await vi.waitFor(() => expect(airplay.classList.contains('is-focused')).toBe(true));
+        } finally {
+            el.disconnectedCallback();
+        }
+        airplay.scrollIntoView.mockClear();
+        openServiceTile('shairport-sync.service');
+        await Promise.resolve();
+        expect(airplay.scrollIntoView).not.toHaveBeenCalled();
+        expect(peekServiceFocus()).toBe('shairport-sync.service');
     });
 });

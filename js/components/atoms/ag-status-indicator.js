@@ -11,7 +11,9 @@ import { classMap } from 'lit/directives/class-map.js';
  * @element ag-status-indicator
  *
  * @attr {string} state - The status state: 'up', 'down', 'off' (empty ring: installed and
- *   stopped), 'pending', 'error' (red, failed), 'active', 'inactive' (default: 'down')
+ *   stopped), 'pending' (orange, blinking: under way), 'warning' (orange, steady: what was
+ *   chosen does not answer — "Unreachable"), 'error' (red, failed), 'active', 'inactive'
+ *   (default: 'down')
  * @attr {string} label - Optional text label to display next to the dot
  * @attr {string} type - Context type: 'service' or 'profile' (affects CSS classes, default: 'service')
  * @attr {string} sr-label - What the dot means, read by screen readers and shown nowhere. A

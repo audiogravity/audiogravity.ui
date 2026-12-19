@@ -141,7 +141,7 @@ export class AgHighresaudioConnection extends LitElement {
      */
     get _connectedDesc() {
         const c = this._connection;
-        const who = c?.username || 'Connected';
+        const who = c?.username || 'Signed in';
         return hasSubscription(c) ? who : `${who} · purchases only, no subscription`;
     }
 
@@ -156,7 +156,7 @@ export class AgHighresaudioConnection extends LitElement {
                         <div class="lib-qb-name">${SOURCE_LABELS.src_highresaudio}</div>
                         <div class="lib-qb-desc">${desc}</div>
                     </div>
-                    <ag-status-indicator state="up" label="Connected"></ag-status-indicator>
+                    <ag-status-indicator state="up" label="Signed in"></ag-status-indicator>
                 </div>
                 <div class="lib-qb-actions">
                     <button class="action-btn compact secondary" @click=${this._disconnect}>
@@ -201,7 +201,7 @@ export class AgHighresaudioConnection extends LitElement {
                     </p>
                     ${this._error ? html`<p class="lib-hra-err">${this._error}</p>` : ''}
                     <button class="action-btn compact" type="submit" ?disabled=${this._connecting}>
-                        ${this._connecting ? 'Connecting…' : 'Connect'}
+                        ${this._connecting ? 'Signing in…' : 'Sign in'}
                     </button>
                 </form>
             </div>

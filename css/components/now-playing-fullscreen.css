@@ -562,6 +562,13 @@ html.ag-halloween .npfs-cover {
     color: var(--text-tertiary);
 }
 
+/* The selected output does not answer: something blocks, so the word wears the steady
+   orange "Unreachable" has everywhere (chain line, speaker rows, HQPlayer card), where
+   "Stopped", which needs nothing from the user, stays grey. */
+.npfs-out-idle.npfs-out-unreachable {
+    color: var(--color-warning-text);
+}
+
 /* Engine-reported reason why the selected output produces no sound (e.g. the
    exclusive DAC still held by another local service). The raw message is the
    title attribute; this line carries the plain-language summary. */

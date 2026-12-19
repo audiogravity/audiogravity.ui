@@ -107,6 +107,13 @@ export const OutputButUnreachable = () =>
     seeded({ ...CONNECTED, available: false, naa_available: true }, true);
 
 /**
+ * HQPlayer answers but the adapter on the box does not: nothing can play through
+ * it. The card says "NAA offline" in the steady orange of what blocks the sound, as
+ * "Unreachable", and hides *Use as output*.
+ */
+export const NaaOffline = () => seeded({ ...CONNECTED, naa_available: false }, false);
+
+/**
  * The adapter on the box is on another major line than HQPlayer, which does not
  * carry sound. The card names both versions and *Use as output* is refused, so
  * the state has to be readable without anyone having to try the switch.

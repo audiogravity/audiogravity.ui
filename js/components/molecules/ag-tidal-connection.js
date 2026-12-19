@@ -148,7 +148,7 @@ export class AgTidalConnection extends LitElement {
     static properties = {
         _connection:    { state: true },
         _loading:       { state: true },
-        _awaiting:      { state: true },   // Connect clicked, waiting for the pasted URL
+        _awaiting:      { state: true },   // Sign in clicked, waiting for the pasted URL
         _redirect:      { state: true },   // pasted redirect URL
         _submitting:    { state: true },
         _error:         { state: true },
@@ -464,7 +464,7 @@ export class AgTidalConnection extends LitElement {
                         <div class="lib-qb-name">Tidal</div>
                         <div class="lib-qb-desc">${desc}</div>
                     </div>
-                    <ag-status-indicator state="up" label="Connected"></ag-status-indicator>
+                    <ag-status-indicator state="up" label="Signed in"></ag-status-indicator>
                 </div>
                 <div class="lib-qb-actions">
                     <button class="action-btn compact secondary" @click=${this._disconnect}>
@@ -488,7 +488,7 @@ export class AgTidalConnection extends LitElement {
                 </div>
                 ${this._awaiting ? this._renderWaiting() : html`
                     <div class="lib-qb-actions">
-                        <button class="action-btn compact" @click=${this._connect}>Connect</button>
+                        <button class="action-btn compact" @click=${this._connect}>Sign in</button>
                     </div>
                     ${this._error
                         ? html`<div class="lib-tidal-paste"><span class="lib-tidal-err">${this._error}</span></div>`
@@ -499,7 +499,7 @@ export class AgTidalConnection extends LitElement {
     }
 
     /**
-     * @private The step after Connect: Tidal's page is open elsewhere and the card
+     * @private The step after Sign in: Tidal's page is open elsewhere and the card
      * waits for the address Tidal leaves the user on. The hint says what is left to
      * do — come back, or paste — and the way to start afresh stays at hand.
      */

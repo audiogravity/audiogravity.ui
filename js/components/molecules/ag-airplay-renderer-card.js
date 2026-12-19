@@ -234,8 +234,9 @@ class AgAirPlayRendererCard extends NetworkSpeakerCard {
     }
 
     /**
-     * Row for a known AirPlay speaker: the selected one says what it plays, the others
-     * their AirPlay — whether they are on, the box does not know.
+     * Row for a known AirPlay speaker: each says its AirPlay under its name, and the
+     * selected one whether it plays (speakerRowState) — whether the others are on, the
+     * box does not know.
      * @param {{id:string, friendly_name:string, reachable:boolean, active:boolean,
      *          airplay2?:boolean, access?:string, access_granted?:boolean, host?:string}} speaker
      * @param {Set<string>} namesakes - Names listed more than once.
@@ -249,7 +250,7 @@ class AgAirPlayRendererCard extends NetworkSpeakerCard {
         });
         const header = speakerHeader({
             icon: iconAirplay, name,
-            desc: speakerLine(row.desc || airplayVersion(speaker), speaker, namesakes.has(name)),
+            desc: speakerLine(airplayVersion(speaker), speaker, namesakes.has(name)),
             switching, state: row.state, label: row.label,
         });
         return this._speakerRow({

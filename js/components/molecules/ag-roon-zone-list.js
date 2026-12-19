@@ -13,6 +13,12 @@
  *
  * @element ag-roon-zone-list
  *
+ * Each zone says what Roon does there in the library's words, one only while something
+ * happens (zoneStateWord): Playing, Paused, Loading…; nothing when stopped. They were
+ * Roon's own, raw — a stopped zone said STOPPED, an unknown one UNKNOWN. Playing is
+ * green, as wherever the sound goes (chain line, connector badge, speaker rows); Paused
+ * and Loading… stay grey.
+ *
  * @attr {string}  zone-id - The zone chosen: the one the player shows. It carries the
  *   check mark, and tapping it again does nothing.
  * @attr {boolean} visible - Whether the list is on screen. Becoming visible reads the
@@ -26,6 +32,25 @@ import { LitElement, html, nothing } from 'lit';
 import { getRoonZones } from '../../library-store.js';
 import { iconOutput, iconCheck } from '../../ag-icons.js';
 import './ag-roon-status.js';
+
+/**
+ * Roon's states of a zone, in the library's words. A state not listed says nothing:
+ * stopped — the check mark says which zone is chosen — and any Roon may add later,
+ * which was shown raw.
+ * @type {Readonly<Record<string, string>>}
+ */
+const ZONE_WORDS = Object.freeze({ playing: 'Playing', paused: 'Paused', loading: 'Loading…' });
+
+/**
+ * The word a Roon zone's row says.
+ *
+ * @param {?string} state - The zone's `state`, as GET /library/roon-zones gives it: Roon's
+ *   own (playing, paused, loading, stopped), or "unknown".
+ * @returns {string} The word; '' when there is nothing to say.
+ */
+export function zoneStateWord(state) {
+    return ZONE_WORDS[String(state ?? '').toLowerCase()] ?? '';
+}
 
 export class AgRoonZoneList extends LitElement {
     static properties = {
@@ -117,6 +142,7 @@ export class AgRoonZoneList extends LitElement {
             <div class="lib-zone-list">
                 ${this._zones.map(zone => {
                     const chosen = zone.zone_id === this.zoneId;
+                    const playing = String(zone.state ?? '').toLowerCase() === 'playing';
                     return html`
                         <button type="button" class="lib-zone-row plain-btn ${chosen ? 'active' : ''}"
                             aria-current=${chosen ? 'true' : nothing}
@@ -126,7 +152,7 @@ export class AgRoonZoneList extends LitElement {
                                 ${iconOutput}
                             </svg>
                             <span class="lib-zone-name">${zone.display_name}</span>
-                            <span class="lib-zone-state">${zone.state ?? ''}</span>
+                            <span class="lib-zone-state ${playing ? 'playing' : ''}">${zoneStateWord(zone.state)}</span>
                             ${chosen
                                 ? html`<svg viewBox="0 0 24 24" width="14" height="14" fill="none"
                                     stroke="currentColor" stroke-width="2.5" stroke-linecap="round">

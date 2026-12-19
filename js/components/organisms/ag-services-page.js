@@ -25,6 +25,8 @@ import { ContextConsumer } from '@lit/context';
 import { appContext } from '../../core/app-context.js';
 import { logger } from '../../utils.js';
 import { SERVICE_METRICS_WINDOW, appendMeasured, isPause } from '../../core/metrics-window.js';
+import { scrollBehavior } from '../../core/scroll-behavior.js';
+import { SERVICE_FOCUS_EVENT, peekServiceFocus, takeServiceFocus } from '../../service-focus.js';
 import '../atoms/ag-filter-bar.js';
 import '../atoms/ag-health-bar.js';
 import '../molecules/ag-service-detail-modal.js';
@@ -37,6 +39,8 @@ const METRICS_HISTORY_KEY = 'ag_metricsHistory_v2';
 const LEGACY_METRICS_HISTORY_KEY = 'ag_metricsHistory';
 /** At most one write of the history to localStorage per this many ms (it is synchronous). */
 const METRICS_HISTORY_SAVE_MS = 30000;
+/** How long a tile asked for from the library stays marked once shown (service-focus.js). */
+const FOCUS_MARK_MS = 2000;
 
 export class AgServicesPage extends LitElement {
     static properties = {
@@ -65,6 +69,7 @@ export class AgServicesPage extends LitElement {
         this._bindAppVisible = this._handleAppVisible.bind(this);
         this._bindProfileChanged = this._handleProfileChanged.bind(this);
         this._bindHandleServiceMetricsSSE = this._handleServiceMetricsSSE.bind(this);
+        this._bindServiceFocus = () => this._showFocusedService();
 
         this.servicesFetch = new FetchController(this, {
             autoFetch: false,
@@ -145,6 +150,7 @@ export class AgServicesPage extends LitElement {
 
     connectedCallback() {
         super.connectedCallback();
+        window.addEventListener(SERVICE_FOCUS_EVENT, this._bindServiceFocus);
         if (EventEmitter) {
             EventEmitter.on('app-visible', this._bindAppVisible);
             EventEmitter.on('profile-changed', this._bindProfileChanged);
@@ -193,6 +199,8 @@ export class AgServicesPage extends LitElement {
 
     disconnectedCallback() {
         super.disconnectedCallback();
+        window.removeEventListener(SERVICE_FOCUS_EVENT, this._bindServiceFocus);
+        clearTimeout(this._focusTimer);
         if (EventEmitter) {
             EventEmitter.off('app-visible', this._bindAppVisible);
             EventEmitter.off('profile-changed', this._bindProfileChanged);
@@ -200,6 +208,45 @@ export class AgServicesPage extends LitElement {
             EventEmitter.off('service-action', this._onServiceAction);
             EventEmitter.off('service-metrics-sse', this._bindHandleServiceMetricsSSE);
         }
+    }
+
+    /**
+     * Show a tile once the list is in: a library input asked for it (service-focus.js),
+     * and the tab may have been built for that very request.
+     *
+     * @param {Map<string, unknown>} changed - The properties changed by this update.
+     * @returns {void}
+     */
+    updated(changed) {
+        if (changed.has('services')) this._showFocusedService();
+    }
+
+    /**
+     * Show the tile a library input asked for: the filter back on ALL if it hid it,
+     * scrolled into view, and marked a moment. Taken only once the list is in, so a
+     * request made while the tab was being built is not lost; a unit this box does not
+     * list is dropped, and the page stays as it is.
+     *
+     * @returns {Promise<void>}
+     */
+    async _showFocusedService() {
+        if (!this.services?.length || !peekServiceFocus()) return;
+        const unit = takeServiceFocus();
+        const service = this.services.find(s => s.systemd_unit === unit);
+        if (!service) return;
+        this._filter = 'all';
+        await this.updateComplete;
+        await this.querySelector('ag-card-grid')?.updateComplete;
+        // Compared, not looked up by a selector: an id the core gives may hold what a
+        // selector would have to escape.
+        const card = [...this.querySelectorAll('ag-service-card')]
+            .find(c => c.id === `ag-service-${service.id}`);
+        if (!card) return;
+        card.scrollIntoView({ block: 'center', behavior: scrollBehavior() });
+        this.querySelector('ag-service-card.is-focused')?.classList.remove('is-focused');
+        card.classList.add('is-focused');
+        clearTimeout(this._focusTimer);
+        this._focusTimer = setTimeout(() => card.classList.remove('is-focused'), FOCUS_MARK_MS);
     }
 
     _handleTabChanged(data) {

@@ -9,7 +9,7 @@ export default {
  * Default state — the component fetches its own data from /qobuz/connection.
  * Requires a running backend with the qobuz module enabled.
  *
- * When not connected, shows a "Connect" button that starts the OAuth2 flow
+ * When not connected, shows a "Sign in" button that starts the OAuth2 flow
  * (opens the Qobuz login page in a new tab). When connected, shows the
  * subscription level and a "Disconnect" button.
  */

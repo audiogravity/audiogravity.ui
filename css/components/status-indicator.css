@@ -85,6 +85,14 @@
     background: var(--color-error);
 }
 
+/* WARNING State (Orange, steady — no blink, no glow): what was chosen does not answer,
+   the library's "Unreachable". PENDING's orange blinks because work is under way; here
+   nothing is, so it holds still. */
+.service-state-dot.warning,
+.profile-status-dot.warning {
+    background: var(--color-warning);
+}
+
 /* Status Text */
 .service-state-text,
 .profile-status-text {
@@ -117,4 +125,10 @@
 .service-state-text.error,
 .profile-status-text.error {
     color: var(--color-error-text);
+}
+
+/* WARNING Text (Orange) */
+.service-state-text.warning,
+.profile-status-text.warning {
+    color: var(--color-warning-text);
 }

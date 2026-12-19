@@ -21,7 +21,6 @@ vi.mock('../../api.js', () => ({ apiGet: vi.fn(), apiPut: vi.fn(), apiDelete: vi
 vi.mock('../utils-lit.js', () => ({ loadConnection: vi.fn() }));
 vi.mock('../../ui-helpers.js', () => ({ showToast: vi.fn() }));
 vi.mock('../../ag-icons.js', () => ({ iconWifi: '', iconExternalLink: '' }));
-vi.mock('../atoms/ag-status-indicator.js', () => ({}));
 
 import { apiGet, apiPut, apiDelete } from '../../api.js';
 import { showToast } from '../../ui-helpers.js';
@@ -218,6 +217,9 @@ describe('AgHqplayerConnection render', () => {
         const out = str(makeEl({ _discovered: [MAC] }).render());
         expect(out).toContain('10.0.4.200:4321');
         expect(out).toContain('Desktop 5.28.1');
+        // No word: the list is the search's result — it said "Available" of each.
+        expect(out).not.toContain('Available');
+        expect(out).not.toContain('ag-status-indicator');
     });
 
     it('keeps Connect pressable only with an address, and not while busy', () => {

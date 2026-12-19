@@ -132,6 +132,23 @@ describe('AgTidalConnection connected description', () => {
     });
 });
 
+// The words of the Sources card, which says "Sign in" of a service not signed in yet:
+// the account card said "Connected" and offered "Connect".
+describe('AgTidalConnection words', () => {
+    it('says "Signed in" of the account signed in', () => {
+        const el = waitingCard({ _awaiting: false, _connection: { connected: true, quality: 'LOSSLESS' } });
+        const out = flat(el._renderConnected());
+        expect(out).toContain('label="Signed in"');
+        expect(out).not.toContain('Connected');
+    });
+
+    it('offers "Sign in"', () => {
+        const out = flat(waitingCard({ _awaiting: false })._renderDisconnected());
+        expect(out).toMatch(/>Sign in<\/button>/);
+        expect(out).not.toMatch(/>Connect</);
+    });
+});
+
 describe('tidalSignInCode — the rule of the core', () => {
     it("reads the code of Tidal's return address", () => {
         expect(tidalSignInCode(RETURN_URL)).toBe('eyJABC.longtoken.value');

@@ -7,7 +7,7 @@ export default {
     argTypes: {
         state: {
             control: 'select',
-            options: ['up', 'down', 'off', 'active', 'inactive']
+            options: ['up', 'down', 'off', 'pending', 'warning', 'error', 'active', 'inactive']
         },
         type: {
             control: 'select',
@@ -47,6 +47,14 @@ ServiceOff.args = {
     state: 'off',
     type: 'service',
     label: 'Off'
+};
+
+/* What was chosen does not answer: steady orange — the blinking one is work under way. */
+export const ServiceWarning = Template.bind({});
+ServiceWarning.args = {
+    state: 'warning',
+    type: 'service',
+    label: 'Unreachable'
 };
 
 export const ProfileActive = Template.bind({});

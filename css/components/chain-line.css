@@ -1,0 +1,116 @@
+/**
+ * @module ChainLine
+ * @description Styles for ag-chain-line: the line at the top of the library's Sources
+ * and Outputs that names what is in the player, from where to where, with the player's
+ * state and the format under it (chosen on mock-ups, 2026-12-19).
+ */
+
+/* A band in the frame and tint of a chosen card, so it reads as part of the list and not
+   as a banner. The whole band is the button that opens the full-screen player. */
+.ag-cl-line {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-md);
+    width: 100%;
+    padding: var(--spacing-md);
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    color: var(--text-primary);
+    font-family: var(--font-family);
+    text-align: left;
+    cursor: pointer;
+}
+
+.ag-cl-col {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-xs);
+    flex: 1;
+    min-width: 0;
+}
+
+/* The steps on one row. When they do not fit a phone, the ends of a chain of three stay
+   whole and the step in between gives way; the two of a chain of two share the cut. */
+.ag-cl-path {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    overflow: hidden;
+    font-size: var(--font-size-md);
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+}
+
+.ag-cl-step {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.ag-cl-step.mid {
+    flex-shrink: 100;
+}
+
+.ag-cl-step.keep {
+    flex: none;
+}
+
+.ag-cl-arrow {
+    flex: none;
+    width: 14px;
+    height: 14px;
+    margin: 0 var(--spacing-sm);
+    fill: none;
+    stroke: var(--text-secondary);
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.ag-cl-state {
+    font-size: var(--font-size-xs);
+    color: var(--text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.ag-cl-word {
+    font-weight: 600;
+}
+
+/* The library's colours for the player's state, as on its status dots: green while the
+   sound comes out, grey while it does not. */
+.ag-cl-word.playing {
+    color: var(--color-success-text);
+}
+
+.ag-cl-word.paused,
+.ag-cl-word.stopped {
+    color: var(--text-secondary);
+}
+
+/* The output chosen does not answer: orange, steady, wherever the library says it — at
+   rest too, where the rest of the line is greyed. */
+.ag-cl-word.unreachable {
+    color: var(--color-warning-text);
+}
+
+/* Nothing in the player: the source chosen and the output the queue would play on, at
+   rest, greyed. The word keeps its own colour. */
+.ag-cl-line.rest .ag-cl-path {
+    color: var(--text-secondary);
+}
+
+.ag-cl-chevron {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: var(--text-secondary);
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}

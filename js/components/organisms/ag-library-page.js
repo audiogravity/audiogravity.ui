@@ -35,6 +35,7 @@ import { iconQueue, iconRefresh, iconInfo, iconSettings } from '../../ag-icons.j
 import { ROON_IDS, SOURCE_MARKS, SOURCE_META, normalizeSearchSources, resolvePlayingSource } from '../library-constants.js';
 import { isLockedSource, openLicensePanel, proState } from '../../license-tiers.js';
 import { LicenseController } from '../../core/LicenseController.js';
+import '../molecules/ag-chain-line.js';
 import '../molecules/ag-lib-tabbar.js';
 import './ag-library-browse.js';
 import './ag-library-manage.js';
@@ -221,6 +222,14 @@ ag-lib-tabbar {
     padding: 12px 20px 0;
 }
 .lib-context:empty { display: none; }
+
+/* The chain line (ag-chain-line) over Sources and Outputs: what is in the player, from
+   where to where. The lists' own gutter, so it lines up with the cards under it; their
+   top padding is the space between them. */
+.lib-chain {
+    display: block;
+    padding: 14px 20px 0;
+}
 
 /* ag-lib-tabbar inner-nav tabs */
 /* Label under the icon, and shown on a phone as well — where it used to be hidden
@@ -1511,6 +1520,10 @@ export class AgLibraryPage extends LitElement {
                     </div>
                     <div class="lib-body">
                         <div class="lib-scroll">
+                            <ag-chain-line class="lib-chain"
+                                source-name=${srcName}
+                                rest-output=${this._isRoon(_sourceId) ? _zoneDisplayName : ''}
+                            ></ag-chain-line>
                             <ag-library-sources
                                 source-id=${_sourceId}
                                 zone-display-name=${_zoneDisplayName}
@@ -1529,6 +1542,10 @@ export class AgLibraryPage extends LitElement {
                     </div>
                     <div class="lib-body">
                         <div class="lib-scroll">
+                            <ag-chain-line class="lib-chain"
+                                source-name=${srcName}
+                                rest-output=${this._isRoon(_sourceId) ? _zoneDisplayName : ''}
+                            ></ag-chain-line>
                             <ag-library-outputs
                                 source-id=${this._outputsSourceId || _sourceId}
                                 zone-id=${_zoneId}

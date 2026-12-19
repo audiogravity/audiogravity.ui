@@ -156,6 +156,18 @@
 }
 
 /**
+ * @state ag-service-card.is-focused
+ * @description The tile the library led to: an input switched off ("Off" in Sources)
+ * opens this tab on the service that receives it, where it is started. Ringed for a
+ * moment once scrolled into view (ag-services-page, FOCUS_MARK_MS), so the eye lands on
+ * it among the others; an outline, which takes no room, so nothing around it moves.
+ */
+ag-service-card.is-focused > .service-tile {
+    outline: 2px solid var(--accent-primary);
+    outline-offset: 2px;
+}
+
+/**
  * @state .unavailable (config)
  * @description Same look as above, but the fade covers only the tile's inert
  * description — never anything that must be read or clicked. Two reasons, both

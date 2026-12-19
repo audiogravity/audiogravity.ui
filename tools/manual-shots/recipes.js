@@ -125,8 +125,8 @@ function fullWindow(page) {
  * Wait until the HQPlayer card shows HQPlayer's volume rather than its dash.
  *
  * The card reads the status once it shows, and HQPlayer Desktop across the LAN
- * takes ~2.5 s to answer (2.57 s on 2026-10-18): taken 0.8 s after "Connected",
- * the figure showed a dash for the volume, and no mode beside the name.
+ * takes ~2.5 s to answer (2.57 s on 2026-10-18): taken 0.8 s after the card showed
+ * it connected, the figure showed a dash for the volume, and no mode beside the name.
  *
  * @param {import('playwright').Page} page - The Library tab.
  * @returns {Promise<void>}
@@ -394,7 +394,9 @@ async function hqplayerCardStaged(page) {
         window.EventEmitter?.off('service-metrics-sse', card._boundHandleNaaMetrics);
         await card._loadConnection();
     });
-    await page.locator('.lib-view.active ag-hqplayer-output ag-status-indicator[label="Connected"]')
+    // Its frame, not a word: connected and idle, the card says nothing (a word only when
+    // something happens or something blocks).
+    await page.locator('.lib-view.active ag-hqplayer-output .lib-hqp-card.connected')
         .waitFor({ timeout: 10000 });
     await hqplayerVolumeShown(page);
     await page.waitForTimeout(500);
@@ -418,6 +420,127 @@ async function stageAccounts(page) {
     await rewrite(/\/highresaudio\/connection(\?|$)/,
         { username: 'listener@example.com', has_subscription: true });
     await rewrite(/\/tidal\/connection(\?|$)/, { has_subscription: true });
+}
+
+/**
+ * Stage what the player holds: the dev core's player state, rewritten by `change`, answered
+ * both to the snapshot the library reads as it opens and to the stream it follows next —
+ * one event, then a stream silent for an hour. Playing for real would sound in a room of
+ * the lab, and whatever plays there would show through.
+ *
+ * The state is read once, by whichever of the two requests comes first: the stream carries
+ * its session in its address (`?token=`), the snapshot in its header.
+ *
+ * @param {import('playwright').Page} page - The page, before it loads.
+ * @param {(state: object) => void} change - Rewrites the dev core's state in place.
+ * @returns {Promise<void>}
+ */
+async function stagePlayerState(page, change) {
+    let staged = null;
+    const read = (route) => staged ??= (async () => {
+        const request = route.request();
+        const url = new URL(request.url());
+        const headers = { ...request.headers(), accept: 'application/json' };
+        const token = url.searchParams.get('token');
+        if (token) headers.authorization = `Bearer ${token}`;
+        url.pathname = url.pathname.replace(/\/player\/state(\/snapshot)?$/, '/player/state/snapshot');
+        url.search = '';
+        const state = await (await route.fetch({ url: url.toString(), headers })).json();
+        change(state);
+        return state;
+    })();
+    /** Answer a request with the staged state, or say why there is none (stagingFailures). */
+    const answer = (respond) => async (route) => {
+        let state;
+        try {
+            state = await read(route);
+        } catch (err) {
+            stagingFailures.set(page, err);
+            await route.abort().catch(() => {});
+            return;
+        }
+        await respond(route, state);
+    };
+    await page.route(/\/player\/state\/snapshot(\?|$)/, answer((route, state) => route.fulfill({ json: state })));
+    await page.route(/\/player\/state(\?|$)/, answer((route, state) => route.fulfill({
+        status: 200,
+        headers: { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' },
+        body: `retry: 3600000\nevent: state\ndata: ${JSON.stringify(state)}\n\n`,
+    })));
+}
+
+/**
+ * Qobuz playing on the box's own converter, as the player holds it — the track of the
+ * example listening history (exampleHistory). It is what the chain line over Sources and
+ * Outputs says, the source Sources shows selected and the output Outputs shows in use.
+ * The rest is the dev core's: its sources, its converter's name.
+ *
+ * @param {object} state - The dev core's player state, rewritten in place.
+ * @returns {void}
+ */
+function qobuzPlayingOnTheBox(state) {
+    const outputs = state.outputs ?? [];
+    const output = outputs.find((o) => o.type === 'local') ?? outputs[0] ?? null;
+    const dac = output?.name || state.output_label || 'DAC';
+    Object.assign(state, {
+        source_id: 'src_mpd', control_id: 'src_mpd', content_source_id: 'src_qobuz', content_item_id: null,
+        source_name: 'Qobuz', origin: 'qobuz', origin_name: null,
+        title: 'So What', artist: 'Miles Davis', album: 'Kind of Blue', cover_token: null,
+        playback_status: 'Playing', playing: true, elapsed: 62, duration: 562,
+        zone_id: null, zone_display_name: null, zone_elsewhere: false, output_id: null,
+        format: { format: '24bit', sample_rate: '96kHz', bitrate: null, codec: 'FLAC', dsd_delivery: null },
+        output_label: dac,
+        signal_path: ['Qobuz', 'MPD', dac].map((label) => ({ label, active: true, link: null })),
+        outputs: outputs.map((o) => (o === output
+            ? { ...o, active: true, reachable: true, transport_state: 'PLAYING', error: null }
+            : { ...o, active: false })),
+        active_output_id: output?.id ?? null,
+    });
+    for (const source of state.sources ?? []) {
+        Object.assign(source, source.source_id === 'src_mpd'
+            ? { active: true, playing: true, playback_status: 'Playing', origin: 'qobuz',
+                content_source_id: 'src_qobuz', title: state.title, artist: state.artist,
+                album: state.album, cover_token: null }
+            : { active: false, playing: false, playback_status: null });
+    }
+}
+
+/**
+ * Nothing in the player: the queue stopped, no source playing or paused — the chain line
+ * greyed, and no source said to play.
+ *
+ * @param {object} state - The dev core's player state, rewritten in place.
+ * @returns {void}
+ */
+function nothingInThePlayer(state) {
+    Object.assign(state, {
+        source_id: null, control_id: null, content_source_id: null, content_item_id: null,
+        source_name: null, origin: null, origin_name: null,
+        title: null, artist: null, album: null, cover_token: null,
+        playback_status: null, playing: false, elapsed: null, duration: null,
+        zone_id: null, zone_display_name: null, zone_elsewhere: false, output_id: null,
+        format: null, signal_path: [],
+        outputs: (state.outputs ?? []).map((o) => ({ ...o, transport_state: 'STOPPED' })),
+    });
+    for (const source of state.sources ?? []) {
+        Object.assign(source, { active: false, playing: false, playback_status: null });
+    }
+}
+
+/**
+ * Wait until the chain line of the open view says what is staged.
+ *
+ * @param {import('playwright').Page} page - The library, the view open.
+ * @param {string} word - The state the line must say: `Playing`, `Stopped`…
+ * @returns {Promise<void>}
+ * @throws {Error} When it never does — with the staging's failure when there was one.
+ */
+async function chainLineSays(page, word) {
+    await page.locator('.lib-view.active ag-chain-line .ag-cl-word', { hasText: word })
+        .waitFor({ timeout: 10000 }).catch((err) => {
+            const failure = stagingFailures.get(page);
+            throw failure ? new Error(`could not stage the player: ${failure.message.split('\n')[0]}`) : err;
+        });
 }
 
 /**
@@ -651,15 +774,21 @@ export const RECIPES = {
         run: tabMenu,
     },
     outputs: {
-        // The box's connectors, each named by the device it feeds, down to the last of
-        // them: HQPlayer and the network speakers follow, in the same tab.
+        // The tab's chain line, then the box's connectors, each named by the device it
+        // feeds, down to the last of them: HQPlayer and the network speakers follow, in the
+        // same tab. Staged: Qobuz playing on the box, so the line says so and the connector
+        // in use is framed and says PLAYING (qobuzPlayingOnTheBox).
         tab: 'library', height: 1400,
+        stage: (page) => stagePlayerState(page, qobuzPlayingOnTheBox),
         async run(page) {
             const tab = await outputsView(page);
+            await chainLineSays(page, 'Playing');
+            const line = await box(page, '.lib-view.active ag-chain-line');
             const last = await boxOf(page.locator('.lib-view.active ag-library-outputs .lib-out-card').last());
             const next = page.locator('.lib-view.active ag-library-outputs .lib-hqp-section').first();
             const end = endBefore(last, (await next.count()) > 0 ? await boxOf(next) : null, 14);
-            return { clip: { ...tab, height: end - tab.y } };
+            const top = union(line, tab);
+            return { clip: { ...top, height: end - top.y } };
         },
     },
     'cast-speakers': {
@@ -716,24 +845,35 @@ export const RECIPES = {
         },
     },
     sources: {
+        // The tab's chain line, then the selected source, the other sources, the media
+        // servers the box knows and, at the bottom, what the box receives. Staged: Qobuz
+        // playing on the box (qobuzPlayingOnTheBox) — the source the page then selects.
         tab: 'library', height: 2600,
+        needs: ['a Qobuz account signed in'],
+        stage: (page) => stagePlayerState(page, qobuzPlayingOnTheBox),
         async run(page) {
             const s = await sourcesView(page);
-            return { clip: { ...s, height: Math.min(s.height, 900) } };
+            await chainLineSays(page, 'Playing');
+            const both = union(await box(page, '.lib-view.active ag-chain-line'), s);
+            return { clip: { ...both, height: Math.min(both.height, 1100) } };
         },
     },
     'sources-starter': {
         // A Starter box: the library's sources, the Pro ones behind their padlocks, down to
-        // the last of them — above the next group. A Pro source cannot be the active one there.
+        // the last of them — above the next group. Staged: nothing in the player, and the
+        // local library selected — a Pro source cannot be the selected one there.
         tab: 'library', height: 2600,
-        needs: ['the local library or the radio as the library\'s source'],
-        stage: stageStarter,
+        async stage(page) {
+            await stageStarter(page);
+            await stagePlayerState(page, nothingInThePlayer);
+        },
         async run(page) {
+            await page.evaluate(`${LIB}._sourceId = 'src_mpd'`);
             const s = await sourcesView(page);
             const view = page.locator('.lib-view.active ag-library-sources');
             // Drawn for Starter only once the licence is read: its padlock cards say so.
             await view.locator('ag-pro-lock-card').first().waitFor({ timeout: 15000 });
-            // "Other sources" under the active one; "Sources" when none is active.
+            // "Other sources" under the selected one; "Sources" when none is selected.
             const group = view.locator('.lib-src-list > .lib-src-lbl', { hasText: /^\s*(Other sources|Sources)\s*$/ });
             const next = group.locator('xpath=following-sibling::*[contains(@class, "lib-src-lbl")][1]');
             const followed = (await next.count()) > 0;

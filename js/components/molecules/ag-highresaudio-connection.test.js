@@ -93,6 +93,21 @@ describe('AgHighresaudioConnection render', () => {
         const el = makeEl({ connected: true, username: 'a@b.co' });
         expect(renderToString(el.render())).not.toContain('purchases only');
     });
+
+    // The words of the Sources card, which says "Sign in" of a service not signed in
+    // yet: the account card said "Connected" and offered "Connect".
+    it('says "Signed in" of the account signed in', () => {
+        const html = renderToString(makeEl({ connected: true, username: 'a@b.co' }).render());
+        expect(html).toContain('label="Signed in"');
+        expect(html).not.toContain('Connected');
+    });
+
+    it('offers "Sign in", and says it is signing in once pressed', () => {
+        const el = makeEl({ connected: false });
+        expect(renderToString(el.render())).toMatch(/>\s*Sign in\s*</);
+        el._connecting = true;
+        expect(renderToString(el.render())).toContain('Signing in…');
+    });
 });
 
 describe('AgHighresaudioConnection keeps the store honest about the account', () => {

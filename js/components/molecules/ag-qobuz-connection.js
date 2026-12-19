@@ -86,7 +86,7 @@ export class AgQobuzConnection extends LitElement {
      * later went through (measured on 2026-09-25; Safari not measured).
      *
      * A failure is said on screen, in the core's words: it went to the console only,
-     * and the button simply read "Connect" again.
+     * and the button simply read "Connect" — now "Sign in" — again.
      */
     async _connect() {
         this._connecting = true;
@@ -216,7 +216,7 @@ export class AgQobuzConnection extends LitElement {
                         <div class="lib-qb-name">Qobuz</div>
                         <div class="lib-qb-desc">${desc}</div>
                     </div>
-                    <ag-status-indicator state="up" label="Connected"></ag-status-indicator>
+                    <ag-status-indicator state="up" label="Signed in"></ag-status-indicator>
                 </div>
                 <div class="lib-qb-actions">
                     <button class="action-btn compact secondary" @click=${this._disconnect}>
@@ -244,7 +244,7 @@ export class AgQobuzConnection extends LitElement {
                         ?disabled=${this._connecting}
                         @click=${this._connect}
                     >
-                        ${this._connecting ? 'Waiting for login…' : 'Connect'}
+                        ${this._connecting ? 'Waiting for login…' : 'Sign in'}
                     </button>
                 </div>
             </div>
