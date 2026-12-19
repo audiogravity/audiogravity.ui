@@ -121,7 +121,7 @@ describe('isGatewayError', () => {
         [502, 'Could not start Qobuz sign-in: play.qobuz.com unreachable'],
         [502, 'Favorite add failed'],
         [504, 'HIGHRESAUDIO took too long to answer. It is not the box: the service is slow to reply.'],
-        [503, 'Qobuz not connected. Please authenticate via Sources.'],
+        [503, 'Qobuz not connected. Please authenticate in Library → Manage.'],
     ])('never claims a %i the core worded itself (%s)', (status, detail) => {
         // The core returns all three, and always has. Claiming them told the
         // reader to check their network while the box was answering — and
