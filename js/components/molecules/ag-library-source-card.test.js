@@ -185,3 +185,35 @@ describe('AgLibrarySourceCard — a Pro source on a Starter box', () => {
         expect(markup(el.render())).not.toContain('lib-src-chevron');
     });
 });
+
+describe('AgLibrarySourceCard — Roon\'s zones read again', () => {
+    // The status panel says "connected" each time it is put on the page, and the card
+    // answers by reading the zones again. Shown "Loading zones…" in its place during
+    // that read, the panel came back after it and said "connected" again: with Roon
+    // connected and no zone, the zones were read without pause while the card stayed
+    // unfolded.
+    it('keeps the status panel on the page while the zones are read again', async () => {
+        const { getRoonZones } = await import('../../library-store.js');
+        let answer;
+        getRoonZones.mockReturnValueOnce(new Promise(resolve => { answer = resolve; }));
+        const el = Object.create(AgLibrarySourceCard.prototype);
+        Object.assign(el, { _roonZones: [], _zonesLoading: false });
+        const reading = el._reloadZones();
+        expect(el._zonesLoading).toBe(false);
+        answer([{ zone_id: 'z1', display_name: 'Living room' }]);
+        await reading;
+        expect(getRoonZones).toHaveBeenLastCalledWith({ force: true });
+        expect(el._roonZones).toEqual([{ zone_id: 'z1', display_name: 'Living room' }]);
+        expect(el._zonesLoading).toBe(false);
+    });
+
+    it('is left with no zone when the reading fails', async () => {
+        const { getRoonZones } = await import('../../library-store.js');
+        getRoonZones.mockRejectedValueOnce(new Error('503'));
+        const el = Object.create(AgLibrarySourceCard.prototype);
+        Object.assign(el, { _roonZones: [{ zone_id: 'old' }], _zonesLoading: false });
+        await el._reloadZones();
+        expect(el._roonZones).toEqual([]);
+        expect(el._zonesLoading).toBe(false);
+    });
+});

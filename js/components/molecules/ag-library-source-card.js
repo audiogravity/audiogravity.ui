@@ -107,16 +107,18 @@ export class AgLibrarySourceCard extends LitElement {
      * this, the panel would say "Connected — 2 zones" above a list still showing
      * none, and collapsing and reopening would hit the same cached emptiness.
      *
+     * Without "Loading zones…": shown in the panel's place, it took the panel off the
+     * page, and the panel, put back once the zones came, said "connected" again. With
+     * Roon connected and no zone, the card read the zones without pause for as long as
+     * it stayed unfolded (read in the code, 2026-12-19).
+     *
      * @returns {Promise<void>}
      */
     async _reloadZones() {
-        this._zonesLoading = true;
         try {
             this._roonZones = await getRoonZones({ force: true });
         } catch (_) {
             this._roonZones = [];
-        } finally {
-            this._zonesLoading = false;
         }
     }
 
