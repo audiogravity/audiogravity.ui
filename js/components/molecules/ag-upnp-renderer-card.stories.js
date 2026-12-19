@@ -9,7 +9,8 @@ export default {
  * Default state, as the Outputs tab shows it (`mode="choose"`) — the component loads
  * the known UPnP renderers from GET /player/outputs and listens for
  * renderer-status-update events from the SSE stream. A tap on a renderer makes it the
- * output; the selected one shows Disconnect and its volume.
+ * output; the selected one shows Disconnect and its volume. Each says "UPnP" and its
+ * address under its name — "UPnP · 192.0.2.10" —, as the Cast and AirPlay speakers do.
  *
  * Requires a running backend with the upnp_renderer module enabled.
  *

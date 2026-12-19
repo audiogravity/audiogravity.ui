@@ -2,13 +2,14 @@
  * Unit tests for ag-airplay-renderer-card.js.
  *
  * Covers:
- * - needsAccess() / speakerLine(): what a speaker asks for, and the line under its name
+ * - needsAccess() / asksFor() / airplayLine(): what a speaker asks for, and the line under
+ *   its name — its AirPlay, what it asks for, its address
  * - _load(): the AirPlay speakers out of GET /player/outputs, the selected one's state
  * - _select(): the id alone sent; a code or a password asked for first, then selected
  * - a refusal of the core shown as it words it
  * - _disconnect(): the music back to the box, on the output it had (the base class's)
  * - render: rows as the card's mode wants them (Outputs tab or Manage), Pair / Password on
- *   the selected speaker in the Outputs tab, search results (Manage), namesakes
+ *   the selected speaker in the Outputs tab, search results (Manage), the address on every row
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -29,7 +30,9 @@ vi.mock('../../ui-helpers.js', () => ({ confirmRemoval: vi.fn(async () => false)
 import { apiGet, apiPut, apiDelete } from '../../api.js';
 import { showToast } from '../../ui-helpers.js';
 import { subscribeAirPlayRendererStatus } from '../../library-store.js';
-import { AgAirPlayRendererCard, airplayVersion, needsAccess, speakerLine } from './ag-airplay-renderer-card.js';
+import {
+    AgAirPlayRendererCard, airplayVersion, needsAccess, asksFor, airplayLine,
+} from './ag-airplay-renderer-card.js';
 import { AUDIO_OUTPUT_CHANGED } from './network-speaker-rows.js';
 
 // Not selected, so unreachable as the core reports it, whether on or not.
@@ -95,12 +98,20 @@ describe('what a speaker asks for', () => {
         expect(needsAccess(speaker)).toBe(expected);
     });
 
-    it('the line says what it asks for that the box does not hold, and its address for a namesake', () => {
-        expect(speakerLine('AirPlay 2', TV, false)).toBe('AirPlay 2 · asks for a code');
-        expect(speakerLine('AirPlay 2', { ...TV, access_granted: true }, false)).toBe('AirPlay 2');
-        expect(speakerLine('AirPlay', BOX, true)).toBe('AirPlay · asks for a password · 192.0.2.88');
-        expect(speakerLine('AirPlay', { access: 'unsupported' }, false)).toBe('AirPlay · not supported');
-        expect(speakerLine('AirPlay 2', HOMEPOD, false)).toBe('AirPlay 2');
+    it('the line says its AirPlay, what it asks for that the box does not hold, then its address', () => {
+        expect(airplayLine(TV)).toBe('AirPlay 2\u00A0· asks for a code\u00A0· 192.0.2.46');
+        expect(airplayLine({ ...TV, access_granted: true })).toBe('AirPlay 2\u00A0· 192.0.2.46');
+        expect(airplayLine(BOX)).toBe('AirPlay\u00A0· asks for a password\u00A0· 192.0.2.88');
+        expect(airplayLine({ access: 'unsupported' })).toBe('AirPlay\u00A0· not supported');
+        expect(airplayLine(HOMEPOD)).toBe('AirPlay 2\u00A0· 192.0.2.65');
+    });
+
+    it('says nothing of what the box already holds', () => {
+        expect(asksFor(TV)).toBe('asks for a code');
+        expect(asksFor({ ...TV, access_granted: true })).toBe('');
+        expect(asksFor({ access: 'unsupported', access_granted: false })).toBe('not supported');
+        expect(asksFor(HOMEPOD)).toBe('');
+        expect(asksFor(null)).toBe('');
     });
 
     it('a speaker\'s AirPlay: AirPlay 2, or the first version', () => {
@@ -212,14 +223,14 @@ describe('AgAirPlayRendererCard render', () => {
                             _status: { transport_state: 'PLAYING' }, _volume: 20 });
         const out = str(el.render());
         expect(out).toContain('Kitchen HomePod');
-        // The selected speaker's word; its AirPlay stays under its name, where its
-        // transport went in lowercase.
+        // The selected speaker's word; its AirPlay and its address stay under its name,
+        // where its transport went in lowercase.
         expect(out).toContain('Playing');
         expect(out).not.toContain('playing');
-        expect(out).toContain('AirPlay 2</div>');
+        expect(out).toContain('AirPlay 2\u00A0· 192.0.2.65</div>');
         expect(out).toContain('Disconnect');
         expect(out).toContain('AD TV');
-        expect(out).toContain('AirPlay 2 · asks for a code');
+        expect(out).toContain('AirPlay 2\u00A0· asks for a code');
         expect(out).toContain('lib-rdr-row');
         expect(out).not.toContain('ag-swipe-wrap');
         expect(out).not.toContain('Scan AirPlay speakers');
@@ -239,16 +250,16 @@ describe('AgAirPlayRendererCard render', () => {
         expect(out).toContain('Scan AirPlay speakers');
     });
 
-    it('a speaker not selected says its AirPlay and what it asks for, never that it is offline', () => {
+    it('a speaker not selected says its AirPlay, what it asks for and its address, never that it is offline', () => {
         const out = str(makeEl({ _known: [HOMEPOD, BOX] }).render());
-        expect(out).toContain('<div class="lib-hqp-desc">AirPlay 2</div>');
-        expect(out).toContain('<div class="lib-hqp-desc">AirPlay · asks for a password</div>');
+        expect(out).toContain('<div class="lib-hqp-desc">AirPlay 2\u00A0· 192.0.2.65</div>');
+        expect(out).toContain('<div class="lib-hqp-desc">AirPlay\u00A0· asks for a password\u00A0· 192.0.2.88</div>');
         expect(out).not.toMatch(/available|offline/);
     });
 
     it('the selected speaker that has lost its pairing offers Pair, which asks for the code', () => {
         const el = makeEl({ _known: [{ ...TV, active: true }] });
-        const card = el._renderSpeakerRow(el._known[0], new Set());
+        const card = el._renderSpeakerRow(el._known[0]);
         expect(str(card)).toContain('Pair');
         const action = el._renderAccessAction(el._known[0]);
         listeners(action)[0]({ stopPropagation() {} });
@@ -271,29 +282,27 @@ describe('AgAirPlayRendererCard render', () => {
         const el = makeEl({ _known: [HOMEPOD],
                             _discovered: [{ ...HOMEPOD, airplay2: true }, { ...TV, airplay2: true },
                                           { ...BOX, airplay2: false }] });
-        const out = str(el._renderScanSection(el._namesakes));
+        const out = str(el._renderScanSection());
         expect(out).toContain('AD TV');
-        expect(out).toContain('AirPlay 2 · asks for a code');
-        expect(out).toContain('AirPlay · asks for a password');
+        expect(out).toContain('AirPlay 2\u00A0· asks for a code\u00A0· 192.0.2.46');
+        expect(out).toContain('AirPlay\u00A0· asks for a password\u00A0· 192.0.2.88');
         expect(out.match(/Kitchen HomePod/g)).toBeNull();
     });
 
-    it('two speakers of one name are told apart by their address', () => {
+    it('every speaker says its address: two of one name are told apart, and one alone says it too', () => {
         const other = { ...BOX, id: 'B827EB000002', host: '192.0.2.89', access: 'open', access_granted: true };
         // In Manage, where a search lists what it found beside the speakers known.
-        const el = makeEl({ mode: 'manage', _known: [BOX], _discovered: [other] });
-        expect(el._namesakes).toEqual(new Set(['audiogravity']));
-        const out = str(el.render());
-        expect(out).toContain('192.0.2.88');
-        expect(out).toContain('AirPlay · 192.0.2.89');
-        // A name listed once carries no address.
-        expect(str(makeEl({ _known: [HOMEPOD] }).render())).not.toContain('192.0.2.65');
+        const out = str(makeEl({ mode: 'manage', _known: [BOX], _discovered: [other] }).render());
+        expect(out).toContain('AirPlay\u00A0· asks for a password\u00A0· 192.0.2.88');
+        expect(out).toContain('AirPlay\u00A0· 192.0.2.89');
+        // The address no longer waits for another speaker of the same name.
+        expect(str(makeEl({ _known: [HOMEPOD] }).render())).toContain('AirPlay 2\u00A0· 192.0.2.65');
     });
 
     it('a search that found nothing new says so', () => {
-        expect(str(makeEl({ _discovered: [] })._renderScanSection(new Set())))
+        expect(str(makeEl({ _discovered: [] })._renderScanSection()))
             .toContain('No AirPlay speaker found on the network');
-        expect(str(makeEl({ _known: [HOMEPOD], _discovered: [HOMEPOD] })._renderScanSection(new Set())))
+        expect(str(makeEl({ _known: [HOMEPOD], _discovered: [HOMEPOD] })._renderScanSection()))
             .toContain('No new AirPlay speaker found');
     });
 

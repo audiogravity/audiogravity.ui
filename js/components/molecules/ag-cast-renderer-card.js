@@ -11,6 +11,8 @@
  * the core deselects any other network speaker, UPnP included: a known one in the
  * Outputs tab, one the search found in Manage. Disconnect sends the music back to the
  * box, on the output it had. The selected speaker shows its volume, in the Outputs tab.
+ * Each speaker, known or found, says "Google Cast" and its address under its name
+ * (speakerLine), as the UPnP and AirPlay speakers say theirs.
  *
  * Loading, searching, the selected speaker's state and volume, disconnecting,
  * removal, and keeping in step with the other cards are the base class's
@@ -32,8 +34,11 @@ import '../atoms/ag-status-indicator.js';
 import './ag-volume-popover.js';
 import { NetworkSpeakerCard } from './network-speaker-card.js';
 import {
-    speakerRowState, speakerHeader, scanButton, discoveredSpeakerCard, noneFound,
+    speakerRowState, speakerHeader, speakerLine, scanButton, discoveredSpeakerCard, noneFound,
 } from './network-speaker-rows.js';
+
+/** What a speaker's line under its name starts with. */
+const PROTOCOL = 'Google Cast';
 
 class AgCastRendererCard extends NetworkSpeakerCard {
 
@@ -86,16 +91,17 @@ class AgCastRendererCard extends NetworkSpeakerCard {
 
     /**
      * Row for a known Cast speaker, as the card's mode wants it (the base's _speakerRow).
-     * @param {{id:string, friendly_name:string, model_name:string, reachable:boolean, active:boolean}} speaker
+     * @param {{id:string, friendly_name:string, host?:string, reachable:boolean, active:boolean}} speaker
      */
     _renderSpeakerRow(speaker) {
-        const { id, friendly_name, reachable, active } = speaker;
+        const { id, friendly_name, host, reachable, active } = speaker;
         const switching = this._switching === id;
         const { state, label } = speakerRowState({
             active, reachable, transportState: active ? (this._status?.transport_state ?? null) : null,
         });
         const header = speakerHeader({
-            icon: iconSpeaker, name: friendly_name || id, desc: '', switching, state, label,
+            icon: iconSpeaker, name: friendly_name || id,
+            desc: speakerLine(PROTOCOL, host), switching, state, label,
         });
         return this._speakerRow({
             id, header, active, reachable, onSelect: () => this._select(speaker),
@@ -109,7 +115,7 @@ class AgCastRendererCard extends NetworkSpeakerCard {
             <div class="lib-hqp-discover">
                 ${scanButton({ scanning: this._scanning, label: 'Scan Cast speakers', onScan: () => this._scan() })}
                 ${found.map(d => discoveredSpeakerCard({
-                    icon: iconSpeaker, name: d.friendly_name, desc: d.model_name || 'Google Cast',
+                    icon: iconSpeaker, name: d.friendly_name, desc: speakerLine(PROTOCOL, d.host),
                     onSelect: () => this._select(d),
                 }))}
                 ${this._discovered !== null && found.length === 0 && !this._scanning

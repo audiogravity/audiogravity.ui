@@ -11,26 +11,11 @@
  */
 
 import { html, nothing } from 'lit';
+import { locationHost } from '../utils-lit.js';
 
 /**
- * The host a server answers on, read from its device description's address.
- *
- * @param {string} [location] - The server's `location`, e.g.
- *   `http://10.0.0.42:9791/<udn>/Upnp/device.xml`.
- * @returns {string} `10.0.0.42:9791`, or '' when there is no address or it cannot be
- *   read — a server announcing a malformed one must not take the whole list down with it.
- */
-export function serverHost(location) {
-    if (!location) return '';
-    try {
-        return new URL(location).host;
-    } catch {
-        return '';
-    }
-}
-
-/**
- * The head of a media server's row: its mark, its name, the host it answers on.
+ * The head of a media server's row: its mark, its name, the host it answers on, port
+ * included (locationHost).
  *
  * @param {{id: string, friendly_name?: string, manufacturer?: string, location?: string}} srv
  *   A server of GET /library/upnp-known-servers. One announcing no name is named by its
@@ -49,7 +34,7 @@ export function upnpServerHeader(srv, status = nothing) {
             }</div>
             <div class="lib-src-col">
                 <span class="lib-src-name">${srv.friendly_name || srv.id}</span>
-                <span class="lib-src-desc">${serverHost(srv.location)}</span>
+                <span class="lib-src-desc">${locationHost(srv.location, { port: true })}</span>
             </div>
             ${status}
         </div>
