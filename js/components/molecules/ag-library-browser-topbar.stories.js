@@ -20,3 +20,12 @@ Default.args = { title: 'My Live Radio' };
 
 export const NoTitle = Template.bind({});
 NoTitle.args = { title: '' };
+
+/** The head of the library's Manage screen: nothing to refresh, the title takes the bar. */
+export const WithoutRefresh = () => html`
+  <ag-library-browser-topbar
+    heading="Manage"
+    no-refresh
+    @browser-back=${() => console.log('back')}>
+  </ag-library-browser-topbar>
+`;

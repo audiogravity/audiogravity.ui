@@ -16,15 +16,21 @@
  * @attr {boolean} locked   - A Pro source on a Starter box: the card shows the Pro padlock
  *                            instead of its state, wears the Pro tint, and a tap opens
  *                            the licence panel.
+ * @attr {boolean} sign-in  - A streaming service not signed in yet: the box lists it only
+ *                            once it is. The card says "Sign in" instead of a state, and a
+ *                            tap opens Manage on its account. The padlock wins on Starter.
  * @attr {string}  zone-display-name - The Roon zone the player shows: the line under an
  *                            active Roon card names it.
  *
  * @fires source-select - Bubbles. detail: { sourceId: string, zoneId: string } — `zoneId`
  *   is always '': the page takes the zone the player shows (_adoptRoonZone).
+ * @fires lib-manage - Bubbles, from a card to sign in: detail { section: <the source's id> }
+ *   — the page opens Manage on that account (manage-link.js).
  */
 import { LitElement, html, nothing } from 'lit';
 import { ROON_IDS, SOURCE_ICONS } from '../library-constants.js';
 import { openLicensePanel } from '../../license-tiers.js';
+import { openManage } from './manage-link.js';
 import '../atoms/ag-pro-lock.js';
 import '../atoms/ag-status-indicator.js';
 
@@ -33,6 +39,7 @@ export class AgLibrarySourceCard extends LitElement {
         node:            { type: Object },
         active:          { type: Boolean },
         locked:          { type: Boolean },
+        signIn:          { type: Boolean, attribute: 'sign-in' },
         zoneDisplayName: { type: String, attribute: 'zone-display-name' },
     };
 
@@ -43,6 +50,7 @@ export class AgLibrarySourceCard extends LitElement {
         this.node            = null;
         this.active          = false;
         this.locked          = false;
+        this.signIn          = false;
         this.zoneDisplayName = '';
     }
 
@@ -56,14 +64,20 @@ export class AgLibrarySourceCard extends LitElement {
     }
 
     /**
-     * A tap: the licence panel for a locked source, the player for an input that plays,
-     * nothing for one at rest, and the source selected for every other.
+     * A tap: the licence panel for a locked source, Manage for a service to sign in to,
+     * the player for an input that plays, nothing for one at rest, and the source
+     * selected for every other.
      *
      * @returns {void}
      */
     _onTap() {
         if (this.locked) {
             openLicensePanel();
+            return;
+        }
+        if (this.signIn) {
+            // Nothing to browse until it is signed in: the account is set in Manage.
+            openManage(this, this.node.id);
             return;
         }
         if (this._isInput()) {
@@ -126,7 +140,9 @@ export class AgLibrarySourceCard extends LitElement {
                     </div>
                     ${this.locked
                         ? html`<ag-pro-lock></ag-pro-lock>`
-                        : html`<ag-status-indicator state="${stCls}" label="${stLbl}"></ag-status-indicator>`}
+                        : this.signIn
+                            ? html`<span class="lib-src-signin">Sign in</span>`
+                            : html`<ag-status-indicator state="${stCls}" label="${stLbl}"></ag-status-indicator>`}
                 </div>
             </div>
         `;

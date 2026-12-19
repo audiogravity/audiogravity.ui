@@ -1,0 +1,70 @@
+/**
+ * @module LibraryManage
+ * @description Styles for the library's Manage screen (ag-library-manage), and for the
+ * line that leads there from Sources and Outputs (manage-link.js). The cards Manage
+ * holds keep their own styles (library-sources.css): only its sections and that line
+ * are drawn here.
+ */
+
+/* A block, not the inline box a custom element gets by default. Manage keeps the
+   section it was opened on under the top bar while the cards above it fill in, told
+   by a ResizeObserver on this element (_place) — and an inline box reports no size to
+   one: the section stayed where the first layout left it, 765 px under the bar instead
+   of 12 (measured in Chromium at 375 px, 2026-12-19). */
+ag-library-manage {
+    display: block;
+}
+
+/**
+ * @component .lib-manage-section
+ * @description One section per thing set once — accounts, media servers, HQPlayer,
+ * network speakers. Each after the first stands off from the cards above it by the
+ * room the Sources tab leaves between its groups.
+ */
+.lib-manage-section + .lib-manage-section {
+    margin-top: var(--spacing-lg);
+}
+
+/* Where a section, or an account's card, lands when Manage opens on it: a little
+   under the library's sticky bar rather than against its edge. ag-library-manage
+   (_align) reads it. A space, not a compensation for the bar: its bottom is measured
+   there, so nothing here depends on its height. */
+ag-library-manage [data-manage] {
+    scroll-margin-top: var(--spacing-md);
+}
+
+/**
+ * @component .lib-manage-link
+ * @description A line saying what is missing, then where it is done: "New speaker?
+ * Search in ⚙ Manage". A real button (.plain-btn) drawn as a line of the list's
+ * secondary text — the whole line takes the tap. Where it leads is set in the text's
+ * own colour and weight, as what the line is pressed for.
+ */
+.lib-manage-link {
+    display: block;
+    width: 100%;
+    padding: var(--spacing-sm) 0;
+    font-family: var(--font-family);
+    font-size: var(--font-size-sm);
+    line-height: 1.5;
+    color: var(--text-secondary);
+    text-align: left;
+    cursor: pointer;
+}
+
+.lib-manage-link-go {
+    font-weight: 600;
+    color: var(--text-primary);
+    white-space: nowrap;
+}
+
+.lib-manage-link-go svg {
+    margin-right: var(--spacing-xs);
+    vertical-align: -0.125em;
+}
+
+@media (hover: hover) {
+    .lib-manage-link:hover .lib-manage-link-go {
+        text-decoration: underline;
+    }
+}

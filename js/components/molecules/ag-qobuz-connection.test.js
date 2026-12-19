@@ -20,8 +20,9 @@ vi.mock('../../library-store.js', () => ({
 }));
 vi.mock('../atoms/ag-status-indicator.js', () => ({}));
 
-import { apiPost } from '../../api.js';
+import { apiGet, apiPost } from '../../api.js';
 import { showToast } from '../../ui-helpers.js';
+import { loadConnection } from '../utils-lit.js';
 import { AgQobuzConnection } from './ag-qobuz-connection.js';
 
 /** Read the description line for a connection state, without mounting. */
@@ -136,5 +137,44 @@ describe('AgQobuzConnection sign-in window', () => {
         expect(open).toHaveBeenCalledTimes(1);          // no tab opened behind the user's back
         expect(el._startPolling).not.toHaveBeenCalled();
         expect(el._connecting).toBe(false);
+    });
+});
+
+// Manage stays mounted once opened, and asks its cards to read again when shown again:
+// an account may have been signed in or out from another device meanwhile.
+describe('AgQobuzConnection.reload — Manage shown again', () => {
+    beforeEach(() => vi.clearAllMocks());
+
+    it('reads the connection again, without the Loading… placeholder', async () => {
+        const el = Object.create(AgQobuzConnection.prototype);
+        await el.reload();
+        expect(loadConnection).toHaveBeenCalledTimes(1);
+        const [host, fetchConnection, , options] = loadConnection.mock.calls[0];
+        expect(host).toBe(el);
+        expect(options).toEqual({ quiet: true });
+        await fetchConnection();
+        expect(apiGet).toHaveBeenCalledWith('/qobuz/connection');
+    });
+
+    it('leaves a sign-in under way to its polling', async () => {
+        const el = Object.create(AgQobuzConnection.prototype);
+        el._connecting = true;
+        el._pollTimer = 42;
+        el._stopPolling = vi.fn();
+        await el.reload();
+        expect(el._connecting).toBe(true);
+        expect(el._pollTimer).toBe(42);
+        expect(el._stopPolling).not.toHaveBeenCalled();
+    });
+
+    it('tells the page when the account was signed out from another device', async () => {
+        // The box publishes nothing then: Sources and the browse follow this event only.
+        loadConnection.mockImplementationOnce(async (host) => { host._connection = { connected: false }; });
+        const el = Object.create(AgQobuzConnection.prototype);
+        el._connection = { connected: true, user_id: '42' };
+        el.dispatchEvent = vi.fn();
+        await el.reload();
+        expect(el.dispatchEvent).toHaveBeenCalledTimes(1);
+        expect(el.dispatchEvent.mock.calls[0][0].type).toBe('sources-changed');
     });
 });

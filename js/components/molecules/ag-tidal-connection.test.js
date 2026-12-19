@@ -28,7 +28,7 @@ vi.mock('../atoms/ag-status-indicator.js', () => ({}));
 import {
     AgTidalConnection, tidalSignInCode, tidalReturnCode, clipboardReadAllowed,
 } from './ag-tidal-connection.js';
-import { apiPost } from '../../api.js';
+import { apiGet, apiPost } from '../../api.js';
 import { flat } from '../../test-utils.js';
 import { loadConnection } from '../utils-lit.js';
 
@@ -738,5 +738,50 @@ describe('AgTidalConnection waiting card', () => {
     it('says it is connecting while the request runs', () => {
         expect(flat(waitingCard({ _submitting: true })._renderDisconnected()))
             .toContain('Connecting…');
+    });
+});
+
+// Manage stays mounted once opened, so that leaving it no longer loses a sign-in; it
+// asks its cards to read again when shown again.
+describe('AgTidalConnection.reload — Manage shown again', () => {
+    const PARTIAL = 'https://tidal.com/android/login/auth?co';
+
+    beforeEach(() => vi.clearAllMocks());
+
+    it('reads the connection again, without the Loading… placeholder', async () => {
+        const el = waitingCard();
+        await el.reload();
+        expect(loadConnection).toHaveBeenCalledTimes(1);
+        const [host, fetchConnection, , options] = loadConnection.mock.calls[0];
+        expect(host).toBe(el);
+        expect(options).toEqual({ quiet: true });
+        await fetchConnection();
+        expect(apiGet).toHaveBeenCalledWith('/tidal/connection');
+    });
+
+    it('keeps a sign-in under way, and the address pasted with it', async () => {
+        loadConnection.mockImplementationOnce(async (host) => { host._connection = { connected: false }; });
+        const el = waitingCard({ _redirect: PARTIAL });
+        await el.reload();
+        expect(el._awaiting).toBe(true);
+        expect(el._redirect).toBe(PARTIAL);
+    });
+
+    it('ends the wait when the account turns out connected, and tells the page', async () => {
+        loadConnection.mockImplementationOnce(async (host) => {
+            host._connection = { connected: true, user_id: '7' };
+        });
+        const el = waitingCard({ _redirect: PARTIAL });
+        await el.reload();
+        expect(el._awaiting).toBe(false);
+        expect(el.dispatchEvent).toHaveBeenCalledTimes(1);
+        expect(el.dispatchEvent.mock.calls[0][0].type).toBe('sources-changed');
+    });
+
+    it('tells the page nothing while it is still waiting', async () => {
+        loadConnection.mockImplementationOnce(async (host) => { host._connection = { connected: false }; });
+        const el = waitingCard({ _redirect: PARTIAL });
+        await el.reload();
+        expect(el.dispatchEvent).not.toHaveBeenCalled();
     });
 });

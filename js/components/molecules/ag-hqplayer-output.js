@@ -1,9 +1,10 @@
 /**
  * @module AgHqplayerOutput
- * @description HQPlayer output card molecule for the sources view.
- * Shows connection state, discovery panel (local-subnet scan + manual IP
- * entry for cross-subnet hosts), HQPlayer's volume, DSP controls (filter,
- * shaper, mode dropdowns), and disconnect action.
+ * @description HQPlayer as an output, in the Outputs tab of the library: its state,
+ * "Use as output", HQPlayer's volume, and the DSP controls (filter, shaper, mode
+ * dropdowns). Which HQPlayer — finding one, giving its address, forgetting it, the page
+ * of this box's own — is chosen in Manage (ag-hqplayer-connection); with none chosen,
+ * the card says so and leads there. It reads the connection again when Manage changes it.
  *
  * The volume is on the card's face, for whichever HQPlayer the card shows —
  * this box's own or one on the network, playing through the box or not. It is
@@ -13,12 +14,14 @@
  * all while the card or the page is out of sight.
  *
  * Self-contained: fetches its own state from the /hqplayer/* endpoints.
- * The parent organism only needs to render `<ag-hqplayer-output>`.
+ * The parent organism only needs to render `<ag-hqplayer-output>`. What it shares
+ * with Manage's card — reading the connection, following this box's own HQPlayer,
+ * naming an instance — is their base class's (hqplayer-card.js).
  *
  * While this box's own HQPlayer runs (HQPlayer Embedded, `connection.local`),
  * the core plays through it whatever the card says: the card shows it as
  * "This box", with its output switch locked on, and names the instance chosen
- * here, which the core returns to when it stops — with that instance's own
+ * in Manage, which the core returns to when it stops — with that instance's own
  * "use as output" setting, so the music goes to it only if that was on. The card
  * follows it starting and stopping from the service-state events.
  *
@@ -29,25 +32,26 @@
  *
  * @element ag-hqplayer-output
  *
- * @fires sources-changed - Bubbles when the HQPlayer connection is created or removed.
- *
+ * @fires lib-manage - Bubbles, from the line shown while no HQPlayer is chosen:
+ *   detail { section: 'hqplayer' } — the page opens Manage there (manage-link.js).
  *
  * @dependency css/components/library-sources.css (lib-hqp-* classes)
  */
 
-import { LitElement, html, nothing } from 'lit';
+import { html, nothing } from 'lit';
 import { apiGet, apiPut, apiDelete } from '../../api.js';
-import { loadConnection } from '../utils-lit.js';
 import { showToast } from '../../ui-helpers.js';
-import { iconSliders, iconChevronDown, iconWifi, iconExternalLink } from '../../ag-icons.js';
+import { iconSliders, iconChevronDown } from '../../ag-icons.js';
 import { AgTimerManager } from '../../timer.js';
+import { HqplayerCard } from './hqplayer-card.js';
+import { manageLink } from './manage-link.js';
 import '../atoms/ag-status-indicator.js';
 import '../atoms/ag-switch.js';
 
 /** Numbers the cards, so each one's timer has an id of its own. */
 let cardCount = 0;
 
-class AgHqplayerOutput extends LitElement {
+class AgHqplayerOutput extends HqplayerCard {
 
     /**
      * How often the status is read again while the card is on screen, so the
@@ -68,11 +72,6 @@ class AgHqplayerOutput extends LitElement {
     static DRAG_RELEASE_MS = 250;
 
     static properties = {
-        _connection:  { state: true },
-        _loading:     { state: true },
-        _scanning:    { state: true },
-        _discovered:  { state: true },
-        _manualHost:  { state: true },
         _filters:     { state: true },
         _shapers:     { state: true },
         _modes:       { state: true },
@@ -85,11 +84,6 @@ class AgHqplayerOutput extends LitElement {
 
     constructor() {
         super();
-        this._connection  = null;
-        this._loading     = true;
-        this._scanning    = false;
-        this._discovered  = null;
-        this._manualHost  = '';
         this._filters     = [];
         this._shapers     = [];
         this._modes       = [];
@@ -104,18 +98,11 @@ class AgHqplayerOutput extends LitElement {
         this._watching    = false;
     }
 
-    /** @override Light DOM — inherits global CSS. */
-    createRenderRoot() { return this; }
-
     connectedCallback() {
+        // The base reads the connection and follows this box's own HQPlayer.
         super.connectedCallback();
-        this._loadConnection();
         this._boundHandleNaaMetrics = this._handleNaaMetrics.bind(this);
-        this._boundHandleLocalMetrics = this._handleLocalHqplayerMetrics.bind(this);
-        if (window.EventEmitter) {
-            window.EventEmitter.on('service-metrics-sse', this._boundHandleNaaMetrics);
-            window.EventEmitter.on('service-metrics-sse', this._boundHandleLocalMetrics);
-        }
+        window.EventEmitter?.on('service-metrics-sse', this._boundHandleNaaMetrics);
         // A browser without it shows the card as always on screen.
         if (typeof IntersectionObserver === 'undefined') {
             this._onScreen = true;
@@ -132,9 +119,8 @@ class AgHqplayerOutput extends LitElement {
 
     disconnectedCallback() {
         super.disconnectedCallback();
-        if (window.EventEmitter && this._boundHandleNaaMetrics) {
-            window.EventEmitter.off('service-metrics-sse', this._boundHandleNaaMetrics);
-            window.EventEmitter.off('service-metrics-sse', this._boundHandleLocalMetrics);
+        if (this._boundHandleNaaMetrics) {
+            window.EventEmitter?.off('service-metrics-sse', this._boundHandleNaaMetrics);
         }
         this._observer?.disconnect();
         this._observer = null;
@@ -194,53 +180,23 @@ class AgHqplayerOutput extends LitElement {
         }
     }
 
-    /**
-     * Reload the connection when this box's own HQPlayer starts or stops.
-     *
-     * While it runs the core plays through it, and when it stops the core
-     * returns to the instance chosen in this card — so either change moves what
-     * the card must show. Only a CHANGE reloads, judged against where the card
-     * last knew it stood: first what it loaded (see _loadConnection), then each
-     * event. State events come every 10 to 30 s on a quiet box, so a start
-     * between the load and the first of them, taken for the starting point,
-     * left the card on the other instance (measured on the dev box, 2026-09-22).
-     * A state that stays put must not turn every tick into a request.
-     * @param {{ serviceId: string, metrics: { state: string } }} param
-     */
-    _handleLocalHqplayerMetrics({ serviceId, metrics }) {
-        if (serviceId !== 'hqplayerd') return;
-        const running = metrics?.state === 'active';
-        const changed = this._localRunning !== undefined && running !== this._localRunning;
-        this._localRunning = running;
-        if (changed) this._loadConnection();
-    }
-
     // ── Data fetching ──────────────────────────────────────────────────────
 
-    /** Fetch current connection state. DSP options loaded lazily on panel open. */
-    async _loadConnection() {
-        const shown = this._instanceKey();
-        await loadConnection(this, () => apiGet('/hqplayer/connection'), 'hqplayer');
+    /**
+     * Adopt the connection just read (the base's _loadConnection): on its first read,
+     * when this box's own HQPlayer started or stopped, when Manage chose or forgot one.
+     * DSP options are loaded lazily, on panel open.
+     * @param {string|null} shown - The instance the card showed before.
+     */
+    _connectionLoaded(shown) {
         if (this._instanceKey() !== shown) this._forgetInstance();
+        // None chosen any more (forgotten in Manage): the menu closes with it, as it
+        // did when the card still had its own Disconnect.
+        if (!this._connection?.host) this._dspExpanded = false;
         // The "use as output" choice is server-side: adopt whatever it says, so
         // every client shows the same state (it used to be per-browser).
         this._useAsOutput = !!this._connection?.use_as_output;
-        // Where the box's own HQPlayer stands, from the first answer only. Seeded
-        // on every load, a core that does not see it running while its unit runs
-        // (no declaration) would have the next event reload again, for ever.
-        if (this._localRunning === undefined && this._connection) {
-            this._localRunning = !!this._connection.local;
-        }
         this._syncVolumeWatch();
-    }
-
-    /**
-     * Which HQPlayer the card shows: this box's own, or one on the network.
-     * @returns {string|null} A key that changes with it, null with no connection.
-     */
-    _instanceKey() {
-        const c = this._connection;
-        return c ? `${c.local ? 'local' : 'network'}|${c.host}|${c.port}` : null;
     }
 
     /**
@@ -263,88 +219,6 @@ class AgHqplayerOutput extends LitElement {
             // Not through _followStatus, which waits for a read of the one left.
             if (this._watching) this._loadStatus();
         }
-    }
-
-    /** Scan the local subnet for HQPlayer instances. */
-    async _scan() {
-        this._scanning = true;
-        this._discovered = null;
-        try {
-            this._discovered = await apiGet('/hqplayer/discover');
-        } catch (e) {
-            console.warn('[hqplayer] Discovery failed:', e.message);
-            this._discovered = [];
-        }
-        this._scanning = false;
-    }
-
-    /** Connect to a discovered HQPlayer instance. */
-    async _connect(instance) {
-        try {
-            this._connection = await apiPut('/hqplayer/connection', {
-                host: instance.host,
-                port: instance.port,
-            });
-            this._discovered = null;
-            if (this._connection.available) {
-                await Promise.all([this._loadDspOptions(), this._loadStatus()]);
-            }
-            this._syncVolumeWatch();
-            this.dispatchEvent(new CustomEvent('sources-changed', { bubbles: true }));
-        } catch (e) {
-            console.warn('[hqplayer] Connect failed:', e.message);
-        }
-    }
-
-    /**
-     * Connect to a manually entered HQPlayer host.
-     *
-     * Used when auto-discovery cannot reach the instance — typically a
-     * cross-subnet setup where HQPlayer lives outside the local /24 that
-     * `discover()` scans. The host is routable but not found by the subnet
-     * sweep, so the user supplies its IP directly. Port is fixed at 4321
-     * (HQPlayer's only control port).
-     */
-    async _connectManual() {
-        const host = this._manualHost.trim();
-        if (!host) return;
-        await this._connect({ host, port: 4321 });
-        this._manualHost = '';
-    }
-
-    /** Remove the HQPlayer connection. */
-    async _disconnect() {
-        // No explicit stop here: the backend stops HQPlayer itself before
-        // clearing the host, because the invariant belongs to it — its NAA holds
-        // the exclusive sound card until then, and any other client (an older
-        // build, a script) would otherwise leave the card stuck.
-        let remaining = null;
-        try {
-            remaining = await apiDelete('/hqplayer/connection');
-        } catch (e) {
-            console.warn('[hqplayer] Disconnect failed:', e.message);
-        }
-        // What forgetting the chosen instance leaves: this box's own HQPlayer,
-        // while it runs, is still the one the core plays through.
-        if (remaining?.local) {
-            const shown = this._instanceKey();
-            this._connection  = remaining;
-            this._useAsOutput = !!remaining.use_as_output;
-            if (this._instanceKey() !== shown) this._forgetInstance();
-            this._syncVolumeWatch();
-            this.dispatchEvent(new CustomEvent('sources-changed', { bubbles: true }));
-            return;
-        }
-        this._connection   = null;
-        this._discovered   = null;
-        this._status       = null;
-        this._filters      = [];
-        this._shapers      = [];
-        this._modes        = [];
-        this._dspExpanded  = false;
-        this._useAsOutput  = false;   // the backend clears it with the connection
-        this._syncVolumeWatch();
-        this.dispatchEvent(new CustomEvent('sources-changed', { bubbles: true }));
     }
 
     /** Fetch filter/shaper/mode lists in parallel. */
@@ -531,14 +405,6 @@ class AgHqplayerOutput extends LitElement {
         }
     }
 
-    /** Reload connection + DSP options + status from HQPlayer. */
-    async _refresh() {
-        await this._loadConnection();
-        if (this._connection?.available && this._dspExpanded) {
-            await Promise.all([this._loadDspOptions(), this._loadStatus()]);
-        }
-    }
-
     // The NAA-offline guard that used to live here (an updated() hook clearing
     // the flag) was removed: since the setting moved server-side it no longer
     // cleared a local preference but WROTE to the box, so any browser merely
@@ -564,137 +430,18 @@ class AgHqplayerOutput extends LitElement {
         }
 
         if (!this._connection?.host) {
-            return this._renderDiscovery();
+            return this._renderNone();
         }
 
         return this._renderCard();
     }
 
-    /** Render the discovery panel (no connection configured). */
-    _renderDiscovery() {
-        return html`
-            <div class="lib-hqp-discover">
-                <button class="action-btn compact"
-                        @click=${this._scan}
-                        ?disabled=${this._scanning}>
-                    ${this._scanning
-                        ? 'Scanning…'
-                        : html`<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">${iconWifi}</svg> Scan network`
-                    }
-                </button>
-
-                ${this._discovered?.map(inst => html`
-                    <div class="lib-hqp-card" @click=${() => this._connect(inst)} style="cursor:pointer">
-                        <div class="lib-hqp-card-hd">
-                            <div class="lib-hqp-ic">
-                                <img src="./pics/hqplayer.webp" alt="HQPlayer" width="24" height="24" />
-                            </div>
-                            <div class="lib-hqp-col">
-                                <div class="lib-hqp-name">HQPlayer</div>
-                                <div class="lib-hqp-desc">
-                                    ${inst.host}:${inst.port}
-                                    ${this._identity(inst.product, inst.engine_version)
-                                        ? ` · ${this._identity(inst.product, inst.engine_version)}` : ''}
-                                    ${inst.active_mode ? ` · ${inst.active_mode}` : ''}
-                                </div>
-                            </div>
-                            <ag-status-indicator state="down" label="Available"></ag-status-indicator>
-                        </div>
-                    </div>
-                `)}
-
-                ${this._discovered?.length === 0 ? html`
-                    <div class="lib-empty" style="padding:12px 0">No HQPlayer found on the network</div>
-                ` : nothing}
-
-                <div class="lib-inline-row">
-                    <input
-                        class="form-control form-control--raised lib-inline-input"
-                        type="text"
-                        placeholder="HQPlayer IP (e.g. 10.0.4.200)"
-                        .value=${this._manualHost}
-                        @input=${(e) => { this._manualHost = e.target.value; }}
-                        @keydown=${(e) => e.key === 'Enter' && this._connectManual()}
-                    />
-                    <button
-                        class="action-btn compact"
-                        @click=${this._connectManual}
-                        ?disabled=${!this._manualHost.trim()}
-                    >
-                        Connect
-                    </button>
-                </div>
-                <p class="lib-inline-help">
-                    Discovery only scans the local subnet. For a HQPlayer on a
-                    different subnet (still routable), enter its IP manually.
-                </p>
-            </div>
-        `;
-    }
-
     /**
-     * Short label for an instance: what it is, and which engine it runs.
-     *
-     * HQPlayer answers `Signalyst HQPlayer Desktop`, and the only part worth
-     * the width is the last word — Desktop or Embedded, which is how you tell
-     * two instances apart on one network. A product that does not carry the
-     * expected prefix is shown whole rather than trimmed on a guess.
-     *
-     * @param {string|null} product        - `product` as HQPlayer reports it.
-     * @param {string|null} engineVersion  - `engine_version`, e.g. `5.28.1`.
-     * @returns {string} The label, or an empty string when nothing is known.
+     * No HQPlayer chosen: which one is chosen in Manage, where the line leads.
+     * @returns {import('lit').TemplateResult}
      */
-    _identity(product, engineVersion) {
-        const PREFIX = 'Signalyst HQPlayer ';
-        const kind = product?.startsWith(PREFIX)
-            ? product.slice(PREFIX.length)
-            : (product || '');
-        return [kind, engineVersion].filter(Boolean).join(' ');
-    }
-
-    /**
-     * The card's title: HQPlayer, then what the instance says it is — Desktop or
-     * Embedded, and its engine. The network instance is named like this box's own,
-     * which is what the manual promises.
-     *
-     * A product that arrives without the vendor prefix is shown whole by
-     * {@link _identity}, and may already name HQPlayer: it is not named twice.
-     *
-     * @returns {string} e.g. "HQPlayer Desktop 5.28.1", or "HQPlayer" when nothing is known.
-     */
-    _cardName() {
-        const identity = this._identity(this._connection.product, this._connection.engine_version);
-        return /^HQPlayer\b/i.test(identity)
-            ? identity
-            : ['HQPlayer', identity].filter(Boolean).join(' ');
-    }
-
-    /**
-     * Where this box's own HQPlayer serves its settings page, or null.
-     *
-     * What this card does not do — the DSD rate, the licence key, the fine
-     * settings — is done there, and the manual already sends the reader to it.
-     *
-     * Built here rather than by the core, which cannot know how the browser
-     * reached this box: the host in the address bar is the one that works,
-     * whether that is a name, a LAN address or a tunnel. Only the port comes
-     * from the core (`connection.web_port`), and only for the instance running
-     * on this box — an HQPlayer on the network serves no page of ours.
-     *
-     * Offered even when HQPlayer does not answer: its web port keeps answering
-     * while its control port refuses (measured on an expired trial), and that
-     * page is exactly where a licence key is entered to end the refusal.
-     *
-     * It is http:// while the app may be https://. That is a navigation, not
-     * mixed content, so the browser opens it — and says "not secure" about
-     * HQPlayer's page, which serves no https of its own.
-     *
-     * @returns {string|null} The page's address, or null when there is none.
-     */
-    _webInterfaceUrl() {
-        const port = this._connection?.local ? this._connection.web_port : null;
-        const host = window.location.hostname;
-        return port && host ? `http://${host}:${port}` : null;
+    _renderNone() {
+        return manageLink({ lead: 'No HQPlayer chosen yet. Find one in', section: 'hqplayer' });
     }
 
     /** Render the connected/offline HQPlayer card with optional DSP panel. */
@@ -782,36 +529,18 @@ class AgHqplayerOutput extends LitElement {
 
                 ${available ? this._renderVolume() : nothing}
 
-                <div class="lib-hqp-actions">
-                    ${available ? html`
+                <!-- DSP alone: which HQPlayer — forgetting it, the page of this box's own —
+                     is Manage's (ag-hqplayer-connection). -->
+                ${available ? html`
+                    <div class="lib-hqp-actions">
                         <button class="action-btn compact" @click=${this._toggleDsp}>
                             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">${iconSliders}</svg>
                             DSP
                             <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"
                                  class="lib-hqp-chevron ${this._dspExpanded ? 'open' : ''}">${iconChevronDown}</svg>
                         </button>
-                    ` : nothing}
-                    ${this._webInterfaceUrl() ? html`
-                        <a class="action-btn compact secondary" href="${this._webInterfaceUrl()}"
-                           target="_blank" rel="noopener noreferrer">
-                            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">${iconExternalLink}</svg>
-                            Web UI
-                        </a>
-                    ` : nothing}
-                    ${!local ? html`
-                        <button class="action-btn compact secondary" @click=${this._disconnect}>
-                            Disconnect
-                        </button>
-                    ` : chosen ? html`
-                        <!-- The address stays in the note above and the accessible
-                             name: in the label it pushed the button out of the card on
-                             a phone. -->
-                        <button class="action-btn compact secondary" @click=${this._disconnect}
-                                aria-label="Forget ${chosen}">
-                            Forget
-                        </button>
-                    ` : nothing}
-                </div>
+                    </div>
+                ` : nothing}
 
                 ${this._dspExpanded && available ? this._renderDsp() : nothing}
             </div>

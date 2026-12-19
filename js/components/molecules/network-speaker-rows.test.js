@@ -13,8 +13,11 @@ vi.mock('./ag-volume-popover.js', () => ({}));
 
 import {
     AUDIO_OUTPUT_CHANGED, announceOutputChange, speakerRowState, speakerHeader,
-    activeSpeakerCard, scanButton, noneFound,
+    activeSpeakerCard, inUseSpeakerCard, idleSpeakerCard, scanButton, noneFound,
 } from './network-speaker-rows.js';
+
+/** Whether a template binds anything a tap would call. */
+const tappable = tpl => tpl.values.some(v => typeof v === 'function');
 
 function str(tpl) {
     if (tpl == null) return '';
@@ -75,6 +78,48 @@ describe('the rows', () => {
         click(event);
         expect(event.stopPropagation).toHaveBeenCalled();
         expect(onDisconnect).toHaveBeenCalled();
+    });
+
+    it('the selected speaker in Manage is shown, and offers nothing: Disconnect is the Outputs tab\'s', () => {
+        const tpl = inUseSpeakerCard('HEADER');
+        const out = str(tpl);
+        expect(out).toContain('HEADER');
+        expect(out).toContain('lib-hqp-card connected');
+        expect(out).not.toContain('Disconnect');
+        expect(tappable(tpl)).toBe(false);
+    });
+
+    it('a known speaker in the Outputs tab is a row a tap selects, with nothing to swipe', () => {
+        const onSelect = vi.fn();
+        const tpl = idleSpeakerCard({ header: 'HEADER', id: 'cast-1', switching: false, onSelect });
+        const out = str(tpl);
+        expect(out).toContain('HEADER');
+        expect(out).toContain('lib-rdr-row');
+        expect(out).not.toContain('ag-swipe-wrap');
+        tpl.values.find(v => typeof v === 'function')();
+        expect(onSelect).toHaveBeenCalledTimes(1);
+    });
+
+    it('a speaker being switched to takes no second tap', () => {
+        const tpl = idleSpeakerCard({ header: '', id: 'cast-1', switching: true, onSelect: vi.fn() });
+        expect(tappable(tpl)).toBe(false);
+    });
+
+    it('a known speaker in Manage is swiped away, and a tap sends nothing there', () => {
+        const swipe = { swiping: false, styleFor: () => '' };
+        const tpl = idleSpeakerCard({ header: 'HEADER', swipe, id: 'cast-1', switching: false });
+        const out = str(tpl);
+        expect(out).toContain('HEADER');
+        expect(out).toContain('ag-swipe-wrap');
+        expect(out).not.toContain('lib-rdr-row');
+        expect(tappable(tpl)).toBe(false);
+    });
+
+    it('the end of a swipe is not taken for a tap', () => {
+        const onSelect = vi.fn();
+        const tpl = idleSpeakerCard({ header: '', swipe: { swiping: true }, id: 'x', switching: false, onSelect });
+        tpl.values.find(v => typeof v === 'function')();
+        expect(onSelect).not.toHaveBeenCalled();
     });
 
     it('the search button says what it searches, or that it is searching', () => {

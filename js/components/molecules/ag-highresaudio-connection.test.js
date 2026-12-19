@@ -16,9 +16,12 @@ vi.mock('lit', () => ({
     svg: (strings, ...values) => ({ strings, values }),
     nothing: null,
 }));
-const { apiPost, apiDelete } = vi.hoisted(() => ({ apiPost: vi.fn(), apiDelete: vi.fn() }));
-vi.mock('../../api.js', () => ({ apiGet: vi.fn(), apiPost, apiDelete }));
-vi.mock('../utils-lit.js', () => ({ loadConnection: vi.fn() }));
+const { apiGet, apiPost, apiDelete } = vi.hoisted(() => ({
+    apiGet: vi.fn(), apiPost: vi.fn(), apiDelete: vi.fn(),
+}));
+vi.mock('../../api.js', () => ({ apiGet, apiPost, apiDelete }));
+const { loadConnection } = vi.hoisted(() => ({ loadConnection: vi.fn() }));
+vi.mock('../utils-lit.js', () => ({ loadConnection }));
 const { rememberHraConnection, forgetHraAccount } = vi.hoisted(() => ({
     rememberHraConnection: vi.fn(), forgetHraAccount: vi.fn(),
 }));
@@ -162,5 +165,60 @@ describe('AgHighresaudioConnection._connect', () => {
         await el._connect({ preventDefault() {} });
         expect(el._error).toContain('INVALID_LOGIN');
         expect(el._connecting).toBe(false);
+    });
+});
+
+// Manage stays mounted once opened, and asks its cards to read again when shown again:
+// the account may have been signed out from another device meanwhile.
+describe('AgHighresaudioConnection.reload — Manage shown again', () => {
+    beforeEach(() => {
+        loadConnection.mockReset(); apiGet.mockReset();
+        rememberHraConnection.mockReset(); forgetHraAccount.mockReset();
+    });
+
+    /** A signed-in card whose read answers `next`, its steps recorded in `order`. */
+    function signedIn(next, order = []) {
+        loadConnection.mockImplementationOnce(async (host) => { host._connection = next; });
+        rememberHraConnection.mockImplementation(() => order.push('store'));
+        forgetHraAccount.mockImplementation(() => order.push('store'));
+        const el = makeEl({ connected: true, username: 'a@b.co' });
+        el.dispatchEvent = vi.fn(() => order.push('page'));
+        return el;
+    }
+
+    it('reads the connection again, without the Loading… placeholder', async () => {
+        const el = makeEl({ connected: true, username: 'a@b.co' });
+        el.dispatchEvent = vi.fn();
+        await el.reload();
+        expect(loadConnection).toHaveBeenCalledTimes(1);
+        const [host, fetchConnection, , options] = loadConnection.mock.calls[0];
+        expect(host).toBe(el);
+        expect(options).toEqual({ quiet: true });
+        await fetchConnection();
+        expect(apiGet).toHaveBeenCalledWith('/highresaudio/connection');
+    });
+
+    it('signed out from another device: the store forgets the account, then the page is told', async () => {
+        // The browse reads the store, which keeps an answer for an hour.
+        const order = [];
+        await signedIn({ connected: false }, order).reload();
+        expect(forgetHraAccount).toHaveBeenCalledTimes(1);
+        expect(order).toEqual(['store', 'page']);
+    });
+
+    it('another account signed in: the store takes it, as after a sign-in here', async () => {
+        const other = { connected: true, username: 'b@b.co', has_subscription: false };
+        const order = [];
+        await signedIn(other, order).reload();
+        expect(rememberHraConnection).toHaveBeenCalledWith(other);
+        expect(order).toEqual(['store', 'page']);
+    });
+
+    it('nothing changed: neither the store nor the page is touched', async () => {
+        const el = signedIn({ connected: true, username: 'a@b.co' });
+        await el.reload();
+        expect(rememberHraConnection).not.toHaveBeenCalled();
+        expect(forgetHraAccount).not.toHaveBeenCalled();
+        expect(el.dispatchEvent).not.toHaveBeenCalled();
     });
 });

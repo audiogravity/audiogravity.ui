@@ -7,7 +7,8 @@
  *   enables no output of the box, which plays again on the one it had
  * - _onStatusEvent(): the selected speaker's state, kept in the list
  * - a swiped speaker is removed only once confirmed
- * - render: rows, search results, nothing found
+ * - render: rows, as the card's mode wants them (Outputs tab or Manage), search results,
+ *   nothing found
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -87,6 +88,22 @@ describe('AgCastRendererCard._load', () => {
         await el._load();
         expect(el._known).toEqual([]);
         expect(el._loading).toBe(false);
+    });
+});
+
+// Manage stays mounted once opened, and asks its cards to read again when shown again —
+// through the base every speaker card shares (network-speaker-card.js).
+describe('AgCastRendererCard.reload — Manage shown again', () => {
+    it('reads the speakers again, the rows and the last search kept on screen', async () => {
+        const found = [{ id: 'cast-2', friendly_name: 'Kitchen' }];
+        let rowsShown;
+        apiGet.mockImplementation(async () => { rowsShown = el._loaded; return [DAC]; });
+        const el = makeEl({ _known: [SALON], _discovered: found });
+        await el.reload();
+        expect(apiGet).toHaveBeenCalledWith('/player/outputs');
+        expect(rowsShown).toBe(true);           // no blank card while it reads
+        expect(el._known).toEqual([]);          // Salon forgotten from another device
+        expect(el._discovered).toBe(found);
     });
 });
 
@@ -188,6 +205,36 @@ describe('AgCastRendererCard removal', () => {
         expect(apiDelete).toHaveBeenCalledWith('/cast-renderer/cast-1');
         expect(el._known).toEqual([]);
     });
+
+    it('forgotten in Manage, the other cards are told: the Outputs tab drops it too', async () => {
+        confirmRemoval.mockResolvedValueOnce(true);
+        const el = makeEl({ _known: [SALON] });
+        const heard = vi.fn();
+        window.addEventListener(AUDIO_OUTPUT_CHANGED, heard);
+        try {
+            await el._onSwipeRemove('cast-1');
+        } finally {
+            window.removeEventListener(AUDIO_OUTPUT_CHANGED, heard);
+        }
+        expect(heard).toHaveBeenCalledOnce();
+        expect(heard.mock.calls[0][0].detail.sender).toBe(el);
+    });
+
+    it('refused by the core, tells no one and reads the list back', async () => {
+        confirmRemoval.mockResolvedValueOnce(true);
+        apiDelete.mockRejectedValueOnce(new Error('boom'));
+        const el = makeEl({ _known: [SALON] });
+        el._load = vi.fn(async () => {});
+        const heard = vi.fn();
+        window.addEventListener(AUDIO_OUTPUT_CHANGED, heard);
+        try {
+            await el._onSwipeRemove('cast-1');
+        } finally {
+            window.removeEventListener(AUDIO_OUTPUT_CHANGED, heard);
+        }
+        expect(heard).not.toHaveBeenCalled();
+        expect(el._load).toHaveBeenCalledOnce();
+    });
 });
 
 describe('AgCastRendererCard._onStatusEvent', () => {
@@ -230,23 +277,45 @@ describe('AgCastRendererCard render', () => {
         expect(makeEl({ _loading: true, _loaded: false }).render()).toBeNull();
     });
 
-    it('a reload keeps the rows and the search button in place', () => {
-        const out = str(makeEl({ _loading: true, _known: [SALON] }).render());
+    it('a reload keeps the rows and, in Manage, the search button in place', () => {
+        const out = str(makeEl({ mode: 'manage', _loading: true, _known: [SALON] }).render());
         expect(out).toContain('Salon');
         expect(out).toContain('Scan Cast speakers');
     });
 
-    it('the selected speaker shows Disconnect, the others are swipeable', () => {
-        const el = makeEl({ _known: [{ ...SALON, active: true }, { ...SALON, id: 'cast-2', friendly_name: 'Bureau' }],
+    it('in the Outputs tab: the selected speaker shows Disconnect, a tap on another plays there', () => {
+        const el = makeEl({ mode: 'choose',
+                            _known: [{ ...SALON, active: true }, { ...SALON, id: 'cast-2', friendly_name: 'Bureau' }],
                             _status: { transport_state: 'PLAYING' }, _volume: 20 });
         const out = str(el.render());
         expect(out).toContain('Salon');
         expect(out).toContain('playing');
         expect(out).toContain('Disconnect');
         expect(out).toContain('Bureau');
+        expect(out).toContain('lib-rdr-row');
+        // Nothing is forgotten or searched for here: that is Manage's.
+        expect(out).not.toContain('ag-swipe-wrap');
+        expect(out).not.toContain('Scan Cast speakers');
+        // Whether Bureau is on, the box does not know: nothing is said of it.
+        expect(out).not.toMatch(/available|offline/);
+    });
+
+    it('the Outputs tab is the default, for a card mounted without a mode', () => {
+        const el = new AgCastRendererCard();
+        expect(el.mode).toBe('choose');
+        expect(el._manages).toBe(false);
+    });
+
+    it('in Manage: the selected speaker is only shown, the others are swipeable, and searched for', () => {
+        const el = makeEl({ mode: 'manage',
+                            _known: [{ ...SALON, active: true }, { ...SALON, id: 'cast-2', friendly_name: 'Bureau' }],
+                            _status: { transport_state: 'PLAYING' }, _volume: 20 });
+        const out = str(el.render());
+        expect(out).toContain('Salon');
+        expect(out).toContain('Bureau');
+        expect(out).not.toContain('Disconnect');
         expect(out).toContain('ag-swipe-wrap');
         expect(out).toContain('Scan Cast speakers');
-        // Whether Bureau is on, the box does not know: nothing is said of it.
         expect(out).not.toMatch(/available|offline/);
     });
 

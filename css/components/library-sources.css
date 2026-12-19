@@ -211,6 +211,16 @@ body.dark-mode .lib-src-mark-dark { display: block; }
     line-height: 1.4;
 }
 
+/* A streaming service not signed in yet (ag-library-source-card `sign-in`): in place of
+   its state, what a tap does — it opens Manage on its account. The type of the state it
+   stands in for (status-indicator.css), in the text's own colour: an action, not a state. */
+.lib-src-signin {
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    color: var(--text-primary);
+}
+
 /* UPnP server card — swipe-to-remove. Wrap/reveal come from the shared
    .ag-swipe-* classes (swipe.css); the swipeRow directive stamps
    touch-action / user-select on .lib-src-card. */
@@ -230,6 +240,12 @@ body.dark-mode .lib-src-mark-dark { display: block; }
 
 .lib-upnp-wrap .lib-src-card.active {
     border: none;
+}
+
+/* In Manage a server is swiped away, not opened: its header keeps the card's grab
+   rather than the pointer of a source to browse. */
+.lib-upnp-wrap .lib-src-card-hd {
+    cursor: inherit;
 }
 
 /* UPnP discovery panel */
@@ -326,15 +342,19 @@ body.dark-mode .lib-src-mark-dark { display: block; }
     align-self: flex-start;
 }
 
-/* The Google Cast and AirPlay speakers' cards, under the UPnP renderers' in the Network
-   speakers of the Outputs tab:
-   each set off from the search button of the card above by more than a card's rows are
-   from each other (about 4.5px), so that the button reads as its own card's. The gap of
-   the discover column (6px) hardly told the cards apart, and the AirPlay card, without
-   this rule, touched the "Scan Cast speakers" button (measured 2026-12-15). */
+/* The Google Cast and AirPlay speakers' cards, under the UPnP renderers'. In Manage, where
+   each ends on its search button, each is set off from the button of the card above by
+   more than a card's rows are from each other (about 4.5px), so that the button reads as
+   its own card's. The gap of the discover column (6px) hardly told the cards apart, and
+   the AirPlay card, without this rule, touched the "Scan Cast speakers" button (measured
+   2026-12-15). In the Outputs tab the cards have no button: their rows make one list. */
 ag-cast-renderer-card,
 ag-airplay-renderer-card {
     display: block;
+}
+
+ag-cast-renderer-card[mode="manage"],
+ag-airplay-renderer-card[mode="manage"] {
     margin-top: var(--spacing-md);
 }
 
@@ -450,10 +470,10 @@ ag-airplay-renderer-card {
     color: var(--text-secondary);
 }
 
-/* Wraps: the card clips what overflows it (overflow: hidden above). The HQPlayer
-   card's three buttons — DSP, Web UI, Forget — do not fit one row on a
-   phone. The UPnP renderer card shares this row (Disconnect, volume), which fits,
-   so wrapping leaves it unchanged. */
+/* Wraps: the card clips what overflows it (overflow: hidden above), so buttons that do
+   not fit one row on a phone go to a second rather than out of sight — HQPlayer's DSP,
+   Web UI and Forget did not, when one card held them (now DSP in Outputs, the other two
+   in Manage). A row that fits, as a speaker's Disconnect and volume, is unchanged. */
 .lib-hqp-actions {
     display: flex;
     flex-wrap: wrap;
@@ -743,6 +763,17 @@ ag-airplay-renderer-card {
     margin-bottom: 0;
     background: var(--bg-primary);
     position: relative;
+    cursor: pointer;
+}
+
+/* A known speaker in the Outputs tab: a tap plays there, and nothing is swiped, so the
+   row has no wrap — it takes the wrap's spacing, and the pointer down to its header. */
+.lib-rdr-row {
+    margin-bottom: var(--spacing-xs);
+}
+
+.lib-rdr-row,
+.lib-rdr-row .lib-hqp-card-hd {
     cursor: pointer;
 }
 

@@ -7,7 +7,8 @@
  * the text of its id, and nothing steered before those kinds have come; the connector an
  * engine is set on marked at rest — HQPlayer's only where the core says it plays; a
  * connector of the box named by the device it feeds; Roon's zones for Roon; HQPlayer and
- * the network speakers for AG's queue only.
+ * the network speakers for AG's queue only — read again, with the connectors, each time
+ * the tab comes back on screen.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -21,6 +22,7 @@ vi.mock('lit', () => ({
 vi.mock('../../api.js', () => ({ apiGet: vi.fn(), apiPost: vi.fn() }));
 vi.mock('../utils-lit.js', () => ({
     loadWithState: vi.fn(async (host, cb) => { await cb(); }),
+    reloadCards: vi.fn(),
 }));
 vi.mock('../../ui-helpers.js', () => ({ showToast: vi.fn(), showConfirm: vi.fn() }));
 vi.mock('../../license-tiers.js', async (importOriginal) => ({
@@ -42,6 +44,7 @@ import { showToast, showConfirm } from '../../ui-helpers.js';
 import { openLicensePanel } from '../../license-tiers.js';
 import { subscribePlayerState } from '../../library-store.js';
 import { announceOutputChange } from '../molecules/network-speaker-rows.js';
+import { reloadCards } from '../utils-lit.js';
 import { AgLibraryOutputs, outputsFor } from './ag-library-outputs.js';
 import { flat } from '../../test-utils.js';
 
@@ -337,6 +340,22 @@ describe('This box: the connectors', () => {
         el.updated(new Map([['visible', true]]));
         expect(el._load).toHaveBeenCalledTimes(1);
     });
+
+    // Its Reload and Re-scan buttons are gone: nothing else reads the cards again, and a
+    // speaker forgotten, an HQPlayer chosen from another device reach them by no event.
+    it('has its cards read their state again with them, at the same moments only', () => {
+        reloadCards.mockClear();
+        const el = makeEl({ _load: vi.fn() });
+        el.visible = true;
+        el.updated(new Map([['visible', undefined]]));
+        expect(reloadCards).not.toHaveBeenCalled();
+        el.updated(new Map([['visible', false]]));
+        expect(reloadCards).toHaveBeenCalledTimes(1);
+        expect(reloadCards).toHaveBeenCalledWith(el, AgLibraryOutputs.CARDS);
+        el.visible = false;
+        el.updated(new Map([['visible', true]]));
+        expect(reloadCards).toHaveBeenCalledTimes(1);
+    });
 });
 
 describe('what the tab holds besides the box', () => {
@@ -345,9 +364,38 @@ describe('what the tab holds besides the box', () => {
         expect(out).toContain('This box');
         expect(out).toContain('<ag-hqplayer-output>');
         expect(out).toContain('Network speakers');
-        expect(out).toContain('<ag-upnp-renderer-card>');
-        expect(out).toContain('<ag-cast-renderer-card>');
-        expect(out).toContain('<ag-airplay-renderer-card>');
+        // The speakers the box knows, to choose from: found and forgotten in Manage.
+        expect(out).toContain('<ag-upnp-renderer-card mode="choose">');
+        expect(out).toContain('<ag-cast-renderer-card mode="choose">');
+        expect(out).toContain('<ag-airplay-renderer-card mode="choose">');
+    });
+
+    it('names every card it draws for AG\'s queue among those it has read again', () => {
+        // A card drawn but left out would show, for good, what it read on mounting.
+        const drawn = flat(makeEl().render());
+        const tags = new Set([...drawn.matchAll(/<(ag-[a-z-]+)/g)].map(m => m[1]));
+        const named = AgLibraryOutputs.CARDS.split(',').map(t => t.trim());
+        expect([...tags].sort()).toEqual([...named].sort());
+    });
+
+    it('only chooses: no Re-scan, no Reload, and a line to Manage for a new speaker', () => {
+        const out = flat(makeEl().render());
+        expect(out).not.toContain('Re-scan');
+        expect(out).not.toContain('Reload');
+        expect(out).toMatch(/New speaker\? Search in\s*<span class="lib-manage-link-go">/);
+    });
+
+    it('the line under the speakers opens Manage on them', () => {
+        const el = makeEl();
+        const tpl = el._renderNetworkSpeakers();
+        const link = tpl.values.find(v => v?.strings?.some(s => s.includes('lib-manage-link')));
+        const click = link.values.find(v => typeof v === 'function');
+        const target = { dispatchEvent: vi.fn() };
+        click({ currentTarget: target });
+        const [event] = target.dispatchEvent.mock.calls[0];
+        expect(event.type).toBe('lib-manage');
+        expect(event.bubbles).toBe(true);
+        expect(event.detail).toEqual({ section: 'speakers' });
     });
 
     it('an input: its connectors only — a speaker plays AG\'s queue, not what a phone sends', () => {

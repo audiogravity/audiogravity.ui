@@ -11,6 +11,8 @@
  * - Nothing playing lights nothing, even though a source stays selected
  * - An input lights up on its own node — its origin names a door, not a catalogue
  * - The list is split by type, so a new source needs no edit here
+ * - It only chooses: a streaming service not signed in, and no media server known, lead
+ *   to Manage; the media servers listed are the page's
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -25,8 +27,6 @@ vi.mock('../../library-store.js', () => ({
     getSnapshot: vi.fn(), subscribePlayerState: vi.fn(() => () => {}),
     getRoonZones: vi.fn(), hasSubscription: vi.fn(),
 }));
-// The dialog itself is covered in ui-helpers.test.js; here only the answer matters.
-vi.mock('../../ui-helpers.js', () => ({ confirmRemoval: vi.fn(async () => false) }));
 
 const { AgLibrarySources } = await import('./ag-library-sources.js');
 const { BROWSE_KINDS, INPUT_KINDS } = await import('../library-constants.js');
@@ -411,178 +411,116 @@ describe('the list is split by type, not by a list of names', () => {
 });
 
 /**
- * A swipe on a UPnP server asks before removing it: carried a little too far,
- * meaning to scroll, it used to be enough to drop a server from the list.
+ * The screen only chooses. Finding or forgetting a media server, signing in to a
+ * streaming service, is done in Manage (ag-library-manage, ag-upnp-servers-card.test.js
+ * for the servers' swipe and search); this screen leads there where something is
+ * missing, and lists the servers the page hands it.
  */
-describe('a swiped UPnP server is removed only once confirmed', () => {
-    const MINIM = { id: 'upnp:uuid:minim', friendly_name: 'MinimServer[pi]' };
-    const OTHER = { id: 'upnp:uuid:other', friendly_name: 'Other' };
-
-    /** A bare instance holding two servers, its own writes kept off Lit's accessors. */
-    function withServers() {
-        const el = bare();
-        for (const [key, value] of [['_upnpServers', [MINIM, OTHER]], ['_upnpDiscovered', true]]) {
-            Object.defineProperty(el, key, { value, writable: true });
-        }
-        el.dispatchEvent = vi.fn();
-        return el;
-    }
-
-    // clearAllMocks keeps an answer set by mockResolvedValue: put the default back,
-    // or a test that sets none inherits the previous test's.
-    beforeEach(async () => {
-        vi.clearAllMocks();
-        (await import('../../ui-helpers.js')).confirmRemoval.mockResolvedValue(false);
-    });
-
-    it('asks by the name the row shows, under the list the screen names', async () => {
-        const { confirmRemoval } = await import('../../ui-helpers.js');
-        const el = withServers();
-        await el._onSwipeRemove(MINIM.id);
-        expect(confirmRemoval).toHaveBeenCalledWith('Remove server', 'MinimServer[pi]', 'UPnP servers');
-    });
-
-    it('keeps the server when the user cancels', async () => {
-        const { confirmRemoval } = await import('../../ui-helpers.js');
-        const { apiDelete } = await import('../../api.js');
-        confirmRemoval.mockResolvedValue(false);
-        const el = withServers();
-
-        await el._onSwipeRemove(MINIM.id);
-
-        expect(apiDelete).not.toHaveBeenCalled();
-        expect(el._upnpServers).toEqual([MINIM, OTHER]);
-    });
-
-    it('removes it once confirmed, and only it', async () => {
-        const { confirmRemoval } = await import('../../ui-helpers.js');
-        const { apiDelete } = await import('../../api.js');
-        confirmRemoval.mockResolvedValue(true);
-        const el = withServers();
-
-        await el._onSwipeRemove(MINIM.id);
-
-        expect(apiDelete).toHaveBeenCalledWith(`/library/upnp-known-servers/${encodeURIComponent(MINIM.id)}`);
-        expect(el._upnpServers).toEqual([OTHER]);
-    });
-
-    it('finishes only once the removal has', async () => {
-        const { confirmRemoval } = await import('../../ui-helpers.js');
-        const { apiDelete } = await import('../../api.js');
-        confirmRemoval.mockResolvedValue(true);
-        let release;
-        apiDelete.mockReturnValue(new Promise((r) => { release = r; }));
-        const el = withServers();
-
-        let done = false;
-        const handled = el._onSwipeRemove(MINIM.id).then(() => { done = true; });
-        await new Promise((r) => setTimeout(r, 0));
-        expect(done).toBe(false);
-
-        release();
-        await handled;
-        expect(el.dispatchEvent).toHaveBeenCalledOnce();
-        expect(el.dispatchEvent.mock.calls[0][0].type).toBe('sources-changed');
-    });
-
-    it('names a server that announced no name by its id, so the question still says which', async () => {
-        const { confirmRemoval } = await import('../../ui-helpers.js');
-        const el = withServers();
-        el._upnpServers = [{ id: 'upnp:uuid:blank', friendly_name: '' }];
-        await el._onSwipeRemove('upnp:uuid:blank');
-        expect(confirmRemoval).toHaveBeenCalledWith('Remove server', 'upnp:uuid:blank', 'UPnP servers');
-    });
-
-    it('asks nothing for a server no longer listed', async () => {
-        const { confirmRemoval } = await import('../../ui-helpers.js');
-        const el = withServers();
-        await el._onSwipeRemove('upnp:uuid:gone');
-        expect(confirmRemoval).not.toHaveBeenCalled();
-    });
-
-    it('wires the swipe to the question, not straight to the removal', async () => {
-        // A real instance: the wiring lives in the constructor.
-        const { confirmRemoval } = await import('../../ui-helpers.js');
-        const { apiDelete } = await import('../../api.js');
-        confirmRemoval.mockResolvedValue(false);
-        const el = document.createElement('ag-library-sources');
-        el._upnpServers = [MINIM];
-
-        await el._swipe._onCommit(MINIM.id);
-
-        expect(confirmRemoval).toHaveBeenCalledOnce();
-        expect(apiDelete).not.toHaveBeenCalled();
-    });
-});
-
 describe('AgLibrarySources — the Pro sections on each edition', () => {
-    const markup = flat;
     const STARTER = { status: 'starter', pro: false };
     const PRO = { status: 'lifetime', pro: true };
+    const MINIM = { id: 'upnp:uuid:minim', friendly_name: 'MinimServer[pi]',
+                    location: 'http://10.0.0.42:9791/minim/Upnp/device.xml' };
+    const LIBRARY = AgLibrarySources.toNode({ source_id: 'src_mpd', name: 'Library', kind: 'library', protocol: 'mpd' });
+    const QOBUZ = AgLibrarySources.toNode({ source_id: 'src_qobuz', name: 'Qobuz', kind: 'streaming', protocol: 'mpd', pro: true });
 
-    const view = (license) => {
+    const view = (license, fields = {}) => {
         const el = bare('');
         for (const [k, v] of Object.entries({
-            _license: license, _upnpServers: [], _upnpDiscovered: false,
-            _upnpLoading: false, _upnpExtraHost: '', sourceId: '',
+            _license: license, upnpServers: [], sourceId: '', zoneDisplayName: '',
+            _loading: false, _nodes: [LIBRARY], ...fields,
         })) Object.defineProperty(el, k, { value: v, writable: true, configurable: true });
         return el;
     };
-    const sections = (el) => markup([
-        el._renderUpnpServers(new Set()), el._renderStreamingServices(),
-    ]);
 
     it('shows nothing of them, and asks nothing, until the licence is read', () => {
         const el = view(null);
         expect(el._renderUpnpServers(new Set())).toBe(nothing);
-        expect(el._renderStreamingServices()).toBe(nothing);
+        expect(el._unlistedServices([LIBRARY])).toEqual([]);
+        expect(flat(el.render())).not.toContain('sign-in');
     });
 
-    it('shows what Pro offers on a Starter box, without the cards that call the core', () => {
-        const drawn = sections(view(STARTER));
-        expect(drawn.match(/<ag-pro-lock-card/g)).toHaveLength(4);   // servers, 3 services
-        for (const card of ['ag-qobuz-connection', 'ag-tidal-connection',
-                            'ag-highresaudio-connection', 'Scan']) {
+    it('shows what Pro offers on a Starter box: the padlocks, and no card that calls the core', () => {
+        const drawn = flat(view(STARTER).render());
+        expect(drawn.match(/<ag-pro-lock-card/g)).toHaveLength(1);           // the media servers
+        // The three services, each a source card behind its padlock, where it is chosen.
+        expect(drawn.match(/\?locked=true\s+sign-in/g)).toHaveLength(3);
+        for (const part of ['ag-qobuz-connection', 'ag-tidal-connection', 'ag-highresaudio-connection',
+                            'ag-upnp-servers-card', 'Scan']) {
+            expect(drawn).not.toContain(part);
+        }
+    });
+
+    it('with Pro, a streaming service not signed in is a card that says so, in the order of the list', () => {
+        const el = view(PRO, { _nodes: [LIBRARY, QOBUZ] });
+        expect(el._unlistedServices([LIBRARY, QOBUZ]).map(n => n.id)).toEqual(['src_tidal', 'src_highresaudio']);
+        expect(el._unlistedServices([LIBRARY, QOBUZ])[0]).toEqual(
+            { id: 'src_tidal', name: 'Tidal', kind: 'streaming', pro: true });
+        const drawn = flat(el.render());
+        // `flat` writes a false binding as nothing: open cards, not locked ones.
+        expect(drawn.match(/\?locked=\s+sign-in/g)).toHaveLength(2);
+        // Signing in is Manage's: no connection card here.
+        for (const card of ['ag-qobuz-connection', 'ag-tidal-connection', 'ag-highresaudio-connection']) {
             expect(drawn).not.toContain(card);
         }
     });
 
-    it("gives the streaming services' cards the source cards' own marks", () => {
-        // Tidal's black image vanished on a dark theme; its mark follows the theme
-        // (2026-10-15). Read off the bindings: each card is handed a drawn mark, not a path.
-        const tpl = view(STARTER)._renderStreamingServices();
-        const icons = tpl.strings
-            .map((s, i) => (/\.icon=$/.test(s.trimEnd()) ? tpl.values[i] : undefined))
-            .filter((v) => v !== undefined);
-        expect(icons).toHaveLength(3);
-        for (const icon of icons) expect(typeof icon).not.toBe('string');
-        expect(flat(icons)).toContain('lib-src-logo-tidal');
+    it('with every service signed in, no card asks for it', () => {
+        const all = ['src_qobuz', 'src_tidal', 'src_highresaudio'].map(id => ({ id }));
+        expect(view(PRO)._unlistedServices(all)).toEqual([]);
     });
 
-    it('shows the real cards with Pro', () => {
-        const drawn = sections(view(PRO));
-        expect(drawn).not.toContain('<ag-pro-lock-card');
-        for (const card of ['ag-qobuz-connection', 'ag-tidal-connection',
-                            'ag-highresaudio-connection']) {
-            expect(drawn).toContain(card);
+    it('lists the media servers the page hands it, as cards to browse', () => {
+        const el = view(PRO, { upnpServers: [MINIM] });
+        el.dispatchEvent = vi.fn();
+        const drawn = flat(el._renderUpnpServers(new Set([MINIM.id])));
+        expect(drawn).toContain('MinimServer[pi]');
+        expect(drawn).toContain('10.0.0.42:9791');
+        expect(drawn).toContain('label=Active');
+        expect(flat(el._renderUpnpServers(new Set()))).toContain('label=Online');
+        // A tap on the row itself: _selectUpnpServer called by hand proved nothing of it.
+        const [row] = el._renderUpnpServers(new Set()).values.find(Array.isArray);
+        row.values[row.strings.findIndex(s => s.trimEnd().endsWith('@click='))]();
+        const [event] = el.dispatchEvent.mock.calls[0];
+        expect(event.type).toBe('lib-source-change');
+        expect(event.detail).toEqual({ sourceId: MINIM.id, zoneId: '', location: MINIM.location,
+                                       serverName: 'MinimServer[pi]' });
+    });
+
+    it('with no media server, says where one is added', () => {
+        const drawn = flat(view(PRO)._renderUpnpServers(new Set()));
+        expect(drawn).toContain('No media server yet. Add one in');
+        expect(drawn).toContain('lib-manage-link');
+    });
+
+    it('only chooses: no search, no Re-scan, nothing to swipe away', () => {
+        const drawn = flat(view(PRO, { upnpServers: [MINIM] }).render());
+        for (const part of ['Re-scan', 'Scan', 'ag-swipe', 'Remove', 'lib-manage-link']) {
+            expect(drawn).not.toContain(part);
         }
     });
 
-    it('asks for the media servers once the licence opens them, not on a Starter box', () => {
+    it('asks the core nothing for the media servers: they are the page\'s', async () => {
         // Built for real, so the component's own wiring to its LicenseController is tested.
+        const { apiGet } = await import('../../api.js');
+        apiGet.mockClear();
         const el = document.createElement('ag-library-sources');
-        el._loadKnownUpnpServers = vi.fn();
-        el._licenseCtl.handleEvent({ detail: STARTER });
-        expect(el._loadKnownUpnpServers).not.toHaveBeenCalled();
         el._licenseCtl.handleEvent({ detail: PRO });
-        expect(el._loadKnownUpnpServers).toHaveBeenCalledOnce();
-        el._licenseCtl.handleEvent({ detail: PRO });
-        expect(el._loadKnownUpnpServers).toHaveBeenCalledOnce();   // not again
+        expect(apiGet).not.toHaveBeenCalled();
     });
 
     it('keeps whether each source is Pro, as the core publishes it', () => {
         expect(AgLibrarySources.toNode({ source_id: 'src_qobuz', name: 'Qobuz', pro: true }).pro).toBe(true);
         expect(AgLibrarySources.toNode({ source_id: 'src_mpd', name: 'Library', pro: false }).pro).toBe(false);
+    });
+});
+
+describe('AgLibrarySources.reload — a change made in Manage', () => {
+    it('reads the list again past the cache: a cached answer is from before the change', async () => {
+        const el = bare();
+        el._load = vi.fn(async () => {});
+        await el.reload();
+        expect(el._load).toHaveBeenCalledWith({ force: true });
     });
 });
 
@@ -592,8 +530,7 @@ describe('the screen read again after a connection changed', () => {
     const screenWith = (fields) => {
         const el = bare('');
         for (const [k, v] of Object.entries({
-            _license: null, _upnpServers: [], _upnpDiscovered: false, _upnpLoading: false,
-            _upnpExtraHost: '', sourceId: 'src_mpd', zoneDisplayName: '', ...fields,
+            _license: null, upnpServers: [], sourceId: 'src_mpd', zoneDisplayName: '', ...fields,
         })) Object.defineProperty(el, k, { value: v, writable: true, configurable: true });
         return el;
     };

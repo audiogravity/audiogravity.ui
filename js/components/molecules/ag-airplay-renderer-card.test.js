@@ -7,7 +7,8 @@
  * - _select(): the id alone sent; a code or a password asked for first, then selected
  * - a refusal of the core shown as it words it
  * - _disconnect(): the music back to the box, on the output it had (the base class's)
- * - render: rows, Pair / Password on the selected speaker, search results, namesakes
+ * - render: rows as the card's mode wants them (Outputs tab or Manage), Pair / Password on
+ *   the selected speaker in the Outputs tab, search results (Manage), namesakes
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -206,8 +207,8 @@ describe('AgAirPlayRendererCard render', () => {
         expect(makeEl({ _loading: true, _loaded: false }).render()).toBeNull();
     });
 
-    it('the selected speaker shows Disconnect, the others are swipeable', () => {
-        const el = makeEl({ _known: [{ ...HOMEPOD, active: true, reachable: true }, TV],
+    it('in the Outputs tab: the selected speaker shows Disconnect, a tap on another plays there', () => {
+        const el = makeEl({ mode: 'choose', _known: [{ ...HOMEPOD, active: true, reachable: true }, TV],
                             _status: { transport_state: 'PLAYING' }, _volume: 20 });
         const out = str(el.render());
         expect(out).toContain('Kitchen HomePod');
@@ -215,10 +216,23 @@ describe('AgAirPlayRendererCard render', () => {
         expect(out).toContain('Disconnect');
         expect(out).toContain('AD TV');
         expect(out).toContain('AirPlay 2 · asks for a code');
-        expect(out).toContain('ag-swipe-wrap');
-        expect(out).toContain('Scan AirPlay speakers');
+        expect(out).toContain('lib-rdr-row');
+        expect(out).not.toContain('ag-swipe-wrap');
+        expect(out).not.toContain('Scan AirPlay speakers');
         expect(out).not.toContain('Pair');
         expect(out).not.toContain('Password');
+    });
+
+    it('in Manage: the selected speaker is only shown — no Pair there — the others are swipeable', () => {
+        const el = makeEl({ mode: 'manage', _known: [{ ...TV, active: true }, HOMEPOD] });
+        const out = str(el.render());
+        expect(out).toContain('AD TV');
+        expect(out).toContain('Kitchen HomePod');
+        expect(out).not.toContain('Disconnect');
+        // Pairing is the Outputs tab's, beside Disconnect: Manage only finds and forgets.
+        expect(out).not.toContain('Pair');
+        expect(out).toContain('ag-swipe-wrap');
+        expect(out).toContain('Scan AirPlay speakers');
     });
 
     it('a speaker not selected says its AirPlay and what it asks for, never that it is offline', () => {
@@ -262,7 +276,8 @@ describe('AgAirPlayRendererCard render', () => {
 
     it('two speakers of one name are told apart by their address', () => {
         const other = { ...BOX, id: 'B827EB000002', host: '192.0.2.89', access: 'open', access_granted: true };
-        const el = makeEl({ _known: [BOX], _discovered: [other] });
+        // In Manage, where a search lists what it found beside the speakers known.
+        const el = makeEl({ mode: 'manage', _known: [BOX], _discovered: [other] });
         expect(el._namesakes).toEqual(new Set(['audiogravity']));
         const out = str(el.render());
         expect(out).toContain('192.0.2.88');

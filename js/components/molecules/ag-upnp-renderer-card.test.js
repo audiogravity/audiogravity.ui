@@ -3,7 +3,8 @@
  *
  * Covers:
  * - _onStatusEvent(): SSE updates _status and syncs _known list
- * - render(): the renderers, never the box's own outputs
+ * - render(): the renderers, never the box's own outputs; as the card's mode wants them —
+ *   the Outputs tab chooses (a tap plays there), Manage finds and forgets (search, swipe)
  * - Disconnect: the renderer deselected through its own route, no output of the box enabled
  * - _renderRendererRow(): active / idle / reachable / reconnecting
  * - _renderScanSection(): empty / populated / filters out known renderers
@@ -54,6 +55,17 @@ function str(tpl) {
     const vals  = tpl.values ?? [];
     let out = '';
     parts.forEach((s, i) => { out += s; if (i < vals.length) out += str(vals[i]); });
+    return out;
+}
+
+/** Every event handler bound in a Lit template tree. */
+function listeners(tpl, out = []) {
+    if (tpl == null || typeof tpl !== 'object') return out;
+    if (Array.isArray(tpl)) { tpl.forEach(t => listeners(t, out)); return out; }
+    for (const v of tpl.values ?? []) {
+        if (typeof v === 'function') out.push(v);
+        else listeners(v, out);
+    }
     return out;
 }
 
@@ -154,6 +166,43 @@ describe('AgUpnpRendererCard — the box is not one of its rows', () => {
         const out = str(el.render());
         expect(out).toContain('Living Room');
         expect(out).not.toContain('analog');
+    });
+});
+
+describe('AgUpnpRendererCard — the Outputs tab chooses, Manage finds and forgets', () => {
+    const ACTIVE = { udn: 'uuid:r1', friendly_name: 'Living Room', reachable: true, active: true };
+    const IDLE   = { udn: 'uuid:r2', friendly_name: 'Bureau', reachable: true, active: false };
+
+    it('in the Outputs tab: no search and nothing to swipe; a tap on a renderer plays there', () => {
+        const el = makeEl({ mode: 'choose', _loaded: true, _known: [ACTIVE, IDLE], _selectRenderer: vi.fn() });
+        const out = str(el.render());
+        expect(out).toContain('Disconnect');
+        expect(out).not.toContain('Scan renderers');
+        expect(out).not.toContain('ag-swipe-wrap');
+        const taps = listeners(el._renderRendererRow(IDLE));
+        expect(taps).toHaveLength(1);
+        taps[0]();
+        expect(el._selectRenderer).toHaveBeenCalledWith(IDLE);
+    });
+
+    it('in the Outputs tab: a renderer being switched to takes no second tap', () => {
+        const el = makeEl({ mode: 'choose', _switching: 'uuid:r2', _selectRenderer: vi.fn() });
+        expect(listeners(el._renderRendererRow(IDLE))).toEqual([]);
+    });
+
+    it('in Manage: the search, and the renderers swiped away; a tap on one sends nothing there', () => {
+        const el = makeEl({ mode: 'manage', _loaded: true, _known: [ACTIVE, IDLE], _selectRenderer: vi.fn() });
+        const out = str(el.render());
+        // The selected one is shown, without Disconnect and its volume: the Outputs tab's.
+        expect(out).toContain('Living Room');
+        expect(out).not.toContain('Disconnect');
+        expect(out).toContain('Scan renderers');
+        expect(out).toContain('ag-swipe-wrap');
+        // A known renderer is chosen in the Outputs tab. One the search found is chosen
+        // here (_connectNew): that is how the box comes to know it.
+        expect(listeners(el._renderRendererRow(IDLE))).toEqual([]);
+        expect(listeners(el._renderRendererRow(ACTIVE))).toEqual([]);
+        expect(el._selectRenderer).not.toHaveBeenCalled();
     });
 });
 

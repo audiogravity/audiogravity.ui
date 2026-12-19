@@ -215,3 +215,49 @@ describe('AgLibrarySourceCard — Roon is selected straight away', () => {
         expect(flat(roon({ active: true }).render())).toContain('<span class="lib-src-desc">Roon</span>');
     });
 });
+
+describe('AgLibrarySourceCard — a streaming service not signed in yet', () => {
+    // The box lists Qobuz, Tidal and HIGHRESAUDIO only once signed in: the Sources tab
+    // shows the others as cards that lead to their account in Manage.
+    const card = (extra = {}) => {
+        const el = Object.create(AgLibrarySourceCard.prototype);
+        Object.assign(el, {
+            node: { id: 'src_tidal', name: 'Tidal', kind: 'streaming', pro: true },
+            active: false, locked: false, signIn: true, zoneDisplayName: '', ...extra,
+        });
+        el.dispatchEvent = vi.fn();
+        return el;
+    };
+
+    it('says "Sign in" in place of its state', () => {
+        const drawn = flat(card().render());
+        expect(drawn).toContain('<span class="lib-src-signin">Sign in</span>');
+        expect(drawn).not.toContain('<ag-status-indicator');
+        expect(drawn).toContain('Tidal');
+    });
+
+    it('opens Manage on its account on a tap, and selects nothing', () => {
+        const el = card();
+        el._onTap();
+        expect(el.dispatchEvent).toHaveBeenCalledOnce();
+        const sent = el.dispatchEvent.mock.calls[0][0];
+        expect(sent.type).toBe('lib-manage');
+        expect(sent.bubbles).toBe(true);
+        expect(sent.detail).toEqual({ section: 'src_tidal' });
+    });
+
+    it('keeps its padlock on a Starter box, which leads to the licence and not to Manage', () => {
+        const el = card({ locked: true });
+        const drawn = flat(el.render());
+        expect(drawn).toContain('<ag-pro-lock>');
+        expect(drawn).not.toContain('Sign in');
+        el._onTap();
+        expect(el.dispatchEvent).not.toHaveBeenCalled();
+    });
+
+    it('is never said of a source the box lists', () => {
+        const drawn = flat(card({ signIn: false }).render());
+        expect(drawn).not.toContain('Sign in');
+        expect(drawn).toContain('<ag-status-indicator');
+    });
+});

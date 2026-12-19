@@ -2,7 +2,8 @@
  * @module NetworkSpeakerRows
  * @description The rows of the network speaker cards, shared by the UPnP renderers'
  * card, the Google Cast speakers' and the AirPlay speakers': one card per protocol,
- * one look.
+ * one look — in the Outputs tab, where a speaker is chosen, and in Manage, where one is
+ * found or forgotten (the cards' `mode`, network-speaker-card.js).
  *
  * Template functions rather than a component: each card keeps its own state, its
  * own API and its own swipe controller, and hands these functions what to show and
@@ -114,20 +115,42 @@ export function activeSpeakerCard({ header, onDisconnect, reachable, volume, onV
 }
 
 /**
- * A known speaker that is not selected: a tap selects it, a swipe offers to remove it.
- * @param {{header: object, swipe: object, id: string, switching: boolean, onSelect: Function}} card
- *   ``swipe`` is the card's SwipeToDismissController; ``id`` what it commits.
+ * The selected speaker in Manage: shown, and nothing more. It is neither forgotten
+ * while it plays nor sent anything there — Disconnect and its volume are the Outputs
+ * tab's (activeSpeakerCard).
+ * @param {object} header - Its speakerHeader.
  * @returns {import('lit').TemplateResult}
  */
-export function idleSpeakerCard({ header, swipe, id, switching, onSelect }) {
+export function inUseSpeakerCard(header) {
+    return html`<div class="lib-hqp-card connected">${header}</div>`;
+}
+
+/**
+ * A known speaker that is not selected. In the Outputs tab a tap selects it; in Manage
+ * a swipe offers to remove it, and a tap does nothing.
+ * @param {{header: object, swipe?: object|null, id: string, switching: boolean,
+ *          onSelect?: Function|null}} card
+ *   ``swipe`` is the card's SwipeToDismissController, ``id`` what it commits — none in
+ *   the Outputs tab; ``onSelect`` what a tap does — none in Manage.
+ * @returns {import('lit').TemplateResult}
+ */
+export function idleSpeakerCard({ header, swipe = null, id, switching, onSelect = null }) {
+    const tap = onSelect && !switching ? () => {
+        if (!swipe?.swiping) onSelect();
+    } : undefined;
+    if (!swipe) {
+        return html`
+            <div class="lib-hqp-card lib-rdr-row" @click=${tap}>
+                ${header}
+            </div>
+        `;
+    }
     return html`
         <div class="ag-swipe-wrap lib-rdr-swipe-wrap">
             <div class="ag-swipe-reveal" aria-hidden="true">Remove</div>
             <div class="lib-hqp-card"
                  ${swipeRow(swipe, id)}
-                 @click=${!switching ? () => {
-                     if (!swipe.swiping) onSelect();
-                 } : undefined}>
+                 @click=${tap}>
                 ${header}
             </div>
         </div>

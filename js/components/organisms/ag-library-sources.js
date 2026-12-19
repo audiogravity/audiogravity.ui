@@ -5,46 +5,57 @@
  * zones are Roon's outputs, chosen in the Outputs tab, with the box's connectors, HQPlayer
  * and the network speakers, which stood at the bottom of this view (ag-library-outputs).
  * Source list is fetched from GET /api/player/state/snapshot (sources[] field).
- * UPnP servers are loaded from GET /api/library/upnp-known-servers (backend-persisted) on mount;
- * a manual scan calls GET /api/library/upnp-servers and the backend auto-saves results.
- * On a Starter box the Pro sources keep their card behind a padlock, and the media servers
- * and the streaming services show what they offer instead of calling routes the core
- * refuses — nothing at all until the licence is read.
+ *
+ * It only chooses. What is set once — signing in to a streaming service, finding or
+ * forgetting a media server — is done in Manage (ag-library-manage), which the page opens
+ * from its top bar, and from here where something is missing: a streaming service the box
+ * does not list yet (it lists one only once signed in) has a card that says "Sign in", and
+ * a box that knows no media server says where to add one. The media servers it lists are
+ * the page's (GET /api/library/upnp-known-servers), read again whenever Manage changes
+ * them.
+ *
+ * On a Starter box the Pro sources keep their card behind a padlock — the streaming
+ * services not signed in included — and the media servers show what they offer instead of
+ * calling routes the core refuses: nothing at all until the licence is read.
  *
  * @element ag-library-sources
  *
  * @attr {string} source-id - Currently active source ID
  * @attr {string} zone-display-name - The Roon zone the player shows, named under an active Roon card
+ * @prop {Array<object>} upnpServers - The media servers the box knows, from the page.
  *
  * @fires lib-source-change - Bubbles. detail: { sourceId, zoneId }
+ * @fires lib-manage - Bubbles, from a card to sign in or the line that leads to the media
+ *   servers: detail { section } — the page opens Manage there (manage-link.js).
  */
 import { LitElement, html, nothing } from 'lit';
-import { apiGet, apiDelete } from '../../api.js';
 import { loadWithState } from '../utils-lit.js';
 import { getSnapshot, subscribePlayerState } from '../../library-store.js';
-import { resolvePlayingSource, BROWSE_KINDS, INPUT_KINDS, SOURCE_ICONS } from '../library-constants.js';
-import { iconWifi } from '../../ag-icons.js';
+import {
+    resolvePlayingSource, BROWSE_KINDS, INPUT_KINDS, SOURCE_LABELS,
+} from '../library-constants.js';
 import { isLockedSource, proState } from '../../license-tiers.js';
 import { LicenseController } from '../../core/LicenseController.js';
+import { upnpServerHeader } from '../molecules/upnp-server-rows.js';
+import { manageLink } from '../molecules/manage-link.js';
 import '../molecules/ag-pro-lock-card.js';
 import '../atoms/ag-status-indicator.js';
 import '../molecules/ag-library-source-card.js';
-import { SwipeToDismissController, swipeRow } from '../../core/SwipeToDismissController.js';
-import { confirmRemoval } from '../../ui-helpers.js';
-import '../molecules/ag-highresaudio-connection.js';
-import '../molecules/ag-qobuz-connection.js';
-import '../molecules/ag-tidal-connection.js';
 
 export class AgLibrarySources extends LitElement {
+    /**
+     * The streaming services the box lists only once signed in (the core's
+     * `needs_account`): any of them missing from its list is one to sign in to.
+     * @type {string[]}
+     */
+    static ACCOUNT_SERVICES = ['src_qobuz', 'src_tidal', 'src_highresaudio'];
+
     static properties = {
         sourceId:        { type: String, attribute: 'source-id' },
         zoneDisplayName: { type: String, attribute: 'zone-display-name' },
+        upnpServers:     { attribute: false },
         _nodes:          { state: true },
         _loading:        { state: true },
-        _upnpServers:    { state: true },
-        _upnpLoading:    { state: true },
-        _upnpDiscovered: { state: true },
-        _upnpExtraHost:  { state: true },
         _playingKey:     { state: true },
         _license:        { state: true },
     };
@@ -55,35 +66,21 @@ export class AgLibrarySources extends LitElement {
         super();
         this.sourceId        = '';
         this.zoneDisplayName = '';
+        /** @type {Array<object>} */
+        this.upnpServers     = [];
         this._nodes          = [];
         this._loading        = false;
-        this._upnpServers    = [];
-        this._upnpLoading    = false;
-        this._upnpDiscovered = false;
-        this._upnpExtraHost  = '';
         this._playingKey     = '';
         /** Keeps `_license`: the box's licence (/license/status) as ag-tabs read it, null until read. */
-        this._licenseCtl     = new LicenseController(this, (license, previous) => this._onLicense(license, previous));
+        this._licenseCtl     = new LicenseController(this);
         this._sourcesKey     = '';
         this._liveSources    = false;
         this._unsubscribeState = null;
-        this._swipe = new SwipeToDismissController(this, {
-            onCommit: (id) => this._onSwipeRemove(id),
-        });
     }
 
     connectedCallback() {
         super.connectedCallback();
-        // The media servers are Pro: asked once the licence is read and opens them.
-        if (proState(this._license) === 'open') this._loadKnownUpnpServers();
         this._load();
-        // The connection cards below are OUR children, and connecting or
-        // disconnecting one changes the very list rendered here. Without this
-        // the list was read once, on mount, and never again — so a source
-        // connected from this screen only appeared after leaving and coming
-        // back to it.
-        this._boundSourcesChanged = () => this._load({ force: true });
-        this.addEventListener('sources-changed', this._boundSourcesChanged);
         // Which source is diffusing changes on its own — a station starts, a
         // phone pushes AirPlay — so the badge cannot be read once on mount. The
         // subscription is multiplexed with the page's, not a second stream.
@@ -95,11 +92,21 @@ export class AgLibrarySources extends LitElement {
 
     disconnectedCallback() {
         super.disconnectedCallback();
-        this.removeEventListener('sources-changed', this._boundSourcesChanged);
         this._unsubscribeState?.();
         this._unsubscribeState = null;
         this._liveSources = false;
         this._sourcesKey = '';
+    }
+
+    /**
+     * Read the source list again, now: something changed it — a service signed in or
+     * out in Manage. The page calls it on `sources-changed`, which Manage's cards send:
+     * they are not this view's children, so the event does not reach it.
+     *
+     * @returns {Promise<void>}
+     */
+    reload() {
+        return this._load({ force: true });
     }
 
     /**
@@ -159,67 +166,6 @@ export class AgLibrarySources extends LitElement {
     }
 
     /**
-     * The licence was read, or changed (LicenseController, `_license` already holds it):
-     * opened, the media servers can be asked for.
-     *
-     * @param {object|null} license - The /license/status answer.
-     * @param {object|null} previous - The one before.
-     */
-    _onLicense(license, previous) {
-        if (proState(previous) !== 'open' && proState(license) === 'open') this._loadKnownUpnpServers();
-    }
-
-    /**
-     * Load previously-discovered UPnP servers from the backend.
-     * Populates the list instantly on mount without triggering a slow SSDP scan.
-     */
-    async _loadKnownUpnpServers() {
-        try {
-            const servers = await apiGet('/library/upnp-known-servers');
-            if (Array.isArray(servers) && servers.length > 0) {
-                this._upnpServers    = servers;
-                this._upnpDiscovered = true;
-            }
-        } catch (_) {
-            // Silently ignore — user can trigger a manual scan
-        }
-    }
-
-    _rescanUpnp() {
-        this._upnpDiscovered = false;
-        this._upnpServers    = [];
-    }
-
-    /**
-     * A swipe on a server row asks before removing it: carried a little too far,
-     * meaning to scroll, it used to be enough to drop a server from the list.
-     * A device may announce an empty name; the question then names its id, so it
-     * still says which server it means.
-     * @param {string} id - The swiped server's id.
-     */
-    async _onSwipeRemove(id) {
-        const srv = this._upnpServers.find(s => s.id === id);
-        if (!srv) return;
-        if (!await confirmRemoval('Remove server', srv.friendly_name || srv.id, 'UPnP servers')) return;
-        await this._removeUpnpServer(srv);
-    }
-
-    /**
-     * Remove a UPnP server from the UI immediately and persist the change.
-     * @param {object} srv - UPnPServer object from _upnpServers.
-     */
-    async _removeUpnpServer(srv) {
-        this._upnpServers = this._upnpServers.filter(s => s.id !== srv.id);
-        if (this._upnpServers.length === 0) this._upnpDiscovered = false;
-        try {
-            await apiDelete(`/library/upnp-known-servers/${encodeURIComponent(srv.id)}`);
-            this.dispatchEvent(new CustomEvent('sources-changed', { bubbles: true }));
-        } catch (e) {
-            console.error('[sources] UPnP remove failed:', e);
-        }
-    }
-
-    /**
      * Read the source list from the player state.
      *
      * @param {object} [opts]
@@ -274,21 +220,6 @@ export class AgLibrarySources extends LitElement {
     static sourcesKey(sources) {
         return sources.map(s => [s.source_id, s.name, s.kind, s.selectable, s.running].join('\t'))
             .join('\n');
-    }
-
-    async _discoverUpnp() {
-        this._upnpLoading = true;
-        try {
-            const params = new URLSearchParams({ timeout: '6' });
-            if (this._upnpExtraHost.trim()) params.set('hosts', this._upnpExtraHost.trim());
-            this._upnpServers    = await apiGet(`/library/upnp-servers?${params}`);
-            this._upnpDiscovered = true;
-        } catch (e) {
-            console.error('[sources] UPnP discovery failed:', e);
-            this._upnpServers = [];
-        } finally {
-            this._upnpLoading = false;
-        }
     }
 
     /**
@@ -352,6 +283,22 @@ export class AgLibrarySources extends LitElement {
         return { libSources: nodes.filter(source), inputs: nodes.filter(input) };
     }
 
+    /**
+     * The streaming services the box does not list, each as a card to sign in to — or
+     * behind its padlock on Starter, where they are Pro. Nothing until the licence is
+     * read: a card that a box with Pro would see change.
+     *
+     * @param {Array<object>} listed - The sources the box lists.
+     * @returns {Array<object>} Nodes for the cards, in the order of ACCOUNT_SERVICES.
+     */
+    _unlistedServices(listed) {
+        if (proState(this._license) === 'unknown') return [];
+        const ids = new Set(listed.map(n => n.id));
+        return AgLibrarySources.ACCOUNT_SERVICES
+            .filter(id => !ids.has(id))
+            .map(id => ({ id, name: SOURCE_LABELS[id], kind: 'streaming', pro: true }));
+    }
+
     _onSourceSelect(e) {
         const { sourceId, zoneId, zoneDisplayName = '' } = e.detail;
         this.dispatchEvent(new CustomEvent('lib-source-change', {
@@ -374,7 +321,8 @@ export class AgLibrarySources extends LitElement {
 
     /**
      * The media servers: Pro. Nothing until the licence is read, their padlock on Starter,
-     * the list and the scan with Pro.
+     * those the box knows with Pro — a tap browses one; with none known, the line that
+     * leads to Manage, where they are searched for.
      *
      * @param {Set<string>} playing - Ids of the sources diffusing now.
      * @returns {import('lit').TemplateResult|typeof nothing}
@@ -391,113 +339,24 @@ export class AgLibrarySources extends LitElement {
                 <div style="height:6px"></div>
             `;
         }
+        const servers = this.upnpServers ?? [];
         return html`
             <div class="lib-upnp-header">
                 <span class="lib-src-lbl">UPnP servers</span>
-                ${this._upnpDiscovered ? html`
-                    <button class="lib-upnp-rescan" @click=${this._rescanUpnp}>
-                        Re-scan
-                    </button>
-                ` : nothing}
             </div>
-            ${this._upnpDiscovered
-                ? this._upnpServers.length === 0
-                    ? html`<div class="lib-empty" style="padding:16px 0">No UPnP server found</div>`
-                    : this._upnpServers.map(srv => {
-                        return html`
-                            <div class="ag-swipe-wrap lib-upnp-wrap">
-                                <div class="ag-swipe-reveal" aria-hidden="true">Remove</div>
-                                <div class="lib-src-card ${this.sourceId === srv.id ? 'active' : ''}"
-                                    ${swipeRow(this._swipe, srv.id)}
-                                    @click=${() => !this._swipe.swiping && this._selectUpnpServer(srv)}>
-                                    <div class="lib-src-card-hd">
-                                        <div class="lib-src-ic">${srv.manufacturer?.toLowerCase().includes('minimserver')
-                                            ? html`<img src="./pics/minimserver.webp" alt="MinimServer" width="28" height="28" style="object-fit:contain">`
-                                            : 'UP'
-                                        }</div>
-                                        <div class="lib-src-col">
-                                            <span class="lib-src-name">${srv.friendly_name}</span>
-                                            <span class="lib-src-desc">${srv.location ? new URL(srv.location).host : ''}</span>
-                                        </div>
-                                        <ag-status-indicator state="up"
-                                            label=${playing.has(srv.id) ? 'Active' : 'Online'}
-                                        ></ag-status-indicator>
-                                    </div>
-                                </div>
-                            </div>
-                        `;
-                    })
-                : html`
-                    <div class="lib-upnp-discover">
-                        <div class="lib-inline-row">
-                            <input
-                                class="form-control lib-inline-input"
-                                type="text"
-                                placeholder="IP, host:port or http://host:port/uuid/Upnp/device.xml"
-                                .value=${this._upnpExtraHost}
-                                @input=${(e) => { this._upnpExtraHost = e.target.value; }}
-                                @keydown=${(e) => e.key === 'Enter' && !this._upnpLoading && this._discoverUpnp()}
-                            />
-                            <button
-                                class="action-btn compact"
-                                @click=${() => this._discoverUpnp()}
-                                ?disabled=${this._upnpLoading}
-                            >
-                                ${this._upnpLoading
-                                    ? html`<span>Scanning…</span>`
-                                    : html`
-                                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none"
-                                            stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
-                                            ${iconWifi}
-                                        </svg>
-                                        <span>Scan</span>
-                                    `
-                                }
-                            </button>
-                        </div>
-                        <p class="lib-inline-help">
-                            <b>Cross-subnet</b> (ohnet / MinimServer) — enter the full device URL.<br>
-                            Find it in your MinimServer config:
-                            <code>http://&lt;host&gt;:9791/&lt;minimserver.udn&gt;/Upnp/device.xml</code>
-                        </p>
+            ${servers.length === 0
+                ? manageLink({ lead: 'No media server yet. Add one in', section: 'upnp' })
+                : servers.map(srv => html`
+                    <div class="lib-src-card ${this.sourceId === srv.id ? 'active' : ''}"
+                        @click=${() => this._selectUpnpServer(srv)}>
+                        ${upnpServerHeader(srv, html`
+                            <ag-status-indicator state="up"
+                                label=${playing.has(srv.id) ? 'Active' : 'Online'}
+                            ></ag-status-indicator>
+                        `)}
                     </div>
-                `
+                `)
             }
-        `;
-    }
-
-    /**
-     * The streaming services: Pro. Their padlocks on Starter, their connection cards with Pro.
-     *
-     * @returns {import('lit').TemplateResult|typeof nothing}
-     */
-    _renderStreamingServices() {
-        const state = proState(this._license);
-        if (state === 'unknown') return nothing;
-        if (state === 'locked') {
-            return html`
-                <div class="lib-settings-section">
-                    <div class="lib-hqp-header">
-                        <span class="lib-src-lbl">Streaming Services</span>
-                    </div>
-                    <ag-pro-lock-card name="Qobuz" description="Hi-Res streaming"
-                        .icon=${SOURCE_ICONS.src_qobuz}></ag-pro-lock-card>
-                    <ag-pro-lock-card name="Tidal" description="Hi-Res streaming"
-                        .icon=${SOURCE_ICONS.src_tidal}></ag-pro-lock-card>
-                    <ag-pro-lock-card name="HIGHRESAUDIO" description="Hi-Res streaming"
-                        .icon=${SOURCE_ICONS.src_highresaudio}></ag-pro-lock-card>
-                </div>
-            `;
-        }
-        return html`
-            <div class="lib-settings-section">
-                <div class="lib-hqp-header">
-                    <span class="lib-src-lbl">Streaming Services</span>
-                </div>
-                <ag-qobuz-connection></ag-qobuz-connection>
-                <ag-tidal-connection></ag-tidal-connection>
-                <ag-highresaudio-connection></ag-highresaudio-connection>
-            </div>
         `;
     }
 
@@ -514,6 +373,7 @@ export class AgLibrarySources extends LitElement {
         const { libSources, inputs } = this._splitByType(this._nodes);
         const active = libSources.filter(n => n.id === this.sourceId);
         const others = libSources.filter(n => n.id !== this.sourceId);
+        const unlisted = this._unlistedServices(libSources);
 
         return html`
             <div class="lib-src-list">
@@ -533,14 +393,23 @@ export class AgLibrarySources extends LitElement {
                 <span class="lib-src-lbl" style="margin-top:${active.length ? '18px' : '0'}">
                     ${active.length ? 'Other sources' : 'Sources'}
                 </span>
-                ${others.length > 0
-                    ? others.map(n => html`
-                        <ag-library-source-card
-                            .node=${this._withStatus(n, playing)}
-                            ?locked=${isLockedSource(n, this._license)}
-                            @source-select=${this._onSourceSelect}
-                        ></ag-library-source-card>
-                    `)
+                ${others.length + unlisted.length > 0
+                    ? html`
+                        ${others.map(n => html`
+                            <ag-library-source-card
+                                .node=${this._withStatus(n, playing)}
+                                ?locked=${isLockedSource(n, this._license)}
+                                @source-select=${this._onSourceSelect}
+                            ></ag-library-source-card>
+                        `)}
+                        ${unlisted.map(n => html`
+                            <ag-library-source-card
+                                .node=${n}
+                                ?locked=${isLockedSource(n, this._license)}
+                                sign-in
+                            ></ag-library-source-card>
+                        `)}
+                    `
                     : html`<div class="lib-empty" style="padding:20px 0">No other sources</div>`
                 }
                 <div style="height:6px"></div>
@@ -556,7 +425,6 @@ export class AgLibrarySources extends LitElement {
                 ` : nothing}
 
                 ${this._renderUpnpServers(playing)}
-                ${this._renderStreamingServices()}
 
                 <div style="height:12px"></div>
             </div>

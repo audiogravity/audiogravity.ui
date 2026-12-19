@@ -521,21 +521,42 @@ export const autoExpandTextarea = (element) => {
 
 /**
  * Load a connection state into `host._connection`, toggling `host._loading`.
- * Shared by Qobuz, Tidal and HQPlayer output molecules to avoid identical boilerplate.
+ * Shared by the account cards (Qobuz, Tidal, HRA) and the HQPlayer cards, to avoid
+ * identical boilerplate.
+ *
+ * A quiet load rereads a card already shown: `_loading` is left alone, so the card
+ * keeps what it shows until the answer comes instead of flashing its placeholder,
+ * and a failed read keeps it too — a request that failed says nothing about the
+ * account.
  *
  * @param {LitElement} host     - The component instance.
  * @param {Function}   fetchFn  - Async function that fetches the connection (e.g. `() => apiGet('/qobuz/connection')`).
  * @param {string}     tag      - Log prefix for warnings (e.g. 'qobuz').
+ * @param {{quiet?: boolean}} [options] - `quiet`: reread without the placeholder.
  */
-export async function loadConnection(host, fetchFn, tag = 'connection') {
-    host._loading = true;
+export async function loadConnection(host, fetchFn, tag = 'connection', { quiet = false } = {}) {
+    if (!quiet) host._loading = true;
     try {
         host._connection = await fetchFn();
     } catch (e) {
         console.warn(`[${tag}] Load connection failed:`, e.message);
-        host._connection = null;
+        if (!quiet) host._connection = null;
     }
-    host._loading = false;
+    if (!quiet) host._loading = false;
+}
+
+/**
+ * Have every card of a view that `selector` names read its state again (`reload()`).
+ *
+ * For a view the library keeps mounted off screen, shown again — Manage, the Outputs
+ * tab: what its cards show may have changed meanwhile, from another device, and no
+ * event says so. Each card keeps what it shows until its answer comes.
+ *
+ * @param {ParentNode} root - The view.
+ * @param {string} selector - Its cards' tags.
+ */
+export function reloadCards(root, selector) {
+    for (const card of root.querySelectorAll(selector)) card.reload();
 }
 
 /**
