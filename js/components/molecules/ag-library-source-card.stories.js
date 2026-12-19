@@ -77,8 +77,9 @@ InputPlaying.args = {
     active: false,
 };
 
-/* The same tile at rest: no word — it works, and nothing happens —, it answers no tap
- * at all, and shows no pointer. */
+/* The same tile at rest: "On" by a filled grey dot — its software runs and waits for a
+ * phone; grey, as the green dot is the sound coming out —, it answers no tap at all, and
+ * shows no pointer. */
 export const InputIdle = Template.bind({});
 InputIdle.args = {
     node: { id: 'src_upmpdcli', name: 'UPnP Bridge', status: '', kind: 'input', running: true },
@@ -95,15 +96,15 @@ InputOff.args = {
     active: false,
 };
 
-/* The row as Sources draws it: two tiles side by side. */
+/* The row as Sources draws it: two tiles side by side, of one height. */
 export const ReceivedByTheBox = {
     render: () => {
         const row = document.createElement('div');
         row.className = 'lib-src-inputs';
         row.style.maxWidth = '375px';
         for (const node of [
-            { id: 'src_shairport-sync', name: 'AirPlay', status: '', kind: 'input', running: false },
-            { id: 'src_upmpdcli', name: 'UPnP Bridge', status: 'active', kind: 'input', running: true },
+            { id: 'src_shairport-sync', name: 'AirPlay', status: '', kind: 'input', running: true },
+            { id: 'src_upmpdcli', name: 'UPnP Bridge', status: '', kind: 'input', running: false },
         ]) {
             const el = document.createElement('ag-library-source-card');
             el.node = node;

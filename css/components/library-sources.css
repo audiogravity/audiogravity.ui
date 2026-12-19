@@ -63,6 +63,18 @@
     gap: var(--spacing-sm);
 }
 
+/* The grid stretches each card to the row, but the tile inside kept the height of its own
+   lines: one with no state under its name stood shorter than its neighbour (42 against
+   51.5 px, measured in Chromium on 2026-12-19). A grid host hands the stretch down to it.
+   Its one column must be allowed to shrink: an implicit `auto` column grows to the tile's
+   whole name, so the name stopped being cut short and the tile ran past its cell (9.7 px
+   past the list's edge at 320 px wide with "UPnP Bridge", 41.9 px at 375 with a longer
+   name; same day, same engine). */
+.lib-src-inputs > ag-library-source-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+}
+
 /**
  * @component .lib-src-input
  * @description One input: its icon, its name over its state, and a chevron when a tap

@@ -7,15 +7,17 @@
  *
  * @element ag-library-source-card
  *
- * A word only when something happens or stands in the way: "Playing" or "Paused" while
- * the source diffuses, "Off" for an input whose software is stopped, "Sign in" for a
- * service not signed in; nothing for a source at rest that works — the card chosen says
- * so by its frame.
+ * A catalogue says a word only when something happens or stands in the way: "Playing" or
+ * "Paused" while it diffuses, "Sign in" for a service not signed in; nothing at rest — the
+ * card chosen says so by its frame.
  *
  * An input (AirPlay, the UPnP Bridge) is drawn as a small tile, set two to a row at the
- * bottom of Sources under "Received by the box": its name over its state. One switched off
- * leads to the Services tab, on the tile of the service that receives it, where it is
- * started — not for a guest, whose tile has no START.
+ * bottom of Sources under "Received by the box": its name over its state, which it always
+ * says once the core reports it — "On" (filled grey dot: it waits for a phone), "Off" (empty
+ * ring: its software is stopped), "Playing", "Paused". Its software is a service, and a
+ * tile that said nothing while it ran left "on" to be guessed from the absence of "Off".
+ * One switched off leads to the Services tab, on the tile of the service that receives it,
+ * where it is started — not for a guest, whose tile has no START.
  *
  * @attr {object}  .node    - Source descriptor: { id, name, status, kind, running }.
  *                            `status` is '' at rest, 'active' while it plays, 'paused'
@@ -23,7 +25,8 @@
  *                            catalogue opens, an input does not (it hides its source
  *                            behind it, so there is nothing to browse on this side).
  *                            `running: false` on an input reads "Off": its software is
- *                            stopped.
+ *                            stopped; `true` reads "On" at rest. Unknown (`null`, or a core
+ *                            that does not send it): no word.
  * @attr {boolean} active   - Whether this source is currently active
  * @attr {boolean} locked   - A Pro source on a Starter box: the card shows the Pro padlock
  *                            instead of its state, wears the Pro tint, and a tap opens
@@ -88,6 +91,11 @@ export class AgLibrarySourceCard extends LitElement {
         return this._isInput() && !this._diffuses() && this.node?.running === false;
     }
 
+    /** @returns {boolean} Whether this card is an input at rest whose software runs. */
+    _isOn() {
+        return this._isInput() && !this._diffuses() && this.node?.running === true;
+    }
+
     /**
      * The systemd unit of an input, as the Services tab lists it. The core names an input
      * after its service (`src_shairport-sync`, `src_upmpdcli`: the `known_services` of
@@ -103,13 +111,15 @@ export class AgLibrarySourceCard extends LitElement {
      * The state the card says, when it says one.
      *
      * @returns {?{state: string, label: string}} The indicator's state and word; null for
-     *   a source at rest that works, which says nothing.
+     *   a catalogue at rest, and for an input whose state the core does not report.
      */
     _status() {
         if (this.node?.status === 'active') return { state: 'up', label: 'Playing' };
         // Grey, not green: the green dot is the sound coming out.
         if (this.node?.status === 'paused') return { state: 'down', label: 'Paused' };
         if (this._isOff()) return { state: 'off', label: 'Off' };
+        // Grey too, filled: the dot of a service at rest, against the empty ring of "Off".
+        if (this._isOn()) return { state: 'down', label: 'On' };
         return null;
     }
 

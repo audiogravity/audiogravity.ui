@@ -15,9 +15,10 @@
  * them.
  *
  * What the box receives — AirPlay, the UPnP Bridge — comes last, under "Received by the
- * box", as small tiles: nothing is browsed on this side of them. A card says "Playing" or
- * "Paused" while its source diffuses and nothing at rest; the source chosen is the one
- * framed under "Selected source". The line above the list, which names what is in the
+ * box", as small tiles of one height: nothing is browsed on this side of them. A card says
+ * "Playing" or "Paused" while its source diffuses; at rest a catalogue says nothing and an
+ * input says whether its software runs, "On" or "Off". The source chosen is the one framed
+ * under "Selected source". The line above the list, which names what is in the
  * player from where to where, is the page's (ag-chain-line).
  *
  * On a Starter box the Pro sources keep their card behind a padlock — the streaming
@@ -283,8 +284,8 @@ export class AgLibrarySources extends LitElement {
      * first attempt dropped them the fallback failed OPEN — every entry passed
      * as a source, the Inputs section came out empty, and an AirPlay card
      * offered itself as something to browse. The tests build their nodes through
-     * this, so dropping one breaks them. `running` is the card's: an input
-     * whose software is stopped reads "Off".
+     * this, so dropping one breaks them. `running` is the card's: an input at
+     * rest reads "On" while its software runs and "Off" once it is stopped.
      *
      * @param {object} s - One `sources[]` entry from the player state.
      * @returns {object} The node the screen renders and filters on.

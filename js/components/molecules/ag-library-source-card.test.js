@@ -83,17 +83,30 @@ describe('AgLibrarySourceCard — an input switched off says so', () => {
         expect(drawn).not.toContain('Idle');
     });
 
+    it('reads "On" at rest while its software runs, in the filled grey dot, unfaded', () => {
+        // It said nothing, and "on" had to be guessed from the absence of "Off" (reported
+        // 2026-12-19). Grey, not green: in this tile the green dot is the sound coming out.
+        const drawn = flat(tileOf(input({ running: true })).render());
+        expect(drawn).toContain('<ag-status-indicator state="down" label="On">');
+        expect(drawn).not.toContain('Idle');
+        expect(drawn).not.toMatch(/lib-src-input[^"]*\boff\b/);
+    });
+
     it.each([
-        ['running', true],
         ['state unknown', null],
         ['a core that does not send it', undefined],
     ])('says nothing when %s, and nothing is faded', (_name, running) => {
-        // "Idle" said nothing either, and was not checked: a word only when something
-        // happens or something stands in the way.
+        // Neither "On" nor "Off" can be claimed for software the core does not report on.
         const drawn = flat(tileOf(input({ running })).render());
         expect(drawn).not.toContain('<ag-status-indicator');
         expect(drawn).not.toContain('Idle');
         expect(drawn).not.toMatch(/lib-src-input[^"]*\boff\b/);
+    });
+
+    it('never says "On" of a catalogue, nor of an input that diffuses', () => {
+        expect(rendered({ id: 'src_qobuz', name: 'Qobuz', kind: 'streaming', status: '', running: true }))
+            .not.toContain('On');
+        expect(flat(tileOf(input({ status: 'paused', running: true })).render())).not.toContain('label="On"');
     });
 
     it('reads "Playing" while it plays, whatever an old reading says, and is framed', () => {
@@ -222,6 +235,28 @@ describe('AgLibrarySourceCard — how "Off" is drawn', () => {
         }
         // The ring and the word must stay readable: nothing fades the indicator.
         expect(lib).not.toMatch(/\.lib-src-input\.off[^{]*(ag-status-indicator|service-state)/);
+    });
+
+    it('hands the row\'s height down to each tile, whatever lines it has', () => {
+        // The grid stretched the card, not the tile inside: one with a line less stood
+        // shorter than its neighbour. The card must be a grid box to pass it on.
+        const host = cssRuleBody(lib, '.lib-src-inputs > ag-library-source-card');
+        expect(declared(host, 'display')).toBe('grid');
+        // Nothing may undo the stretch on the tile itself, in any of its states.
+        const onTile = cssRules(lib).filter(r => r.selectors.some(s => /\.lib-src-input(\.[\w-]+)*$/.test(s)));
+        expect(onTile.length).toBeGreaterThan(0);
+        for (const { body } of onTile) {
+            expect(declared(body, 'align-self')).toBeUndefined();
+            expect(declared(body, 'height')).toBeUndefined();
+        }
+    });
+
+    it('cuts a long name short rather than push its tile out of its cell', () => {
+        // The card's one column must be allowed to shrink below the tile's whole name: an
+        // implicit `auto` column grew to it, the name was no longer cut short and the tile
+        // ran past its cell on a narrow screen.
+        const host = cssRuleBody(lib, '.lib-src-inputs > ag-library-source-card');
+        expect(declared(host, 'grid-template-columns')).toMatch(/^minmax\(0,\s*1fr\)$/);
     });
 
     it('draws an empty ring in the grey of the filled dot at rest', () => {
