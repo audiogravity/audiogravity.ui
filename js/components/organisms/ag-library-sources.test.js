@@ -529,21 +529,20 @@ describe('AgLibrarySources — the Pro sections on each edition', () => {
         return el;
     };
     const sections = (el) => markup([
-        el._renderUpnpServers(new Set()), el._renderStreamingServices(), el._renderHqplayer(),
+        el._renderUpnpServers(new Set()), el._renderStreamingServices(),
     ]);
 
     it('shows nothing of them, and asks nothing, until the licence is read', () => {
         const el = view(null);
         expect(el._renderUpnpServers(new Set())).toBe(nothing);
         expect(el._renderStreamingServices()).toBe(nothing);
-        expect(el._renderHqplayer()).toBe(nothing);
     });
 
     it('shows what Pro offers on a Starter box, without the cards that call the core', () => {
         const drawn = sections(view(STARTER));
-        expect(drawn.match(/<ag-pro-lock-card/g)).toHaveLength(5);   // servers, 3 services, HQPlayer
+        expect(drawn.match(/<ag-pro-lock-card/g)).toHaveLength(4);   // servers, 3 services
         for (const card of ['ag-qobuz-connection', 'ag-tidal-connection',
-                            'ag-highresaudio-connection', 'ag-hqplayer-output', 'Scan']) {
+                            'ag-highresaudio-connection', 'Scan']) {
             expect(drawn).not.toContain(card);
         }
     });
@@ -564,7 +563,7 @@ describe('AgLibrarySources — the Pro sections on each edition', () => {
         const drawn = sections(view(PRO));
         expect(drawn).not.toContain('<ag-pro-lock-card');
         for (const card of ['ag-qobuz-connection', 'ag-tidal-connection',
-                            'ag-highresaudio-connection', 'ag-hqplayer-output']) {
+                            'ag-highresaudio-connection']) {
             expect(drawn).toContain(card);
         }
     });
@@ -594,7 +593,7 @@ describe('the screen read again after a connection changed', () => {
         const el = bare('');
         for (const [k, v] of Object.entries({
             _license: null, _upnpServers: [], _upnpDiscovered: false, _upnpLoading: false,
-            _upnpExtraHost: '', sourceId: 'src_mpd', zoneId: '', zoneDisplayName: '', ...fields,
+            _upnpExtraHost: '', sourceId: 'src_mpd', zoneDisplayName: '', ...fields,
         })) Object.defineProperty(el, k, { value: v, writable: true, configurable: true });
         return el;
     };
@@ -605,5 +604,29 @@ describe('the screen read again after a connection changed', () => {
         const drawn = flat(screenWith({ _loading: true, _nodes: [LIBRARY] }).render());
         expect(drawn).not.toContain('Loading…');
         expect(drawn).toContain('<ag-library-source-card');
+    });
+
+    it('lists what plays, not where it plays: the outputs have a tab of their own', () => {
+        // HQPlayer and the network speakers sat below the sources, among what one listens
+        // to; they are where the music goes, and moved to the Outputs tab with the box's
+        // connectors and Roon's zones.
+        const drawn = flat(screenWith({
+            _loading: false, _nodes: [LIBRARY], _license: { status: 'lifetime', pro: true },
+        }).render());
+        expect(drawn).toContain('<ag-library-source-card');
+        for (const part of ['ag-hqplayer-output', 'ag-upnp-renderer-card', 'ag-cast-renderer-card',
+                            'ag-airplay-renderer-card', 'Audio Output', 'HQPlayer']) {
+            expect(drawn).not.toContain(part);
+        }
+    });
+
+    it('hands the active card the zone to name, and no zone to choose', () => {
+        // Roon is chosen in a tap; its zones are picked in the Outputs tab.
+        const roon = AgLibrarySources.toNode({ source_id: 'src_mono-sgen', name: 'Roon', kind: 'roon', protocol: 'roon' });
+        const drawn = flat(screenWith({
+            _loading: false, _nodes: [roon], sourceId: 'src_mono-sgen', zoneDisplayName: 'digital',
+        }).render());
+        expect(drawn).toContain('zone-display-name=digital');
+        expect(drawn).not.toContain('zone-id');
     });
 });

@@ -312,7 +312,7 @@ describe('Library › Sources\' Scan renderers and Scan network', () => {
     const SCANS = [
         ['Scan network', ['js', 'components', 'molecules', 'ag-hqplayer-output.js']],
     ];
-    // The Audio Output cards draw their scan button with the shared scanButton()
+    // The network speakers' cards draw their scan button with the shared scanButton()
     // (network-speaker-rows.js): the column opens with the call, and the call's
     // template opens with the button.
     const SHARED_SCANS = [

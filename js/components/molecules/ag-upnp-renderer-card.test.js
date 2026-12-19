@@ -3,7 +3,8 @@
  *
  * Covers:
  * - _onStatusEvent(): SSE updates _status and syncs _known list
- * - _renderLocalRow(): active / idle states
+ * - render(): the renderers, never the box's own outputs
+ * - Disconnect: the renderer deselected through its own route, no output of the box enabled
  * - _renderRendererRow(): active / idle / reachable / reconnecting
  * - _renderScanSection(): empty / populated / filters out known renderers
  * - _activeId getter
@@ -25,6 +26,7 @@ vi.mock('../../library-store.js', () => ({ subscribeRendererStatus: vi.fn(() => 
 // The dialog itself is covered in ui-helpers.test.js; here only the answer matters.
 vi.mock('../../ui-helpers.js', () => ({ confirmRemoval: vi.fn(async () => false) }));
 
+import { apiGet, apiPut, apiDelete } from '../../api.js';
 import { AgUpnpRendererCard } from './ag-upnp-renderer-card.js';
 
 /** Build a minimal AgUpnpRendererCard instance without mounting. */
@@ -135,30 +137,76 @@ describe('AgUpnpRendererCard._onStatusEvent()', () => {
 });
 
 // ---------------------------------------------------------------------------
-// _renderMpdRow
+// The box's own outputs are not listed here
 // ---------------------------------------------------------------------------
 
-describe('AgUpnpRendererCard._renderMpdRow()', () => {
-    const baseOutput = { id: 'mpd:0', type: 'mpd_output', name: 'Local DAC', reachable: true, active: false, output_id: 0 };
-
-    it('shows Active indicator when MPD output is the active output', () => {
+describe('AgUpnpRendererCard — the box is not one of its rows', () => {
+    // MPD's audio_output blocks were rows of this card, under the names mpd.conf gives
+    // them ("analog" on a box set up by AG): the box's connectors now head the Outputs
+    // tab, named by the device each feeds.
+    it('lists the renderers, and no MPD output', async () => {
+        apiGet.mockResolvedValueOnce([
+            { id: 'mpd_0', type: 'mpd_output', name: 'analog', reachable: true, active: true, output_id: 0 },
+            { udn: 'uuid:r1', type: 'upnp_renderer', friendly_name: 'Living Room', reachable: false, active: false },
+        ]);
         const el = makeEl();
-        expect(str(el._renderMpdRow({ ...baseOutput, active: true }))).toContain('Active');
+        await el._load();
+        const out = str(el.render());
+        expect(out).toContain('Living Room');
+        expect(out).not.toContain('analog');
+    });
+});
+
+// ---------------------------------------------------------------------------
+// Disconnect
+// ---------------------------------------------------------------------------
+
+describe('AgUpnpRendererCard — Disconnect', () => {
+    const ACTIVE = { udn: 'uuid:r1', friendly_name: 'Living Room', reachable: true, active: true };
+
+    /** The function the template binds to `@click` right before the given text. */
+    function clickBefore(tpl, text) {
+        if (!tpl || typeof tpl !== 'object') return undefined;
+        if (Array.isArray(tpl)) {
+            for (const t of tpl) {
+                const found = clickBefore(t, text);
+                if (found) return found;
+            }
+            return undefined;
+        }
+        const { strings = [], values = [] } = tpl;
+        for (let i = 0; i < values.length; i++) {
+            if (strings[i].trimEnd().endsWith('@click=') && strings[i + 1]?.includes(text)) return values[i];
+            const found = clickBefore(values[i], text);
+            if (found) return found;
+        }
+        return undefined;
+    }
+
+    beforeEach(() => { vi.clearAllMocks(); });
+
+    it('deselects the renderer through its own route, and enables no output of the box', async () => {
+        // The box plays again on the output it had, the one the Outputs tab marks. The
+        // first of MPD's outputs, enabled here until 2026-12-19, was not that one on a
+        // box set up with one output per connector.
+        apiGet.mockResolvedValueOnce([
+            { id: 'mpd_0', type: 'mpd_output', name: 'analog', reachable: true, active: false, output_id: 0 },
+            { id: 'mpd_1', type: 'mpd_output', name: 'usb', reachable: true, active: false, output_id: 1 },
+        ]);
+        const el = makeEl({ _known: [ACTIVE] });
+        await el._disconnect('uuid:r1');
+        expect(apiDelete).toHaveBeenCalledWith('/upnp-renderer/uuid:r1/connection');
+        expect(apiPut).not.toHaveBeenCalled();
+        expect(el._switching).toBeNull();
     });
 
-    it('shows Idle indicator when MPD output is not active', () => {
-        const el = makeEl();
-        expect(str(el._renderMpdRow({ ...baseOutput, active: false }))).toContain('Idle');
-    });
-
-    it('shows Switching label while switching to this output', () => {
-        const el = makeEl({ _switching: 'mpd:0' });
-        expect(str(el._renderMpdRow(baseOutput))).toContain('Switching');
-    });
-
-    it('shows the output name', () => {
-        const el = makeEl();
-        expect(str(el._renderMpdRow(baseOutput))).toContain('Local DAC');
+    it("is what the selected renderer's Disconnect button calls", () => {
+        const el = makeEl({ _known: [ACTIVE] });
+        el._disconnect = vi.fn();
+        const onClick = clickBefore(el._renderRendererRow(ACTIVE), 'Disconnect');
+        expect(typeof onClick).toBe('function');
+        onClick({ stopPropagation() {} });
+        expect(el._disconnect).toHaveBeenCalledWith('uuid:r1');
     });
 });
 
@@ -344,11 +392,11 @@ describe('AgUpnpRendererCard — a swiped renderer is removed only once confirme
         const el = makeEl({ _known: [LIVING, NAMELESS] });
 
         await el._onSwipeRemove(LIVING.udn);
-        expect(confirmRemoval).toHaveBeenLastCalledWith('Remove renderer', 'Living room', 'Audio Output');
+        expect(confirmRemoval).toHaveBeenLastCalledWith('Remove renderer', 'Living room', 'Network speakers');
 
         // A renderer without a name is shown by its UDN, and asked about by it.
         await el._onSwipeRemove(NAMELESS.udn);
-        expect(confirmRemoval).toHaveBeenLastCalledWith('Remove renderer', 'uuid:nameless', 'Audio Output');
+        expect(confirmRemoval).toHaveBeenLastCalledWith('Remove renderer', 'uuid:nameless', 'Network speakers');
     });
 
     it('keeps the renderer when the user cancels', async () => {

@@ -1,13 +1,21 @@
 /**
  * Unit tests for ag-library-outputs.js (logic-only, no DOM mount).
- * Covers the honest switch flow (SPEC §10): read the backend success/error,
- * surface failures, re-fetch the real state, and guard against redundant clicks.
+ *
+ * Covers the honest switch flow (SPEC §10): read the backend success/error, surface
+ * failures, re-fetch the real state, and guard against redundant clicks. And the Outputs
+ * tab it became: the engine the connectors steer read from the source's kind, never from
+ * the text of its id, and nothing steered before those kinds have come; the connector an
+ * engine is set on marked at rest — HQPlayer's only where the core says it plays; a
+ * connector of the box named by the device it feeds; Roon's zones for Roon; HQPlayer and
+ * the network speakers for AG's queue only.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('lit', () => ({
-    LitElement: class {},
+    LitElement: class { connectedCallback() {} disconnectedCallback() {} },
     html: (strings, ...values) => ({ strings, values }),
+    // The icon library builds its glyphs with the svg tag at import time.
+    svg: (strings, ...values) => ({ strings, values }),
     nothing: null,
 }));
 vi.mock('../../api.js', () => ({ apiGet: vi.fn(), apiPost: vi.fn() }));
@@ -15,56 +23,88 @@ vi.mock('../utils-lit.js', () => ({
     loadWithState: vi.fn(async (host, cb) => { await cb(); }),
 }));
 vi.mock('../../ui-helpers.js', () => ({ showToast: vi.fn(), showConfirm: vi.fn() }));
-vi.mock('../../ag-icons.js', () => ({
-    iconConnectorUsbA: '', iconConnectorToslink: '',
-    iconConnectorRj45: '', iconConnectorDefault: '',
+vi.mock('../../license-tiers.js', async (importOriginal) => ({
+    ...(await importOriginal()),
+    openLicensePanel: vi.fn(),
 }));
-vi.mock('../../license-tiers.js', () => ({ openLicensePanel: vi.fn() }));
+vi.mock('../../library-store.js', () => ({ subscribePlayerState: vi.fn(() => vi.fn()) }));
+vi.mock('../molecules/network-speaker-rows.js', () => ({ announceOutputChange: vi.fn() }));
 vi.mock('../atoms/ag-pro-lock.js', () => ({}));
+vi.mock('../molecules/ag-pro-lock-card.js', () => ({}));
+vi.mock('../molecules/ag-roon-zone-list.js', () => ({}));
+vi.mock('../molecules/ag-hqplayer-output.js', () => ({}));
+vi.mock('../molecules/ag-upnp-renderer-card.js', () => ({}));
+vi.mock('../molecules/ag-cast-renderer-card.js', () => ({}));
+vi.mock('../molecules/ag-airplay-renderer-card.js', () => ({}));
 
 import { apiGet, apiPost } from '../../api.js';
 import { showToast, showConfirm } from '../../ui-helpers.js';
 import { openLicensePanel } from '../../license-tiers.js';
-import { AgLibraryOutputs } from './ag-library-outputs.js';
+import { subscribePlayerState } from '../../library-store.js';
+import { announceOutputChange } from '../molecules/network-speaker-rows.js';
+import { AgLibraryOutputs, outputsFor } from './ag-library-outputs.js';
 import { flat } from '../../test-utils.js';
+
+/** The sources a player state lists, as the core sends them (kinds included). */
+const SOURCES = [
+    { source_id: 'src_mpd', name: 'Local Library', kind: 'library' },
+    { source_id: 'src_qobuz', name: 'Qobuz', kind: 'streaming' },
+    { source_id: 'src_radio', name: 'Radio', kind: 'radio' },
+    { source_id: 'src_mono-sgen', name: 'Roon', kind: 'roon' },
+    { source_id: 'src_shairport-sync', name: 'AirPlay', kind: 'input' },
+    { source_id: 'src_upmpdcli', name: 'UPnP Bridge', kind: 'input' },
+];
+
+/** A licence with Pro, as /license/status answers it. */
+const PRO = { pro: true };
 
 function makeEl(overrides = {}) {
     const el = Object.create(AgLibraryOutputs.prototype);
     el.sourceId = '';
+    el.zoneId = '';
+    el.locked = false;
+    el.visible = false;
+    el.sources = SOURCES;
     el._outputs = [];
+    el._currentDevices = {};
+    el._speakerPlays = false;
     el._loading = false;
     el._switching = null;
+    el._license = PRO;
     el.dispatchEvent = vi.fn();
+    el.querySelector = vi.fn(() => null);
     Object.assign(el, overrides);
     return el;
 }
 
+/** What GET /steering/status answers, with the given connectors and engines' devices. */
+const status = (outputs = [], current = {}) => ({ available_outputs: outputs, current_devices: current });
+
 beforeEach(() => {
     vi.clearAllMocks();
-    apiGet.mockResolvedValue([]);
+    apiGet.mockResolvedValue(status());
 });
 
 describe('ag-library-outputs _activate', () => {
-    it('success → posts, dispatches change, re-fetches, no toast', async () => {
+    it('success → posts, re-fetches, no toast', async () => {
         apiPost.mockResolvedValue({ success: true, verified: true });
         const el = makeEl();
         await el._activate({ id: 'usb', active: false });
         expect(apiPost).toHaveBeenCalledWith('/steering/switch-output', { service: 'mpd', output: 'usb' });
-        expect(el.dispatchEvent).toHaveBeenCalled();
-        expect(apiGet).toHaveBeenCalledWith('/steering/outputs');
+        expect(apiGet).toHaveBeenCalledWith('/steering/status');
         expect(showToast).not.toHaveBeenCalled();
         expect(el._switching).toBe(null);
     });
 
-    it('not applied (backend raises) → surfaces the backend message, no dispatch, still re-fetches', async () => {
+    it('not applied (backend raises) → surfaces the backend message, still re-fetches', async () => {
         // The router raises HTTPException(400, detail=error) when the switch is not
         // applied, so apiPost rejects with the backend message on e.message.
         apiPost.mockRejectedValue(Object.assign(new Error('Output switch was not applied.'), { status: 400 }));
         const el = makeEl();
         await el._activate({ id: 'usb', active: false });
         expect(showToast).toHaveBeenCalledWith('error', 'Output switch failed', 'Output switch was not applied.');
-        expect(el.dispatchEvent).not.toHaveBeenCalled();
-        expect(apiGet).toHaveBeenCalledWith('/steering/outputs');   // rollback to real state
+        expect(announceOutputChange).not.toHaveBeenCalled();
+        expect(apiGet).toHaveBeenCalledWith('/steering/status');   // rollback to real state
         expect(el._switching).toBe(null);
     });
 
@@ -73,7 +113,6 @@ describe('ag-library-outputs _activate', () => {
         const el = makeEl();
         await el._activate({ id: 'usb', active: false });
         expect(showToast).toHaveBeenCalledWith('error', 'Output switch failed', 'Could not switch output');
-        expect(el.dispatchEvent).not.toHaveBeenCalled();
         expect(apiGet).toHaveBeenCalled();
     });
 
@@ -89,13 +128,6 @@ describe('ag-library-outputs _activate', () => {
         expect(apiPost).not.toHaveBeenCalled();
     });
 
-    it('derives the roonbridge service from a roon source', async () => {
-        apiPost.mockResolvedValue({ success: true });
-        const el = makeEl({ sourceId: 'src_roon' });
-        await el._activate({ id: 'toslink', active: false });
-        expect(apiPost).toHaveBeenCalledWith('/steering/switch-output', { service: 'roonbridge', output: 'toslink' });
-    });
-
     it('MPD switch does not prompt for confirmation', async () => {
         apiPost.mockResolvedValue({ success: true });
         const el = makeEl();  // service → mpd
@@ -107,7 +139,7 @@ describe('ag-library-outputs _activate', () => {
     it('AirPlay switch confirms first, then posts when accepted', async () => {
         showConfirm.mockResolvedValue(true);
         apiPost.mockResolvedValue({ success: true });
-        const el = makeEl({ sourceId: 'src_airplay' });
+        const el = makeEl({ sourceId: 'src_shairport-sync' });
         await el._activate({ id: 'toslink', active: false });
         expect(showConfirm).toHaveBeenCalled();
         expect(apiPost).toHaveBeenCalledWith('/steering/switch-output', { service: 'airplay', output: 'toslink' });
@@ -115,20 +147,257 @@ describe('ag-library-outputs _activate', () => {
 
     it('AirPlay switch is aborted when the user cancels the confirm', async () => {
         showConfirm.mockResolvedValue(false);
-        const el = makeEl({ sourceId: 'src_airplay' });
+        const el = makeEl({ sourceId: 'src_shairport-sync' });
         await el._activate({ id: 'toslink', active: false });
         expect(apiPost).not.toHaveBeenCalled();
         expect(el._switching).toBe(null);
     });
+
+    it('tells the speakers\' cards when MPD took the music back from one of them', async () => {
+        // The core lets the selected network speaker go when MPD moves to a connector of
+        // the box: their cards move their marks without waiting for their next reading.
+        apiPost.mockResolvedValue({ success: true });
+        const el = makeEl({ _speakerPlays: true });
+        await el._activate({ id: 'toslink', system_device_id: 'hw:CARD=PCH,DEV=1', active: false });
+        expect(announceOutputChange).toHaveBeenCalledWith(el);
+    });
+
+    it('leaves the speakers alone when an input\'s receiver moves', async () => {
+        apiPost.mockResolvedValue({ success: true });
+        const el = makeEl({ sourceId: 'src_upmpdcli' });
+        await el._activate({ id: 'toslink', active: false });
+        expect(apiPost).toHaveBeenCalledWith('/steering/switch-output', { service: 'upmpdcli', output: 'toslink' });
+        expect(announceOutputChange).not.toHaveBeenCalled();
+    });
+});
+
+describe('the engine the connectors steer, read from the source\'s kind', () => {
+    // The id alone was read before: `src_qobuz` became the service `qobuz`, which the core
+    // does not know — every streaming service, the radio and a media server failed to
+    // switch — and the AirPlay receiver's id reached the core past its warning.
+    it.each([
+        ['src_mpd'], ['src_qobuz'], ['src_radio'], ['upnp:uuid:minim'], ['upnp_renderer'], [''],
+    ])('AG\'s queue (%s) plays over MPD', (id) => {
+        expect(outputsFor(id, SOURCES)).toEqual({ roon: false, service: 'mpd', input: '', queue: true });
+    });
+
+    it('an input steers its own receiver, by its steering name, and is named', () => {
+        expect(outputsFor('src_shairport-sync', SOURCES))
+            .toEqual({ roon: false, service: 'airplay', input: 'AirPlay', queue: false });
+        expect(outputsFor('src_upmpdcli', SOURCES))
+            .toEqual({ roon: false, service: 'upmpdcli', input: 'UPnP Bridge', queue: false });
+    });
+
+    it('HQPlayer as the output steers HQPlayer, and is AG\'s queue', () => {
+        expect(outputsFor('src_hqplayer', SOURCES)).toEqual({ roon: false, service: 'hqplayer', input: '', queue: true });
+    });
+
+    it('Roon is offered its zones, whichever id names it', () => {
+        expect(outputsFor('src_mono-sgen', SOURCES)).toEqual({ roon: true });
+        expect(outputsFor('src_roon', [])).toEqual({ roon: true });
+    });
+
+    it.each([['src_shairport-sync'], ['src_qobuz'], ['upnp:uuid:minim'], ['']])(
+        'waits for the sources\' kinds before steering anything for %s', (id) => {
+            // Opened as the page starts, an input taken for AG's queue: a tap moved MPD
+            // and let go of the network speaker playing that queue.
+            expect(outputsFor(id, [])).toEqual({ roon: false, pending: true });
+        });
+
+    it('knows Roon and HQPlayer by their ids, before the kinds come', () => {
+        expect(outputsFor('src_mono-sgen', [])).toEqual({ roon: true });
+        expect(outputsFor('src_hqplayer', [])).toEqual({ roon: false, service: 'hqplayer', input: '', queue: true });
+    });
+
+    it('posts the service of a streaming source as MPD\'s', async () => {
+        apiPost.mockResolvedValue({ success: true });
+        const el = makeEl({ sourceId: 'src_qobuz' });
+        await el._activate({ id: 'usb', active: false });
+        expect(apiPost).toHaveBeenCalledWith('/steering/switch-output', { service: 'mpd', output: 'usb' });
+    });
+});
+
+describe('This box: the connectors', () => {
+    const OPTICAL = {
+        id: 'toslink', label: 'Optical Output', connector: 'toslink', alsa_card_name: 'PCH',
+        system_device_id: 'hw:CARD=PCH,DEV=1', target_device_id: 'dac_01',
+        target_device_label: 'Heed Abacus', active: false,
+    };
+    const ANALOG = {
+        id: 'analog', label: 'PCH — CS4208 Analog', connector: 'analog', alsa_card_name: 'PCH',
+        system_device_id: 'hw:CARD=PCH,DEV=0', target_device_id: '', target_device_label: '', active: false,
+    };
+    const cards = (el) => flat(el.render()).split('class="lib-out-card').slice(1);
+
+    it('names a connector by the device it feeds, the connector under the name', () => {
+        const out = cards(makeEl({ _outputs: [OPTICAL] }))[0];
+        expect(out).toContain('<div class="lib-out-name">Heed Abacus</div>');
+        expect(out).toContain('<div class="lib-out-desc">Optical Output</div>');
+        expect(out).not.toContain('dac_01');            // a topology id is no name
+    });
+
+    it('names one that feeds no device by its own label, its type and card under it', () => {
+        const out = cards(makeEl({ _outputs: [ANALOG] }))[0];
+        expect(out).toContain('<div class="lib-out-name">PCH — CS4208 Analog</div>');
+        expect(out).toContain('<div class="lib-out-desc">ANALOG · PCH</div>');
+    });
+
+    it('marks the connector MPD is set on at rest, not only while a stream runs', () => {
+        // ACTIVE meant a PCM RUNNING: at rest, every connector said READY.
+        const el = makeEl({
+            _outputs: [ANALOG, OPTICAL],
+            _currentDevices: { mpd: 'hw:CARD=PCH,DEV=1', airplay: 'hw:CARD=PCH,DEV=0' },
+        });
+        const [analog, optical] = cards(el);
+        expect(optical).toContain('ACTIVE');
+        expect(analog).toContain('READY');
+        expect(el._isSelected(OPTICAL)).toBe(true);
+    });
+
+    it('marks the connector of the input it is for', () => {
+        const el = makeEl({
+            sourceId: 'src_shairport-sync',
+            _outputs: [ANALOG, OPTICAL],
+            _currentDevices: { mpd: 'hw:CARD=PCH,DEV=1', airplay: 'hw:CARD=PCH,DEV=0' },
+        });
+        expect(el._isSelected(ANALOG)).toBe(true);
+        expect(el._isSelected(OPTICAL)).toBe(false);
+        expect(flat(el.render())).toContain('This box · AirPlay');
+    });
+
+    it('marks the connector the box\'s own HQPlayer is set on, for HQPlayer as the output', () => {
+        // The core says where HQPlayer plays while the box's own HQPlayer is the one
+        // played through (`hqplayer`), the same device as hqplayerd's.
+        const el = makeEl({
+            sourceId: 'src_hqplayer',
+            _currentDevices: { hqplayerd: 'hw:CARD=PCH,DEV=0', hqplayer: 'hw:CARD=PCH,DEV=0' },
+        });
+        expect(el._isSelected(ANALOG)).toBe(true);
+        expect(el._isSelected(OPTICAL)).toBe(false);
+    });
+
+    it('marks where a stream runs for HQPlayer through the NAA, not the idle hqplayerd\'s output', () => {
+        // HQPlayer streaming to the box's NAA plays where that HQPlayer chooses: the core
+        // gives no `hqplayer`, and hqplayerd's setting marked a connector playing nothing
+        // while the one playing went unmarked.
+        const el = makeEl({
+            sourceId: 'src_hqplayer',
+            _currentDevices: { mpd: 'hw:CARD=PCH,DEV=0', hqplayerd: 'hw:CARD=PCH,DEV=0' },
+        });
+        expect(el._isSelected(ANALOG)).toBe(false);
+        expect(el._isSelected({ ...OPTICAL, active: true })).toBe(true);
+    });
+
+    it('marks none while a network speaker plays AG\'s queue, and a tap brings it back', async () => {
+        apiPost.mockResolvedValue({ success: true });
+        const el = makeEl({
+            _outputs: [OPTICAL], _currentDevices: { mpd: 'hw:CARD=PCH,DEV=1' }, _speakerPlays: true,
+        });
+        expect(cards(el)[0]).toContain('READY');
+        await el._activate(OPTICAL);   // the connector MPD is set on: the box plays again
+        expect(apiPost).toHaveBeenCalledWith('/steering/switch-output', { service: 'mpd', output: 'toslink' });
+    });
+
+    it('keeps an input\'s mark while a network speaker plays AG\'s queue: it is not AG\'s', () => {
+        const el = makeEl({
+            sourceId: 'src_shairport-sync', _speakerPlays: true,
+            _currentDevices: { airplay: 'hw:CARD=PCH,DEV=1' },
+        });
+        expect(el._isSelected(OPTICAL)).toBe(true);
+    });
+
+    it('follows whether a network speaker is the player\'s output', () => {
+        let listener;
+        subscribePlayerState.mockImplementation((fn) => { listener = fn; return vi.fn(); });
+        const el = makeEl({ _load: vi.fn() });
+        el.connectedCallback();
+        listener({ active_output_id: 'uuid:r1', outputs: [{ id: 'local', type: 'local' }, { id: 'uuid:r1', type: 'upnp_renderer' }] });
+        expect(el._speakerPlays).toBe(true);
+        listener({ active_output_id: 'local', outputs: [{ id: 'local', type: 'local', active: true }] });
+        expect(el._speakerPlays).toBe(false);
+    });
+
+    it('reads where each engine plays with the connectors, in one request', async () => {
+        apiGet.mockResolvedValue(status([OPTICAL], { mpd: 'hw:CARD=PCH,DEV=1' }));
+        const el = makeEl();
+        await el._load();
+        expect(apiGet).toHaveBeenCalledTimes(1);
+        expect(el._outputs).toEqual([OPTICAL]);
+        expect(el._currentDevices).toEqual({ mpd: 'hw:CARD=PCH,DEV=1' });
+    });
+
+    it('reads them again when the tab comes back on screen, not on its first render', () => {
+        const el = makeEl({ _load: vi.fn() });
+        el.visible = true;
+        el.updated(new Map([['visible', undefined]]));
+        expect(el._load).not.toHaveBeenCalled();
+        el.updated(new Map([['visible', false]]));
+        expect(el._load).toHaveBeenCalledTimes(1);
+        el.visible = false;
+        el.updated(new Map([['visible', true]]));
+        expect(el._load).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('what the tab holds besides the box', () => {
+    it('AG\'s queue: HQPlayer and the network speakers, moved from the Sources tab', () => {
+        const out = flat(makeEl().render());
+        expect(out).toContain('This box');
+        expect(out).toContain('<ag-hqplayer-output>');
+        expect(out).toContain('Network speakers');
+        expect(out).toContain('<ag-upnp-renderer-card>');
+        expect(out).toContain('<ag-cast-renderer-card>');
+        expect(out).toContain('<ag-airplay-renderer-card>');
+    });
+
+    it('an input: its connectors only — a speaker plays AG\'s queue, not what a phone sends', () => {
+        const out = flat(makeEl({ sourceId: 'src_shairport-sync' }).render());
+        expect(out).not.toContain('<ag-hqplayer-output>');
+        expect(out).not.toContain('Network speakers');
+    });
+
+    it('HQPlayer behind its padlock on a Starter box, and nothing before the licence is read', () => {
+        expect(flat(makeEl({ _license: { pro: false } }).render())).toContain('<ag-pro-lock-card name="HQPlayer"');
+        const unknown = flat(makeEl({ _license: null }).render());
+        expect(unknown).not.toContain('HQPlayer');
+        expect(unknown).toContain('Network speakers');
+    });
+});
+
+describe('Roon: its zones', () => {
+    it('lists Roon\'s zones in place of the connectors, the chosen one passed on', () => {
+        const out = flat(makeEl({ sourceId: 'src_mono-sgen', zoneId: 'z1', _outputs: [{ id: 'usb', label: 'USB' }] }).render());
+        expect(out).toContain('Roon zones');
+        expect(out).toContain('<ag-roon-zone-list zone-id=z1');
+        expect(out).not.toContain('lib-out-card');
+        expect(out).not.toContain('Network speakers');   // a speaker never plays Roon
+    });
+
+    it('selects the zone chosen through the page, which stays on this tab', () => {
+        const el = makeEl({ sourceId: 'src_mono-sgen' });
+        const e = { detail: { zoneId: 'z2', zoneDisplayName: 'digital' }, stopPropagation: vi.fn() };
+        el._onZoneSelect(e);
+        expect(e.stopPropagation).toHaveBeenCalled();
+        const sent = el.dispatchEvent.mock.calls[0][0];
+        expect(sent.type).toBe('lib-source-change');
+        expect(sent.bubbles).toBe(true);
+        expect(sent.detail).toEqual({ sourceId: 'src_mono-sgen', zoneId: 'z2', zoneDisplayName: 'digital', keepView: true });
+    });
+
+    it('shows Roon behind its padlock on a Starter box', () => {
+        const out = flat(makeEl({ sourceId: 'src_mono-sgen', locked: true }).render());
+        expect(out).toContain('<ag-pro-lock-card name="Roon"');
+        expect(out).not.toContain('<ag-roon-zone-list');
+    });
 });
 
 describe('the outputs of a Pro source on a Starter box', () => {
-    // Roon's zones and HQPlayer's output are Pro: the core refuses the switch
-    // (review, 2026-10-15), so the panel leads to the licence panel instead.
+    // HQPlayer's output is Pro: the core refuses the switch (review, 2026-10-15), so the
+    // panel leads to the licence panel instead.
     const OUTPUTS = [{ id: 'usb', label: 'USB', active: true }, { id: 'toslink', label: 'Optical', active: false }];
 
     it('leads a tap to the licence panel, and switches nothing', async () => {
-        const el = makeEl({ sourceId: 'src_mono-sgen', locked: true });
+        const el = makeEl({ sourceId: 'src_hqplayer', locked: true });
         await el._activate({ id: 'toslink', active: false });
         expect(openLicensePanel).toHaveBeenCalledTimes(1);
         expect(apiPost).not.toHaveBeenCalled();
@@ -153,7 +422,7 @@ describe('the outputs of a Pro source on a Starter box', () => {
     it('shows READY and no padlock when the source is free', () => {
         const out = flat(makeEl({ locked: false, _outputs: OUTPUTS }).render());
         expect(out).toContain('READY');
-        expect(out).not.toContain('ag-pro-lock');
+        expect(out).not.toContain('<ag-pro-lock>');
     });
 
     it('defaults to unlocked', () => {
@@ -174,6 +443,33 @@ describe('the outputs read again', () => {
     });
 });
 
+describe('before the sources\' kinds have come', () => {
+    const OUTPUTS = [{ id: 'usb', label: 'USB', active: true }, { id: 'toslink', label: 'Optical', active: false }];
+
+    it('says "Loading…", with no connector and no speaker to tap', () => {
+        const out = flat(makeEl({ sourceId: 'src_shairport-sync', sources: [], _outputs: OUTPUTS }).render());
+        expect(out).toContain('Loading…');
+        expect(out).not.toContain('lib-out-card');
+        expect(out).not.toContain('Network speakers');
+    });
+
+    it('steers nothing on a tap', async () => {
+        const el = makeEl({ sourceId: 'src_shairport-sync', sources: [], _outputs: OUTPUTS });
+        await el._activate({ id: 'toslink', active: false });
+        expect(apiPost).not.toHaveBeenCalled();
+        expect(announceOutputChange).not.toHaveBeenCalled();
+        expect(el._switching).toBe(null);
+    });
+
+    it('shows the connectors once they have come', () => {
+        const el = makeEl({ sourceId: 'src_shairport-sync', sources: [], _outputs: OUTPUTS });
+        el.sources = SOURCES;
+        const out = flat(el.render());
+        expect(out).not.toContain('Loading…');
+        expect(out).toContain('This box · AirPlay');
+    });
+});
+
 describe('the output asked for, while the list is read again', () => {
     // The list stays on screen now: cleared before the read, the switching mark gave
     // ACTIVE back to the output left for the length of the read.
@@ -184,11 +480,11 @@ describe('the output asked for, while the list is read again', () => {
         const OUTPUTS = [{ id: 'usb', label: 'USB', active: true }, { id: 'toslink', label: 'Optical', active: false }];
         const el = makeEl({ _outputs: OUTPUTS });
         const done = el._activate({ id: 'toslink', active: false });
-        await vi.waitFor(() => expect(apiGet).toHaveBeenCalledWith('/steering/outputs'));
+        await vi.waitFor(() => expect(apiGet).toHaveBeenCalledWith('/steering/status'));
         expect(el._switching).toBe('toslink');
         const cards = flat(el.render()).split('class="lib-out-card').slice(1);
         expect(cards[1]).toContain('SWITCHING');
-        answer([{ id: 'usb', label: 'USB', active: false }, { id: 'toslink', label: 'Optical', active: true }]);
+        answer(status([{ id: 'usb', label: 'USB', active: false }, { id: 'toslink', label: 'Optical', active: true }]));
         await done;
         expect(el._switching).toBe(null);
     });

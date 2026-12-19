@@ -34,6 +34,13 @@ export function inTransition(controlRecentTime) {
 export const NETWORK_SPEAKER_TYPES = new Set(['upnp_renderer', 'cast_renderer', 'airplay_renderer']);
 
 /**
+ * The routing handle of HQPlayer as the output (`source_id` / `control_id`): the box's
+ * own HQPlayer, or the one it sends to — the core's HQPLAYER_SOURCE_ID.
+ * @type {string}
+ */
+export const HQPLAYER_SOURCE_ID = 'src_hqplayer';
+
+/**
  * Transport drivers that manage DSD/volume in their own chain — mirrors the
  * backend `_NON_SOURCE_DRIVERS` set (modules/player/service.py: HQPlayer and
  * `SPEAKER_KINDS`): HQPlayer (own DSP chain) and a network speaker (its own
@@ -41,7 +48,7 @@ export const NETWORK_SPEAKER_TYPES = new Set(['upnp_renderer', 'cast_renderer', 
  * available during DSD and hides the DSD lock.
  * @type {Set<string>}
  */
-const SELF_MANAGED_DSD_DRIVERS = new Set(['src_hqplayer', ...NETWORK_SPEAKER_TYPES]);
+const SELF_MANAGED_DSD_DRIVERS = new Set([HQPLAYER_SOURCE_ID, ...NETWORK_SPEAKER_TYPES]);
 
 /**
  * Whether an output entry (`PlayerState.outputs[]`, `GET /player/outputs`) is a

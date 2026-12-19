@@ -622,9 +622,10 @@ describe('ag-library-page — what the second review caught', () => {
     });
 
     it('hands the OUTPUTS view the transport, never the content source', async () => {
-        // ag-library-outputs turns what it is given into a steering service name, so
-        // `src_qobuz` posted {service:'qobuz'} to /steering/switch-output — a service
-        // the core does not know, and the switch failed.
+        // The tab chooses the outputs of what PLAYS: an AirPlay stream while Qobuz is
+        // browsed is the receiver's to move. (Handed `src_qobuz`, the old view posted
+        // {service:'qobuz'} to /steering/switch-output, a service the core does not know;
+        // the tab now reads the source's kind — ag-library-outputs.test.js.)
         getSnapshot.mockResolvedValue({
             source_id: 'src_mpd',
             sources: [
@@ -643,7 +644,7 @@ describe('ag-library-page — what the second review caught', () => {
 
     it('a live state never overwrites what the outputs view was given', () => {
         // An SSE lands every three seconds: writing there erased the reader's own
-        // pick (Roon → roonbridge) before they could reach the Outputs button.
+        // pick (Roon → its zones) before they could reach the Outputs tab.
         resolvePlayingSource.mockReturnValue({ id: 'src_qobuz', group: 'qobuz', label: 'Qobuz' });
 
         const el = makeEl({ _sourceId: 'src_mono-sgen', _outputsSourceId: 'src_mono-sgen' });
@@ -752,33 +753,103 @@ describe('ag-library-page — the outputs view is bound to the transport', () =>
     });
 });
 
+/**
+ * Value bound to `attr` on the first `<tag`, in whatever static string carries it: past
+ * the first attribute, Lit puts each in a string of its own (attrValue reads only that
+ * first one).
+ *
+ * @param {unknown} node - A {strings, values} node, or an array of them.
+ * @param {string} tag - Element name, without the angle bracket.
+ * @param {string} attr - Attribute name, with its sigil (`?locked`, `.sources`).
+ * @returns {unknown} The bound value, or undefined when not found.
+ */
+function boundOn(node, tag, attr) {
+    if (Array.isArray(node)) {
+        for (const n of node) {
+            const v = boundOn(n, tag, attr);
+            if (v !== undefined) return v;
+        }
+        return undefined;
+    }
+    if (!node || typeof node !== 'object' || !node.strings) return undefined;
+    const start = node.strings.findIndex(s => typeof s === 'string' && s.includes(`<${tag}`));
+    if (start !== -1) {
+        for (let i = start; i < node.strings.length; i++) {
+            if (node.strings[i].trimEnd().endsWith(`${attr}=`)) return node.values[i];
+            if (node.strings[i].includes(`</${tag}>`)) break;
+        }
+    }
+    for (const v of node.values ?? []) {
+        const found = boundOn(v, tag, attr);
+        if (found !== undefined) return found;
+    }
+    return undefined;
+}
+
+describe('ag-library-page — the Outputs tab', () => {
+    // The outputs were a sub-view of Sources, behind an Outputs button, with a Back
+    // button to leave: a tab of their own now, beside Sources.
+    beforeEach(() => {
+        vi.clearAllMocks();
+        apiGet.mockResolvedValue([]);
+    });
+
+    it('its tab opens it', () => {
+        const el = makeEl();
+        el._onTabChange({ detail: { tab: 'outputs' } });
+        expect(el._view).toBe('outputs');
+        expect(el.navState.tab).toBe('outputs');
+    });
+
+    it('no button leads to it or out of it any more', () => {
+        const markup = flat(makeEl({ _view: 'library' }).render());
+        expect(markup).not.toContain('aria-label="Outputs"');
+        expect(markup).not.toContain('aria-label="Back to sources"');
+    });
+
+    it('is given the zone, the source list, and whether it is on screen', () => {
+        const el = makeEl({ _view: 'outputs', _zoneId: 'z-digital', _outputsSourceId: 'src_mono-sgen' });
+        expect(boundOn(el.render(), 'ag-library-outputs', 'zone-id')).toBe('z-digital');
+        expect(boundOn(el.render(), 'ag-library-outputs', '.sources')).toBe(el._rawSources);
+        expect(boundOn(el.render(), 'ag-library-outputs', '?visible')).toBe(true);
+        expect(boundOn(makeEl({ _view: 'library' }).render(), 'ag-library-outputs', '?visible')).toBe(false);
+    });
+
+    it('a Roon zone chosen there goes to the player, and the reader stays on the tab', () => {
+        const el = makeEl({ _view: 'outputs', _sourceId: 'src_mono-sgen' });
+
+        el._onSourceChange({ detail: { sourceId: 'src_mono-sgen', zoneId: 'z-digital',
+                                       zoneDisplayName: 'digital', keepView: true } });
+
+        expect(apiPost).toHaveBeenCalledWith('/player/source',
+                                             { source_id: 'src_mono-sgen', zone_id: 'z-digital' });
+        expect(el._zoneId).toBe('z-digital');
+        expect(el._zoneDisplayName).toBe('digital');
+        expect(el._view).toBe('outputs');
+    });
+
+    it('a source picked in Sources still opens its browse', () => {
+        const el = makeEl({ _view: 'library' });
+        el._onSourceChange({ detail: { sourceId: 'src_mono-sgen', zoneId: 'z-digital' } });
+        expect(el._view).toBe('browse');
+    });
+
+    it('a switch of output leaves the reader on the tab: nothing sends them back to Sources', () => {
+        expect(boundOn(makeEl().render(), 'ag-library-outputs', '@lib-output-change')).toBeUndefined();
+    });
+
+    it('takes a zone chosen there through the picker\'s own handler', () => {
+        const el = makeEl();
+        expect(boundOn(el.render(), 'ag-library-outputs', '@lib-source-change')).toBe(el._onSourceChange);
+    });
+});
+
 describe('ag-library-page — the outputs of a Pro source, on a Starter box', () => {
     // Roon's zones and HQPlayer's output are Pro: the core refuses the switch, so the
     // outputs view is handed `locked` and shows its padlock (review, 2026-10-15).
 
-    /** The value bound to `?locked=` on <ag-library-outputs>, in whatever string carries it. */
-    function lockedOutputs(node) {
-        if (Array.isArray(node)) {
-            for (const n of node) {
-                const v = lockedOutputs(n);
-                if (v !== undefined) return v;
-            }
-            return undefined;
-        }
-        if (!node || typeof node !== 'object' || !node.strings) return undefined;
-        const start = node.strings.findIndex(s => typeof s === 'string' && s.includes('<ag-library-outputs'));
-        if (start !== -1) {
-            for (let i = start; i < node.strings.length; i++) {
-                if (node.strings[i].trimEnd().endsWith('?locked=')) return node.values[i];
-                if (node.strings[i].includes('</ag-library-outputs>')) break;
-            }
-        }
-        for (const v of node.values ?? []) {
-            const found = lockedOutputs(v);
-            if (found !== undefined) return found;
-        }
-        return undefined;
-    }
+    /** The value bound to `?locked=` on <ag-library-outputs>. */
+    const lockedOutputs = (node) => boundOn(node, 'ag-library-outputs', '?locked');
 
     const SOURCES = [
         { source_id: 'src_mpd',       selectable: true, pro: false },
@@ -810,10 +881,9 @@ describe('ag-library-page — what the third review caught', () => {
         apiGet.mockResolvedValue([]);
     });
 
-    it('picking Roon steers roonbridge, not the engine of whatever plays', () => {
-        // ag-library-outputs maps src_mono-sgen → roonbridge; handing it the
-        // transport of what happens to play would post {service:'mpd'} and rewrite
-        // MPD's ALSA output instead of transferring the Roon zone.
+    it('picking Roon offers Roon\'s zones, not the engine of whatever plays', () => {
+        // The Outputs tab lists Roon's zones for Roon; handed the transport of what
+        // happens to play, it would offer MPD's connectors instead.
         const el = makeEl({ _outputsSourceId: 'src_mpd' });
 
         el._onSourceChange({ detail: { sourceId: 'src_mono-sgen', zoneId: 'z1' } });
@@ -1348,16 +1418,18 @@ describe('ag-library-page — the copy of its tab bar in the tab menu', () => {
     });
 
     it('says which tab its bar highlights, whatever the view', () => {
-        expect(makeEl({ _view: 'outputs' }).navState.tab).toBe('library');
+        // The outputs were a sub-view of Sources, behind a button: a tab of their own now.
+        expect(makeEl({ _view: 'outputs' }).navState.tab).toBe('outputs');
         expect(makeEl({ _view: 'artist' }).navState.tab).toBe('browse');
         expect(makeEl({ _view: 'upnp-browser' }).navState.tab).toBe('browse');
         expect(makeEl({ _view: 'radio' }).navState.tab).toBe('radio');
         expect(makeEl({ _view: 'stats' }).navState.tab).toBe('stats');
     });
 
-    it('and which tabs the browsed source offers — four for the radio, the history kept', () => {
+    it('and which tabs the browsed source offers — five for the radio, the history and outputs kept', () => {
+        // A station plays over MPD, on a connector of the box or a network speaker.
         expect(makeEl({ _sourceId: 'src_radio', _rawSources: RAW }).navState.tabs)
-            .toEqual(['queue', 'library', 'radio', 'stats']);
+            .toEqual(['queue', 'library', 'outputs', 'radio', 'stats']);
         expect(makeEl({ _sourceId: 'src_mpd', _rawSources: RAW }).navState.tabs).toBeNull();
     });
 
@@ -1383,7 +1455,7 @@ describe('ag-library-page — the copy of its tab bar in the tab menu', () => {
         });
         expect(sent).toEqual([
             { tab: 'queue', tabs: null },
-            { tab: 'queue', tabs: ['queue', 'library', 'radio', 'stats'] },
+            { tab: 'queue', tabs: ['queue', 'library', 'outputs', 'radio', 'stats'] },
         ]);
     });
 
@@ -1396,6 +1468,9 @@ describe('ag-library-page — the copy of its tab bar in the tab menu', () => {
         // The column never scrolls sideways: a tab that does not fit must wrap.
         const nav = cssRuleBody(css, '.lib-menu .lib-nav');
         expect(nav).toMatch(/flex-wrap:\s*wrap/);
+        // The tabs have no padding of their own: on the last line, where the filler takes
+        // the free space, Radio and Stats met at their letters ("RadioStats", 2026-12-19).
+        expect(nav).toMatch(/column-gap:\s*var\(--spacing-xs\)/);
         // Nothing scrolls, so nothing clips the focus ring: the 5px kept for it go. Kept,
         // they stuck out of the tray over the Library entry and took its taps (measured).
         expect(nav).toMatch(/overflow:\s*visible/);

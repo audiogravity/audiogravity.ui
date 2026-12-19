@@ -1,13 +1,13 @@
 /**
  * @module AgCastRendererCard
- * @description The Google Cast speakers in the Audio Output section of the Sources page.
+ * @description The Google Cast speakers, in the Network speakers section of the Outputs tab.
  *
- * Below the card of the box's own outputs and the UPnP renderers: the known Cast
- * speakers (type='cast_renderer' in GET /player/outputs), and a search for new ones.
+ * Below the UPnP renderers: the known Cast speakers (type='cast_renderer' in
+ * GET /player/outputs), and a search for new ones.
  *
  * Tapping a speaker makes it the output — PUT /cast-renderer/{id}/connection — and
  * the core deselects any other network speaker, UPnP included. Disconnect sends the
- * music back to the box's first output. The selected speaker shows its volume.
+ * music back to the box, on the output it had. The selected speaker shows its volume.
  *
  * Loading, searching, the selected speaker's state and volume, disconnecting,
  * removal, and keeping in step with the other cards are the base class's

@@ -1,10 +1,9 @@
 /**
  * @module AgLibrarySourceCard
  * @description Source card molecule for the library source switcher.
- * Renders a single audio source card (MPD, Roon, Qobuz, UPnP…).
- * For Roon sources, toggles an inline zone picker and fetches zones autonomously.
- * When no zone comes back, ag-roon-status takes that place: "No zones available"
- * was a dead end, and the reason is always something the owner can act on.
+ * Renders a single audio source card (MPD, Roon, Qobuz, UPnP…). A tap selects the
+ * source — Roon included: its zones are Roon's outputs, chosen in the Outputs tab
+ * (ag-roon-zone-list), where they no longer unfold under this card.
  *
  * @element ag-library-source-card
  *
@@ -17,29 +16,24 @@
  * @attr {boolean} locked   - A Pro source on a Starter box: the card shows the Pro padlock
  *                            instead of its state, wears the Pro tint, and a tap opens
  *                            the licence panel.
- * @attr {string}  zone-id  - Currently active zone ID (used to display zone name when active)
+ * @attr {string}  zone-display-name - The Roon zone the player shows: the line under an
+ *                            active Roon card names it.
  *
- * @fires source-select - Bubbles. detail: { sourceId: string, zoneId: string }
+ * @fires source-select - Bubbles. detail: { sourceId: string, zoneId: string } — `zoneId`
+ *   is always '': the page takes the zone the player shows (_adoptRoonZone).
  */
 import { LitElement, html, nothing } from 'lit';
-import { getRoonZones } from '../../library-store.js';
 import { ROON_IDS, SOURCE_ICONS } from '../library-constants.js';
-import { iconChevronDown, iconOutput, iconCheck } from '../../ag-icons.js';
 import { openLicensePanel } from '../../license-tiers.js';
 import '../atoms/ag-pro-lock.js';
 import '../atoms/ag-status-indicator.js';
-import './ag-roon-status.js';
 
 export class AgLibrarySourceCard extends LitElement {
     static properties = {
         node:            { type: Object },
         active:          { type: Boolean },
         locked:          { type: Boolean },
-        zoneId:          { type: String, attribute: 'zone-id' },
         zoneDisplayName: { type: String, attribute: 'zone-display-name' },
-        _expanded:       { state: true },
-        _roonZones:      { state: true },
-        _zonesLoading:   { state: true },
     };
 
     createRenderRoot() { return this; }
@@ -49,11 +43,7 @@ export class AgLibrarySourceCard extends LitElement {
         this.node            = null;
         this.active          = false;
         this.locked          = false;
-        this.zoneId          = '';
         this.zoneDisplayName = '';
-        this._expanded       = false;
-        this._roonZones      = [];
-        this._zonesLoading   = false;
     }
 
     _isRoon() {
@@ -65,7 +55,13 @@ export class AgLibrarySourceCard extends LitElement {
         return this.node?.kind === 'input';
     }
 
-    async _toggleExpand() {
+    /**
+     * A tap: the licence panel for a locked source, the player for an input that plays,
+     * nothing for one at rest, and the source selected for every other.
+     *
+     * @returns {void}
+     */
+    _onTap() {
         if (this.locked) {
             openLicensePanel();
             return;
@@ -82,59 +78,16 @@ export class AgLibrarySourceCard extends LitElement {
             }
             return;
         }
-        if (!this._isRoon()) {
-            this._emit('');
-            return;
-        }
-        this._expanded = !this._expanded;
-        if (this._expanded && this._roonZones.length === 0) {
-            this._zonesLoading = true;
-            try {
-                this._roonZones = await getRoonZones();
-            } catch (_) {
-                this._roonZones = [];
-            } finally {
-                this._zonesLoading = false;
-            }
-        }
-    }
-
-    /**
-     * Re-fetch the zones after the status panel reports a live session.
-     *
-     * The card asks for zones when it is expanded, which is usually before Roon
-     * has authorized anything — so it caches an empty list for a minute. Without
-     * this, the panel would say "Connected — 2 zones" above a list still showing
-     * none, and collapsing and reopening would hit the same cached emptiness.
-     *
-     * @returns {Promise<void>}
-     */
-    async _reloadZones() {
-        this._zonesLoading = true;
-        try {
-            this._roonZones = await getRoonZones({ force: true });
-        } catch (_) {
-            this._roonZones = [];
-        } finally {
-            this._zonesLoading = false;
-        }
-    }
-
-    _selectZone(e, zone) {
-        e.stopPropagation();
-        this._expanded = false;
-        this._emit(zone.zone_id, zone.display_name || '');
-    }
-
-    _emit(zoneId, zoneDisplayName = '') {
+        // Roon too, without a zone: the page takes the one the player shows, and the
+        // zones are chosen in the Outputs tab.
         this.dispatchEvent(new CustomEvent('source-select', {
-            detail: { sourceId: this.node.id, zoneId, zoneDisplayName },
+            detail: { sourceId: this.node.id, zoneId: '', zoneDisplayName: '' },
             bubbles: true,
         }));
     }
 
     render() {
-        const { node, active, zoneId, zoneDisplayName } = this;
+        const { node, active, zoneDisplayName } = this;
         if (!node) return nothing;
 
         const icon     = SOURCE_ICONS[node.id] ?? SOURCE_ICONS.default;
@@ -147,7 +100,6 @@ export class AgLibrarySourceCard extends LitElement {
         // is self-explanatory and every source stays visually consistent.
         const desc     = null;
         const isRoon   = this._isRoon() && !this.locked;
-        const expanded = isRoon && this._expanded;
         // An input whose software is stopped is not waiting: a phone does not see
         // the box at all. It says so twice — an empty ring with "Off", and its icon
         // and name faded. One not installed never reaches this card (the core leaves
@@ -156,22 +108,17 @@ export class AgLibrarySourceCard extends LitElement {
         const stCls    = node.status === 'active' ? 'up' : off ? 'off' : 'down';
         const stLbl    = node.status === 'active' ? 'Active' : off ? 'Off' : 'Idle';
 
-        // For Roon active source, prefer the backend-provided display name.
-        // Fall back to the picker's cached zones, then to the source name so the
-        // description row never disappears during the async zones-load window.
-        const displayDesc = active && isRoon
-            ? (zoneDisplayName
-                || this._roonZones.find(z => z.zone_id === zoneId)?.display_name
-                || name)
-            : desc;
+        // The active Roon card names the zone the player shows, and the source while
+        // that name is not known yet, so the line never disappears.
+        const displayDesc = active && isRoon ? (zoneDisplayName || name) : desc;
 
         // An idle input answers no tap, so it must not offer one.
         const inert = this._isInput() && node.status !== 'active';
 
         return html`
-            <div class="lib-src-card ${active ? 'active' : ''} ${expanded ? 'expanded' : ''} ${this.locked ? 'lib-src-card--locked' : ''}">
+            <div class="lib-src-card ${active ? 'active' : ''} ${this.locked ? 'lib-src-card--locked' : ''}">
                 <div class="lib-src-card-hd ${inert ? 'inert' : ''} ${off ? 'off' : ''}"
-                    @click=${() => this._toggleExpand()}>
+                    @click=${() => this._onTap()}>
                     <div class="lib-src-ic">${icon}</div>
                     <div class="lib-src-col">
                         <span class="lib-src-name">${name}</span>
@@ -180,47 +127,7 @@ export class AgLibrarySourceCard extends LitElement {
                     ${this.locked
                         ? html`<ag-pro-lock></ag-pro-lock>`
                         : html`<ag-status-indicator state="${stCls}" label="${stLbl}"></ag-status-indicator>`}
-                    ${isRoon ? html`
-                        <svg class="lib-src-chevron ${expanded ? 'open' : ''}"
-                            viewBox="0 0 24 24" width="14" height="14"
-                            fill="none" stroke="currentColor" stroke-width="2"
-                            stroke-linecap="round">
-                            ${iconChevronDown}
-                        </svg>
-                    ` : nothing}
                 </div>
-
-                ${expanded ? html`
-                    <div class="lib-src-zones">
-                        ${this._zonesLoading
-                            ? html`<div class="lib-src-zone-row loading">Loading zones…</div>`
-                            : this._roonZones.length === 0
-                                ? html`<ag-roon-status
-                                        @roon-connected=${() => this._reloadZones()}
-                                    ></ag-roon-status>`
-                                : this._roonZones.map(zone => html`
-                                    <div
-                                        class="lib-src-zone-row ${zone.zone_id === zoneId ? 'active' : ''}"
-                                        @click=${(e) => this._selectZone(e, zone)}
-                                    >
-                                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none"
-                                            stroke="currentColor" stroke-width="1.5">
-                                            ${iconOutput}
-                                        </svg>
-                                        <span class="lib-src-zone-name">${zone.display_name}</span>
-                                        <span class="lib-src-zone-state">${zone.state ?? ''}</span>
-                                        ${zone.zone_id === zoneId
-                                            ? html`<svg viewBox="0 0 24 24" width="14" height="14" fill="none"
-                                                stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
-                                                ${iconCheck}
-                                              </svg>`
-                                            : nothing
-                                        }
-                                    </div>
-                                `)
-                        }
-                    </div>
-                ` : nothing}
             </div>
         `;
     }

@@ -1,6 +1,6 @@
 /**
  * @module AgAirPlayRendererCard
- * @description The AirPlay speakers in the Audio Output section of the Sources page.
+ * @description The AirPlay speakers, in the Network speakers section of the Outputs tab.
  *
  * Below the UPnP renderers and the Google Cast speakers: the known AirPlay speakers
  * (type='airplay_renderer' in GET /player/outputs), and a search for new ones. The box

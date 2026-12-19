@@ -2,8 +2,9 @@
  * Unit tests for ag-cast-renderer-card.js.
  *
  * Covers:
- * - _load(): the Cast speakers and the box's outputs out of GET /player/outputs
- * - _select() / _disconnect(): the requests sent, and the change announced
+ * - _load(): the Cast speakers out of GET /player/outputs
+ * - _select() / _disconnect(): the requests sent, and the change announced; Disconnect
+ *   enables no output of the box, which plays again on the one it had
  * - _onStatusEvent(): the selected speaker's state, kept in the list
  * - a swiped speaker is removed only once confirmed
  * - render: rows, search results, nothing found
@@ -36,7 +37,7 @@ const DAC = { id: 'mpd_0', type: 'mpd_output', name: 'Abacus', output_id: 0, act
 function makeEl(overrides = {}) {
     const el = Object.create(AgCastRendererCard.prototype);
     Object.assign(el, {
-        _known: [], _mpdOutputs: [], _status: null, _volume: null, _loading: false,
+        _known: [], _status: null, _volume: null, _loading: false,
         _loaded: true, _scanning: false, _discovered: null, _switching: null,
         _swipe: { styleFor: () => '', swiping: false, start() {}, move() {}, end() {} },
     }, overrides);
@@ -60,14 +61,13 @@ beforeEach(() => {
 });
 
 describe('AgCastRendererCard._load', () => {
-    it('keeps the Cast speakers and the box outputs, and reads the selected one', async () => {
+    it('keeps the Cast speakers, and reads the selected one', async () => {
         apiGet.mockImplementation(async (url) => url === '/player/outputs'
             ? [DAC, { ...SALON, active: true }, { id: 'uuid:r', type: 'upnp_renderer' }]
             : { volume: 42, transport_state: 'PLAYING' });
         const el = makeEl();
         await el._load();
         expect(el._known.map(s => s.id)).toEqual(['cast-1']);
-        expect(el._mpdOutputs.map(o => o.id)).toEqual(['mpd_0']);
         expect(apiGet).toHaveBeenCalledWith('/cast-renderer/cast-1/status');
         expect(el._volume).toBe(42);
         expect(el._loading).toBe(false);
@@ -123,19 +123,40 @@ describe('AgCastRendererCard selection', () => {
         expect(el._switching).toBeNull();
     });
 
-    it('disconnect sends the music back to the box first output', async () => {
-        apiGet.mockResolvedValue([]);
-        const el = makeEl({ _mpdOutputs: [{ ...DAC, output_id: 2 }] });
-        await el._disconnect('cast-1');
-        expect(apiPut).toHaveBeenCalledWith('/player/mpd-output/2', {});
-        expect(apiDelete).not.toHaveBeenCalled();
-    });
-
-    it('without a box output, disconnect deselects the speaker alone', async () => {
-        apiGet.mockResolvedValue([]);
-        const el = makeEl();
+    it('disconnect deselects the speaker through its own route, and enables no output of the box', async () => {
+        // The box plays again on the output it had, the one the Outputs tab marks. The
+        // first of MPD's outputs, enabled here until 2026-12-19, was not that one on a
+        // box set up with one output per connector.
+        apiGet.mockResolvedValue([{ ...DAC, name: 'analog', active: false },
+                                  { ...DAC, id: 'mpd_1', output_id: 1, active: false }]);
+        const el = makeEl({ _known: [{ ...SALON, active: true }] });
         await el._disconnect('cast-1');
         expect(apiDelete).toHaveBeenCalledWith('/cast-renderer/cast-1/connection');
+        expect(apiPut).not.toHaveBeenCalled();
+    });
+
+    it('disconnect reads the list again and tells the other cards', async () => {
+        apiGet.mockResolvedValue([SALON]);
+        const heard = vi.fn();
+        window.addEventListener(AUDIO_OUTPUT_CHANGED, heard);
+        const el = makeEl({ _known: [{ ...SALON, active: true }], _status: { volume: 30 }, _volume: 30 });
+        await el._disconnect('cast-1');
+        window.removeEventListener(AUDIO_OUTPUT_CHANGED, heard);
+        expect(heard).toHaveBeenCalledTimes(1);
+        expect(el._known[0].active).toBe(false);
+        expect([el._status, el._volume, el._switching]).toEqual([null, null, null]);
+    });
+
+    it('a failed disconnect announces nothing, and lets the button go', async () => {
+        apiDelete.mockRejectedValueOnce(new Error('404'));
+        const heard = vi.fn();
+        window.addEventListener(AUDIO_OUTPUT_CHANGED, heard);
+        const el = makeEl({ _known: [{ ...SALON, active: true }] });
+        await el._disconnect('cast-1');
+        window.removeEventListener(AUDIO_OUTPUT_CHANGED, heard);
+        expect(apiDelete).toHaveBeenCalledWith('/cast-renderer/cast-1/connection');   // the refusal was its
+        expect(heard).not.toHaveBeenCalled();
+        expect(el._switching).toBeNull();
     });
 
     it('skips its own announcement, never the other card\'s', () => {
@@ -156,7 +177,7 @@ describe('AgCastRendererCard removal', () => {
     it('a swipe removes nothing unless confirmed', async () => {
         const el = makeEl({ _known: [SALON] });
         await el._onSwipeRemove('cast-1');
-        expect(confirmRemoval).toHaveBeenCalledWith('Remove speaker', 'Salon', 'Audio Output');
+        expect(confirmRemoval).toHaveBeenCalledWith('Remove speaker', 'Salon', 'Network speakers');
         expect(apiDelete).not.toHaveBeenCalled();
     });
 

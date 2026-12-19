@@ -1,7 +1,7 @@
 /**
  * Unit tests for ag-lib-tabbar — tab selection and keeping the active tab in view.
  *
- * The scroll matters because the bar can be wider than its room: six labelled tabs
+ * The scroll matters because the bar can be wider than its room: seven labelled tabs
  * share the library top bar with a source badge and an action button, so it scrolls
  * sideways. The tab can change without anyone touching the bar — the global content
  * swipe (js/gestures.js) switches tabs, and so do links deeper in the page — and the
@@ -54,9 +54,9 @@ function labels(el) {
 }
 
 describe('ag-lib-tabbar — a source is only offered what it can serve', () => {
-    it('shows the six tabs when no restriction is given', async () => {
+    it('shows the seven tabs when no restriction is given', async () => {
         const el = await mount('browse');
-        expect(labels(el)).toEqual(['Browse', 'Search', 'Queue', 'Sources', 'Radio', 'Stats']);
+        expect(labels(el)).toEqual(['Browse', 'Search', 'Queue', 'Sources', 'Outputs', 'Radio', 'Stats']);
         el.remove();
     });
 
@@ -64,8 +64,8 @@ describe('ag-lib-tabbar — a source is only offered what it can serve', () => {
         // Stations are neither albums nor artists: Browse returned an empty grid
         // and /library/search?source_id=src_radio answers 400. The radio's own
         // catalogue is on its own screen, with its own filters.
-        const el = await mount('radio', ['queue', 'library', 'radio', 'stats']);
-        expect(labels(el)).toEqual(['Queue', 'Sources', 'Radio', 'Stats']);
+        const el = await mount('radio', ['queue', 'library', 'outputs', 'radio', 'stats']);
+        expect(labels(el)).toEqual(['Queue', 'Sources', 'Outputs', 'Radio', 'Stats']);
         el.remove();
     });
 
@@ -86,7 +86,7 @@ describe('ag-lib-tabbar — a bar whose tabs ran onto a new line says so', () =>
 
     it('marks the bar when its last tab sits below its first', async () => {
         const el = await mount('browse');
-        placeTabs(el, [0, 0, 0, 0, 0, 48]);
+        placeTabs(el, [0, 0, 0, 0, 0, 0, 48]);
         el._markWrap();
         expect(el.querySelector('.lib-nav').classList).toContain('lib-nav--wrapped');
         el.remove();
@@ -94,9 +94,9 @@ describe('ag-lib-tabbar — a bar whose tabs ran onto a new line says so', () =>
 
     it('leaves a bar that fits on one line unmarked, and unmarks one that fits again', async () => {
         const el = await mount('browse');
-        placeTabs(el, [0, 0, 0, 0, 0, 48]);
+        placeTabs(el, [0, 0, 0, 0, 0, 0, 48]);
         el._markWrap();
-        placeTabs(el, [0, 0, 0, 0, 0, 0]);
+        placeTabs(el, [0, 0, 0, 0, 0, 0, 0]);
         el._markWrap();
         expect(el.querySelector('.lib-nav').classList).not.toContain('lib-nav--wrapped');
         el.remove();
@@ -120,10 +120,10 @@ describe('ag-lib-tabbar — a bar whose tabs ran onto a new line says so', () =>
         }
     });
 
-    it('looks again when its tabs change — the radio offers four', async () => {
+    it('looks again when its tabs change — the radio offers five', async () => {
         const el = await mount('browse');
         const spy = vi.spyOn(el, '_markWrap');
-        el.tabs = ['queue', 'library', 'radio', 'stats'];
+        el.tabs = ['queue', 'library', 'outputs', 'radio', 'stats'];
         await el.updateComplete;
         expect(spy).toHaveBeenCalled();
         el.remove();
@@ -142,7 +142,7 @@ describe('ag-lib-tabbar', () => {
     it('renders one labelled tab per destination, radio and the history included', async () => {
         el = await mount();
         const labels = [...el.querySelectorAll('.lib-tab span')].map(s => s.textContent);
-        expect(labels).toEqual(['Browse', 'Search', 'Queue', 'Sources', 'Radio', 'Stats']);
+        expect(labels).toEqual(['Browse', 'Search', 'Queue', 'Sources', 'Outputs', 'Radio', 'Stats']);
     });
 
     it('names the sources view Sources — Library is the tab it lives in', async () => {
@@ -180,15 +180,15 @@ describe('ag-lib-tabbar', () => {
     });
 
     it('announces every tap, including one on the tab already highlighted', async () => {
-        // Several views map onto a tab they are not — outputs shows Sources selected,
-        // and the artist / Roon / UPnP browsers all show Browse. Tapping the highlighted
-        // tab is how you get back out of them, so the tap has to be announced even when
-        // the key has not changed. Swallowing it left a named, selected, dead control.
+        // Several views map onto a tab they are not — the artist / Roon / UPnP browsers
+        // all show Browse. Tapping the highlighted tab is how you get back out of them, so
+        // the tap has to be announced even when the key has not changed. Swallowing it
+        // left a named, selected, dead control.
         el = await mount('browse');
         const seen = [];
         el.addEventListener('lib-tab-change', e => seen.push(e.detail.tab));
 
-        el.querySelectorAll('.lib-tab')[4].click();   // Radio
+        el.querySelectorAll('.lib-tab')[5].click();   // Radio
         await el.updateComplete;
         el.querySelector('.lib-tab.on').click();      // Radio again
         await el.updateComplete;

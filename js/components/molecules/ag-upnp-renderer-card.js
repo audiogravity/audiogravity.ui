@@ -1,14 +1,12 @@
 /**
  * @module AgUpnpRendererCard
- * @description Audio output selector card for the Sources page.
+ * @description The UPnP renderers, in the Network speakers section of the Outputs tab.
  *
- * Shows all known audio outputs (from GET /player/outputs):
- *   - Physical MPD outputs (type='mpd_output') — one per MPD audio_output block
- *   - Known UPnP renderers (type='upnp_renderer')
- *
- * Clicking an output switches to it:
- *   - MPD output  → PUT  /player/mpd-output/{output_id} (enables exclusively, disconnects renderer)
- *   - Renderer    → PUT  /upnp-renderer/{udn}/connection
+ * Shows the known UPnP renderers (GET /player/outputs, type='upnp_renderer'); tapping
+ * one sends the music to it (PUT /upnp-renderer/{udn}/connection). The box's own
+ * outputs — MPD's audio_output blocks — were listed here too, under the names mpd.conf
+ * gives them; they are now the box's connectors, at the top of the tab
+ * (ag-library-outputs), named by the device each feeds.
  *
  * "Scan renderers" discovers new UPnP renderers via GET /upnp-renderer/discover.
  * Volume control is shown for the active renderer when reachable.
@@ -20,9 +18,9 @@
  */
 
 import { html, nothing } from 'lit';
-import { apiPut, apiDelete } from '../../api.js';
+import { apiPut } from '../../api.js';
 import { subscribeRendererStatus } from '../../library-store.js';
-import { iconCast, iconOutput } from '../../ag-icons.js';
+import { iconCast } from '../../ag-icons.js';
 import '../atoms/ag-status-indicator.js';
 import './ag-volume-popover.js';
 import { NetworkSpeakerCard } from './network-speaker-card.js';
@@ -32,7 +30,7 @@ import {
 } from './network-speaker-rows.js';
 
 /**
- * The box's own outputs and the UPnP renderers. Loading, searching, the selected
+ * The UPnP renderers. Loading, searching, the selected
  * renderer's state and volume, and removal are the base class's
  * (network-speaker-card.js), shared with the Google Cast speakers' card.
  */
@@ -47,46 +45,8 @@ class AgUpnpRendererCard extends NetworkSpeakerCard {
     static get subscribeStatus() { return subscribeRendererStatus; }
 
     // ── Output selection ──────────────────────────────────────────────────────
-
-    /**
-     * Switch to a physical MPD audio output.
-     * Enables the output exclusively; the backend disconnects any active renderer.
-     * @param {{id:string, output_id:number, name:string}} output
-     */
-    async _selectMpdOutput(output) {
-        this._switching = output.id;
-        try {
-            await apiPut(`/player/mpd-output/${output.output_id}`, {});
-            this._status = null;
-            this._volume = null;
-            await this._load();
-            this._announceChange();
-        } catch (e) {
-            console.warn('[renderer] MPD output switch failed:', e.message);
-        } finally {
-            this._switching = null;
-        }
-    }
-
-    /**
-     * Disconnect the active renderer without switching to a specific MPD output.
-     * Fallback when no MPD output is available.
-     * @param {string} udn - UDN of the renderer to disconnect.
-     */
-    async _disconnectRenderer(udn) {
-        this._switching = 'disconnect';
-        try {
-            await apiDelete(`/upnp-renderer/${udn}/connection`);
-            this._status = null;
-            this._volume = null;
-            await this._load();
-            this._announceChange();
-        } catch (e) {
-            console.warn('[renderer] Disconnect failed:', e.message);
-        } finally {
-            this._switching = null;
-        }
-    }
+    // Disconnect is the base class's, as for the other kinds: the renderer deselected,
+    // the box back on the output it had.
 
     /**
      * Switch to a known renderer.
@@ -145,42 +105,8 @@ class AgUpnpRendererCard extends NetworkSpeakerCard {
             return html`<div class="lib-empty" style="padding:12px 0">Loading…</div>`;
         }
         return html`
-            ${this._mpdOutputs.map(o => this._renderMpdRow(o))}
             ${this._known.map(r => this._renderRendererRow(r))}
             ${this._renderScanSection()}
-        `;
-    }
-
-    /**
-     * Row for a physical MPD audio output (USB, TOSLINK, etc.).
-     * @param {{id:string, type:string, name:string, reachable:boolean, active:boolean, output_id:number}} output
-     */
-    _renderMpdRow(output) {
-        const { id, name, reachable, active } = output;
-        const isSwitching = this._switching === id;
-
-        return html`
-            <div class="lib-hqp-card ${active ? 'connected' : ''}"
-                 style="${!active ? 'cursor:pointer' : ''}"
-                 @click=${!active && !isSwitching ? () => this._selectMpdOutput(output) : undefined}>
-                <div class="lib-hqp-card-hd">
-                    <div class="lib-hqp-ic lib-rdr-ic">
-                        <svg viewBox="0 0 24 24" width="20" height="20" fill="none"
-                             stroke="currentColor" stroke-width="1.5">${iconOutput}</svg>
-                    </div>
-                    <div class="lib-hqp-col">
-                        <div class="lib-hqp-name">${name}</div>
-                        <div class="lib-hqp-desc">${active ? 'active output' : reachable ? 'available' : 'offline'}</div>
-                    </div>
-                    ${isSwitching
-                        ? html`<span class="lib-hqp-desc">Switching…</span>`
-                        : html`<ag-status-indicator
-                                .state=${active ? 'up' : reachable ? 'down' : 'pending'}
-                                .label=${active ? 'Active' : 'Idle'}>
-                           </ag-status-indicator>`
-                    }
-                </div>
-            </div>
         `;
     }
 
@@ -212,11 +138,7 @@ class AgUpnpRendererCard extends NetworkSpeakerCard {
                 reachable,
                 volume: this._volume ?? this._status?.volume ?? null,
                 onVolumeChange: e => this._onVolumeChange(e),
-                onDisconnect: () => {
-                    const first = this._mpdOutputs[0];
-                    if (first) this._selectMpdOutput(first);
-                    else this._disconnectRenderer(udn);
-                },
+                onDisconnect: () => this._disconnect(udn),
             });
         }
         // Inactive renderer — swipeable via the shared swipeRow directive.

@@ -36,7 +36,7 @@ Sources.args = { tab: 'library' };
 export const Radio = Template.bind({});
 Radio.args = { tab: 'radio' };
 
-// The listening history. The copy in the tab menu, where the six tabs take two lines, is
+// The listening history. The copy in the tab menu, where the seven tabs take two lines, is
 // in the stories of ag-tabs (VerticalWithLibrary).
 export const Stats = Template.bind({});
 Stats.args = { tab: 'stats' };

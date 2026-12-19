@@ -1,6 +1,6 @@
 /**
  * @module NetworkSpeakerRows
- * @description The rows of the Audio Output cards, shared by the UPnP renderers'
+ * @description The rows of the network speaker cards, shared by the UPnP renderers'
  * card, the Google Cast speakers' and the AirPlay speakers': one card per protocol,
  * one look.
  *
@@ -19,14 +19,14 @@ import '../atoms/ag-status-indicator.js';
 import './ag-volume-popover.js';
 
 /**
- * The window event either Audio Output card dispatches after changing the output.
+ * The window event a network speaker card dispatches after changing the output.
  * All reload the output list on it: selecting a Cast speaker deselects a UPnP
  * renderer, an AirPlay speaker and the box's own output, and so on for each.
  */
 export const AUDIO_OUTPUT_CHANGED = 'audio-output-changed';
 
 /**
- * Tell every Audio Output card the output changed.
+ * Tell every network speaker card the output changed.
  * @param {object} [sender] - The card announcing it, which skips its own announcement
  *   (it has just reloaded) — and only its own: the other card's must never be lost.
  */
