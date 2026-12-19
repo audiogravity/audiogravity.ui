@@ -3,7 +3,8 @@
  *
  * Covers:
  * - _load(): the Cast speakers and the box's outputs out of GET /player/outputs
- * - _select() / _disconnect(): the requests sent, and the change announced
+ * - _select() / _disconnect(): the requests sent, and the change announced; Disconnect
+ *   enables no output of the box, which plays again on the one it had
  * - _onStatusEvent(): the selected speaker's state, kept in the list
  * - a swiped speaker is removed only once confirmed
  * - render: rows, search results, nothing found
@@ -123,19 +124,28 @@ describe('AgCastRendererCard selection', () => {
         expect(el._switching).toBeNull();
     });
 
-    it('disconnect sends the music back to the box first output', async () => {
+    it('disconnect deselects the speaker through its own route, and enables no output of the box', async () => {
+        // The box plays again on the output it had. The first of MPD's outputs, enabled
+        // here until 2026-12-19, was not that one on a box set up with one output per
+        // connector.
         apiGet.mockResolvedValue([]);
-        const el = makeEl({ _mpdOutputs: [{ ...DAC, output_id: 2 }] });
-        await el._disconnect('cast-1');
-        expect(apiPut).toHaveBeenCalledWith('/player/mpd-output/2', {});
-        expect(apiDelete).not.toHaveBeenCalled();
-    });
-
-    it('without a box output, disconnect deselects the speaker alone', async () => {
-        apiGet.mockResolvedValue([]);
-        const el = makeEl();
+        const el = makeEl({ _mpdOutputs: [{ ...DAC, name: 'analog', output_id: 0 },
+                                         { ...DAC, id: 'mpd_1', output_id: 1 }] });
         await el._disconnect('cast-1');
         expect(apiDelete).toHaveBeenCalledWith('/cast-renderer/cast-1/connection');
+        expect(apiPut).not.toHaveBeenCalled();
+    });
+
+    it('a failed disconnect announces nothing, and lets the button go', async () => {
+        apiDelete.mockRejectedValueOnce(new Error('404'));
+        const heard = vi.fn();
+        window.addEventListener(AUDIO_OUTPUT_CHANGED, heard);
+        const el = makeEl({ _known: [{ ...SALON, active: true }] });
+        await el._disconnect('cast-1');
+        window.removeEventListener(AUDIO_OUTPUT_CHANGED, heard);
+        expect(apiDelete).toHaveBeenCalledWith('/cast-renderer/cast-1/connection');   // the refusal was its
+        expect(heard).not.toHaveBeenCalled();
+        expect(el._switching).toBeNull();
     });
 
     it('skips its own announcement, never the other card\'s', () => {

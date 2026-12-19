@@ -4,6 +4,7 @@
  * Covers:
  * - _onStatusEvent(): SSE updates _status and syncs _known list
  * - _renderLocalRow(): active / idle states
+ * - Disconnect: the renderer deselected through its own route, no output of the box enabled
  * - _renderRendererRow(): active / idle / reachable / reconnecting
  * - _renderScanSection(): empty / populated / filters out known renderers
  * - _activeId getter
@@ -25,6 +26,7 @@ vi.mock('../../library-store.js', () => ({ subscribeRendererStatus: vi.fn(() => 
 // The dialog itself is covered in ui-helpers.test.js; here only the answer matters.
 vi.mock('../../ui-helpers.js', () => ({ confirmRemoval: vi.fn(async () => false) }));
 
+import { apiGet, apiPut, apiDelete } from '../../api.js';
 import { AgUpnpRendererCard } from './ag-upnp-renderer-card.js';
 
 /** Build a minimal AgUpnpRendererCard instance without mounting. */
@@ -131,6 +133,62 @@ describe('AgUpnpRendererCard._onStatusEvent()', () => {
         expect(el._known.find(r => r.udn === 'uuid:r2').active).toBe(true);
         // r1 must be deactivated, not left stale
         expect(el._known.find(r => r.udn === 'uuid:r1').active).toBe(false);
+    });
+});
+
+// ---------------------------------------------------------------------------
+// Disconnect
+// ---------------------------------------------------------------------------
+
+describe('AgUpnpRendererCard — Disconnect', () => {
+    const ACTIVE = { udn: 'uuid:r1', friendly_name: 'Living Room', reachable: true, active: true };
+
+    /** The function the template binds to `@click` right before the given text. */
+    function clickBefore(tpl, text) {
+        if (!tpl || typeof tpl !== 'object') return undefined;
+        if (Array.isArray(tpl)) {
+            for (const t of tpl) {
+                const found = clickBefore(t, text);
+                if (found) return found;
+            }
+            return undefined;
+        }
+        const { strings = [], values = [] } = tpl;
+        for (let i = 0; i < values.length; i++) {
+            if (strings[i].trimEnd().endsWith('@click=') && strings[i + 1]?.includes(text)) return values[i];
+            const found = clickBefore(values[i], text);
+            if (found) return found;
+        }
+        return undefined;
+    }
+
+    beforeEach(() => { vi.clearAllMocks(); });
+
+    it('deselects the renderer through its own route, and enables no output of the box', async () => {
+        // The box plays again on the output it had. The first of MPD's outputs, enabled
+        // here until 2026-12-19, was not that one on a box set up with one output per
+        // connector.
+        const OUTPUTS = [
+            { id: 'mpd_0', type: 'mpd_output', name: 'analog', reachable: true, active: false, output_id: 0 },
+            { id: 'mpd_1', type: 'mpd_output', name: 'usb', reachable: true, active: false, output_id: 1 },
+        ];
+        apiGet.mockResolvedValueOnce(OUTPUTS);
+        const el = makeEl({ _known: [ACTIVE], _mpdOutputs: OUTPUTS });
+        await el._disconnect('uuid:r1');
+        expect(apiDelete).toHaveBeenCalledWith('/upnp-renderer/uuid:r1/connection');
+        expect(apiPut).not.toHaveBeenCalled();
+        expect(el._switching).toBeNull();
+    });
+
+    it("is what the selected renderer's Disconnect button calls", () => {
+        const el = makeEl({ _known: [ACTIVE], _mpdOutputs: [{ id: 'mpd_0', output_id: 0 }] });
+        el._disconnect = vi.fn();
+        el._selectMpdOutput = vi.fn();
+        const onClick = clickBefore(el._renderRendererRow(ACTIVE), 'Disconnect');
+        expect(typeof onClick).toBe('function');
+        onClick({ stopPropagation() {} });
+        expect(el._disconnect).toHaveBeenCalledWith('uuid:r1');
+        expect(el._selectMpdOutput).not.toHaveBeenCalled();
     });
 });
 

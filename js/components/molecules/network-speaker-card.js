@@ -195,18 +195,21 @@ export class NetworkSpeakerCard extends LitElement {
     }
 
     /**
-     * Send the music back to the box: to its first output, which deselects every
-     * network speaker; without one, deselect this speaker alone. The Cast and AirPlay
-     * cards' (the UPnP card lists the box's outputs itself, and switches to one).
+     * Send the music back to the box: deselect this speaker, through its own route.
+     *
+     * The box plays again on the output it had: selecting a speaker leaves MPD's
+     * outputs as they are. Disconnect used to enable the FIRST of MPD's outputs
+     * (PUT /player/mpd-output) — the box's only one when it was written, but a box set
+     * up by AG has one per connector, enabled one at a time, and the music came back on
+     * the first, not on the one in use (read in the code, 2026-12-19: build_mpd,
+     * enable_mpd_output).
      * @param {string} id - The selected speaker.
      */
     async _disconnect(id) {
         const { routePrefix, outputType } = this.constructor;
         this._switching = 'disconnect';
         try {
-            const first = this._mpdOutputs[0];
-            if (first) await apiPut(`/player/mpd-output/${first.output_id}`, {});
-            else await apiDelete(`${routePrefix}/${id}/connection`);
+            await apiDelete(`${routePrefix}/${id}/connection`);
             await this._load();
             this._announceChange();
         } catch (e) {

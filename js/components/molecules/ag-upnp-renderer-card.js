@@ -20,7 +20,7 @@
  */
 
 import { html, nothing } from 'lit';
-import { apiPut, apiDelete } from '../../api.js';
+import { apiPut } from '../../api.js';
 import { subscribeRendererStatus } from '../../library-store.js';
 import { iconCast, iconOutput } from '../../ag-icons.js';
 import '../atoms/ag-status-indicator.js';
@@ -63,26 +63,6 @@ class AgUpnpRendererCard extends NetworkSpeakerCard {
             this._announceChange();
         } catch (e) {
             console.warn('[renderer] MPD output switch failed:', e.message);
-        } finally {
-            this._switching = null;
-        }
-    }
-
-    /**
-     * Disconnect the active renderer without switching to a specific MPD output.
-     * Fallback when no MPD output is available.
-     * @param {string} udn - UDN of the renderer to disconnect.
-     */
-    async _disconnectRenderer(udn) {
-        this._switching = 'disconnect';
-        try {
-            await apiDelete(`/upnp-renderer/${udn}/connection`);
-            this._status = null;
-            this._volume = null;
-            await this._load();
-            this._announceChange();
-        } catch (e) {
-            console.warn('[renderer] Disconnect failed:', e.message);
         } finally {
             this._switching = null;
         }
@@ -212,11 +192,9 @@ class AgUpnpRendererCard extends NetworkSpeakerCard {
                 reachable,
                 volume: this._volume ?? this._status?.volume ?? null,
                 onVolumeChange: e => this._onVolumeChange(e),
-                onDisconnect: () => {
-                    const first = this._mpdOutputs[0];
-                    if (first) this._selectMpdOutput(first);
-                    else this._disconnectRenderer(udn);
-                },
+                // The base class's: the renderer deselected, the box back on the output
+                // it had — not the first of the box's outputs listed above.
+                onDisconnect: () => this._disconnect(udn),
             });
         }
         // Inactive renderer — swipeable via the shared swipeRow directive.
