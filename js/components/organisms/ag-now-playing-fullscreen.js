@@ -1285,8 +1285,6 @@ export class AgNowPlayingFullscreen extends LitElement {
                          centres beside the cover, whatever it holds. -->
                     <div class="npfs-info">
                         ${this._renderMeta(s)}
-                        <!-- BACKLOG: towards an AirPlay speaker the strip shows no format, cause
-                             not looked for: see BACKLOG.md (ops), the 📐 entry. -->
                         <ag-format-strip .format=${s?.format ?? null}></ag-format-strip>
                         <div class="npfs-controls-row ${this._isLocked() ? 'pro-locked' : ''}">
                             <ag-playback-controls
