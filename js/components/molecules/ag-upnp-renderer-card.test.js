@@ -13,6 +13,7 @@
  *   address (how it is read from `location`: locationHost, in utils-lit.test.js)
  * - _activeId getter
  * - a swiped renderer is removed only once confirmed
+ * - a renderer that refuses to be selected: the core's reason shown, nothing announced
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -28,10 +29,12 @@ vi.mock('../atoms/ag-status-indicator.js', () => ({}));
 vi.mock('./ag-volume-popover.js', () => ({}));
 vi.mock('../../library-store.js', () => ({ subscribeRendererStatus: vi.fn(() => vi.fn()) }));
 // The dialog itself is covered in ui-helpers.test.js; here only the answer matters.
-vi.mock('../../ui-helpers.js', () => ({ confirmRemoval: vi.fn(async () => false) }));
+vi.mock('../../ui-helpers.js', () => ({ confirmRemoval: vi.fn(async () => false), showToast: vi.fn() }));
 
 import { apiGet, apiPut, apiDelete } from '../../api.js';
 import { AgUpnpRendererCard } from './ag-upnp-renderer-card.js';
+import { showToast } from '../../ui-helpers.js';
+import { AUDIO_OUTPUT_CHANGED } from './network-speaker-rows.js';
 
 /** Build a minimal AgUpnpRendererCard instance without mounting. */
 function makeEl(overrides = {}) {
@@ -556,5 +559,35 @@ describe('AgUpnpRendererCard — a swiped renderer is removed only once confirme
 
         expect(confirmRemoval).toHaveBeenCalledOnce();
         expect(apiDelete).not.toHaveBeenCalled();
+    });
+});
+
+
+describe('AgUpnpRendererCard selection refused', () => {
+    const RENDERER = { udn: 'uuid:r2', friendly_name: 'Office', location: 'http://192.0.2.40:49152/d.xml',
+                       manufacturer: 'JF', model_name: 'UpMPD' };
+    const REASON = 'The music could not move there: The renderer did not answer.';
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        apiPut.mockRejectedValueOnce(Object.assign(new Error(REASON), { status: 503, detail: REASON }));
+    });
+
+    it('a known renderer: the core\'s reason shown, nothing announced', async () => {
+        const heard = vi.fn();
+        window.addEventListener(AUDIO_OUTPUT_CHANGED, heard);
+        const el = makeEl();
+        await el._selectRenderer(RENDERER);
+        window.removeEventListener(AUDIO_OUTPUT_CHANGED, heard);
+        expect(showToast).toHaveBeenCalledWith('error', 'Not selected', REASON);
+        expect(heard).not.toHaveBeenCalled();
+        expect(el._switching).toBeNull();
+    });
+
+    it('a renderer the search found: the same', async () => {
+        const el = makeEl();
+        await el._connectNew(RENDERER);
+        expect(showToast).toHaveBeenCalledWith('error', 'Not selected', REASON);
+        expect(el._switching).toBeNull();
     });
 });

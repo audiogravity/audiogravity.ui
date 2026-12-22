@@ -22,10 +22,10 @@ vi.mock('../../ag-icons.js', () => ({ iconWifi: '', iconSpeaker: '' }));
 vi.mock('../atoms/ag-status-indicator.js', () => ({}));
 vi.mock('./ag-volume-popover.js', () => ({}));
 vi.mock('../../library-store.js', () => ({ subscribeCastRendererStatus: vi.fn(() => vi.fn()) }));
-vi.mock('../../ui-helpers.js', () => ({ confirmRemoval: vi.fn(async () => false) }));
+vi.mock('../../ui-helpers.js', () => ({ confirmRemoval: vi.fn(async () => false), showToast: vi.fn() }));
 
 import { apiGet, apiPut, apiDelete } from '../../api.js';
-import { confirmRemoval } from '../../ui-helpers.js';
+import { confirmRemoval, showToast } from '../../ui-helpers.js';
 import { AgCastRendererCard } from './ag-cast-renderer-card.js';
 import { AUDIO_OUTPUT_CHANGED, announceOutputChange } from './network-speaker-rows.js';
 
@@ -138,6 +138,23 @@ describe('AgCastRendererCard selection', () => {
         window.removeEventListener(AUDIO_OUTPUT_CHANGED, heard);
         expect(heard).not.toHaveBeenCalled();
         expect(el._switching).toBeNull();
+    });
+
+    it('a refusal is shown as the core words it: the music could not move there', async () => {
+        // The core carries what plays to the speaker chosen; refused, the output that
+        // played plays on, and the 503 says why.
+        const reason = 'The music could not move there: Google Cast speakers do not play DSD.';
+        apiPut.mockRejectedValueOnce(Object.assign(new Error(reason), { status: 503, detail: reason }));
+        const el = makeEl();
+        await el._select(SALON);
+        expect(showToast).toHaveBeenCalledWith('error', 'Not selected', reason);
+    });
+
+    it('a refusal without words names the speaker', async () => {
+        apiPut.mockRejectedValueOnce(Object.assign(new Error(''), { status: 503, detail: null }));
+        const el = makeEl();
+        await el._select(SALON);
+        expect(showToast).toHaveBeenCalledWith('error', 'Not selected', 'Salon could not be selected.');
     });
 
     it('disconnect deselects the speaker through its own route, and enables no output of the box', async () => {

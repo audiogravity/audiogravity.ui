@@ -33,7 +33,7 @@
 import { LitElement } from 'lit';
 import { apiGet, apiPut, apiDelete } from '../../api.js';
 import { SwipeToDismissController } from '../../core/SwipeToDismissController.js';
-import { confirmRemoval } from '../../ui-helpers.js';
+import { confirmRemoval, showToast } from '../../ui-helpers.js';
 import {
     AUDIO_OUTPUT_CHANGED, announceOutputChange, activeSpeakerCard, idleSpeakerCard, inUseSpeakerCard,
 } from './network-speaker-rows.js';
@@ -140,6 +140,21 @@ export class NetworkSpeakerCard extends LitElement {
     /** Tell every card the output changed — this one included, which skips it. */
     _announceChange() {
         announceOutputChange(this);
+    }
+
+    /**
+     * Say why a speaker was not selected, as the core words it: out of reach, an access
+     * it asks for, or the music playing that could not move there (a DSD file to a
+     * speaker that takes none…). The core gives each its reason, and the output that
+     * played plays on. Shared by the three cards: only AirPlay's said it, the others
+     * wrote it to the console alone.
+     * @param {Error & {detail?: string|null}} error - What the selection request threw.
+     * @param {string} name - The speaker's name, for a refusal that gives no reason.
+     */
+    _selectionRefused(error, name) {
+        console.warn(`[${this.constructor.outputType}] Switch failed:`, error?.message);
+        showToast('error', 'Not selected', error?.detail || error?.message
+            || `${name} could not be selected.`);
     }
 
     /**
