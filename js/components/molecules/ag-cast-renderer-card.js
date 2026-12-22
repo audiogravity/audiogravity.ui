@@ -9,7 +9,10 @@
  *
  * Tapping a speaker makes it the output — PUT /cast-renderer/{id}/connection — and
  * the core deselects any other network speaker, UPnP included: a known one in the
- * Outputs tab, one the search found in Manage. Disconnect sends the music back to the
+ * Outputs tab, one the search found in Manage. What plays follows there, at its place
+ * in the track; a speaker that cannot be reached, or refuses that music (a DSD file),
+ * is not selected, and the reason the core gives is shown (_selectionRefused) — the
+ * output that played plays on. Disconnect sends the music back to the
  * box, on the output it had. The selected speaker shows its volume, in the Outputs tab.
  * Each speaker, known or found, says "Google Cast" and its address under its name
  * (speakerLine), as the UPnP and AirPlay speakers say theirs.
@@ -71,7 +74,7 @@ class AgCastRendererCard extends NetworkSpeakerCard {
             await this._load();
             this._announceChange();
         } catch (e) {
-            console.warn('[cast] Switch failed:', e.message);
+            this._selectionRefused(e, speaker.friendly_name || speaker.id);
         } finally {
             this._switching = null;
         }

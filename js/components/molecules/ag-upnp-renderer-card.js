@@ -4,7 +4,10 @@
  * and of Manage.
  *
  * Shows the known UPnP renderers (GET /player/outputs, type='upnp_renderer'); in the
- * Outputs tab, tapping one sends the music to it (PUT /upnp-renderer/{udn}/connection).
+ * Outputs tab, tapping one sends the music to it (PUT /upnp-renderer/{udn}/connection):
+ * what plays follows there, at its place in the track. A renderer that cannot be reached,
+ * or refuses that music, is not selected, and the reason the core gives is shown
+ * (_selectionRefused) — the output that played plays on.
  * The box's own outputs — MPD's audio_output blocks — were listed here too, under the
  * names mpd.conf gives them; they are now the box's connectors, at the top of the tab
  * (ag-library-outputs), named by the device each feeds.
@@ -76,7 +79,7 @@ class AgUpnpRendererCard extends NetworkSpeakerCard {
             await this._load();
             this._announceChange();
         } catch (e) {
-            console.warn('[renderer] Switch failed:', e.message);
+            this._selectionRefused(e, renderer.friendly_name || renderer.udn);
         } finally {
             this._switching = null;
         }
@@ -87,6 +90,8 @@ class AgUpnpRendererCard extends NetworkSpeakerCard {
      * @param {{udn:string, friendly_name:string, location:string, manufacturer:string, model_name:string}} renderer
      */
     async _connectNew(renderer) {
+        // BACKLOG: the same request as _selectRenderer (audiogravity.ops/BACKLOG.md,
+        // « 🔁 Carte des renderers UPnP »).
         this._switching  = renderer.udn;
         this._discovered = null;
         try {
@@ -100,7 +105,7 @@ class AgUpnpRendererCard extends NetworkSpeakerCard {
             await this._load();
             this._announceChange();
         } catch (e) {
-            console.warn('[renderer] Connect failed:', e.message);
+            this._selectionRefused(e, renderer.friendly_name || renderer.udn);
         } finally {
             this._switching = null;
         }

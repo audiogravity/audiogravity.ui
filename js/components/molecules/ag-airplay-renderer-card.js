@@ -45,7 +45,6 @@ import { html, nothing } from 'lit';
 import { apiPut } from '../../api.js';
 import { subscribeAirPlayRendererStatus } from '../../library-store.js';
 import { iconAirplay } from '../../ag-icons.js';
-import { showToast } from '../../ui-helpers.js';
 import { BodyPortalController } from '../../core/BodyPortalController.js';
 import '../atoms/ag-status-indicator.js';
 import './ag-volume-popover.js';
@@ -157,9 +156,7 @@ class AgAirPlayRendererCard extends NetworkSpeakerCard {
             await this._load();
             this._announceChange();
         } catch (e) {
-            console.warn('[airplay] Switch failed:', e.message);
-            showToast('error', 'Not selected', e?.detail || e?.message
-                || `${speaker.friendly_name || speaker.id} could not be selected.`);
+            this._selectionRefused(e, speaker.friendly_name || speaker.id);
         } finally {
             this._switching = null;
         }
