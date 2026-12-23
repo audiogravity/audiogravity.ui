@@ -314,6 +314,55 @@ describe('ag-library-page — the sources-changed funnel', () => {
     });
 });
 
+describe('ag-library-page — a media server opened again', () => {
+    beforeEach(() => vi.clearAllMocks());
+
+    /** What the media server browser is asked when the page has just updated. */
+    function retried(changed, view = 'upnp-browser') {
+        const retry = vi.fn();
+        const el = makeEl({
+            _view: view, _sourceId: 'upnp:uuid:x',
+            querySelector: (s) => (s === 'ag-library-upnp-browser' ? { retry } : null),
+        });
+        el.updated(new Map(changed));
+        return retry;
+    }
+
+    it('has its browser ask again: it stays mounted, and may be showing an error', () => {
+        expect(retried([['_view', 'library']])).toHaveBeenCalledOnce();
+    });
+
+    it('not at a new address, which the browser asks for of itself', () => {
+        expect(retried([['_view', 'library'], ['_upnpLocation', '']])).not.toHaveBeenCalled();
+    });
+
+    it('nor when the view has not just been entered, or is another', () => {
+        expect(retried([['_sources', []]])).not.toHaveBeenCalled();
+        expect(retried([['_view', 'upnp-browser']], 'library')).not.toHaveBeenCalled();
+    });
+
+    const OLD = 'http://192.0.2.10:8200/d.xml';
+    const NEW = 'http://192.0.2.77:8200/d.xml';
+    /** The page's own address for a media server, after the list was read again. */
+    async function follows({ _sourceId = 'upnp:uuid:x', _upnpLocation = OLD, listed = [{ id: 'upnp:uuid:x', friendly_name: 'NAS', location: NEW }] }) {
+        apiGet.mockResolvedValueOnce(listed);
+        const el = makeEl({ _license: { status: 'lifetime', pro: true }, _sourceId, _upnpLocation, _upnpName: 'Old name' });
+        await el._loadUpnpServers();
+        return [el._upnpLocation, el._upnpName];
+    }
+
+    it('is browsed where it answers now, under the name it gives, once a scan has found it', async () => {
+        expect(await follows({})).toEqual([NEW, 'NAS']);
+    });
+
+    it('while no server is opened, another source is browsed, or the list has no address for it, nothing moves', async () => {
+        expect(await follows({ _upnpLocation: '' })).toEqual(['', 'Old name']);
+        expect(await follows({ _sourceId: 'src_mpd' })).toEqual([OLD, 'Old name']);
+        expect(await follows({ listed: [] })).toEqual([OLD, 'Old name']);
+        expect(await follows({ listed: [{ id: 'upnp:uuid:x', friendly_name: 'NAS', location: '' }] })).toEqual([OLD, 'Old name']);
+    });
+});
+
 describe('ag-library-page — switching to a media server from the banner', () => {
     /*
      * The banner names the source that is playing, and since the backend answers

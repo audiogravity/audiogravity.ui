@@ -327,6 +327,47 @@ describe('ag-library-upnp-browser — a level longer than a page', () => {
     });
 });
 
+describe('ag-library-upnp-browser — a level that could not be read', () => {
+    // Its error stayed on screen for good, with no button: opened again at the same
+    // address, a server switched on since was asked nothing (2026-12-23).
+    const OFF = new Error('This media server does not answer — is it switched on?');
+    const LEVELS = { 0: { items: [ALBUM, PLAYLIST] }, [ALBUM.id]: { items: tracks(1, 2) } };
+    const titles = (el) => rows(el).map((r) => r.item.title);
+
+    it('is asked for again: the server may be on by now', async () => {
+        apiGet.mockRejectedValueOnce(OFF);
+        const el = await mount(LEVELS);
+        expect(el.textContent).toContain(OFF.message);
+
+        el.retry();
+        await settle(el);
+        expect(titles(el)).toEqual(['Purple Rain', 'Late night']);
+    });
+
+    it('is the one asked for, however deep', async () => {
+        const el = await mount(LEVELS);
+        apiGet.mockRejectedValueOnce(OFF);
+        el._browseInto(ALBUM);
+        await settle(el);
+        expect(el.textContent).toContain(OFF.message);
+
+        el.retry();
+        await settle(el);
+        expect(titles(el)).toEqual(['T1', 'T2']);
+        expect(el.querySelector('ag-library-browser-topbar').getAttribute('heading')).toBe('Purple Rain');
+    });
+
+    it('nothing is asked for while a level is on screen, or on its way', async () => {
+        const el = await mount(LEVELS);
+        apiGet.mockClear();
+        el.retry();
+        expect(apiGet).not.toHaveBeenCalled();
+        el._browseInto(ALBUM);
+        el.retry();
+        expect(apiGet).toHaveBeenCalledOnce();
+    });
+});
+
 describe('ag-library-upnp-browser — two levels asked for in quick succession', () => {
     it('keeps the level opened last when the one opened before answers after it', async () => {
         // Open, then back: two reads on their way, and nothing kept the first from

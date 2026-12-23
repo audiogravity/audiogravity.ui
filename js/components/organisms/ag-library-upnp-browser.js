@@ -147,6 +147,21 @@ export class AgLibraryUpnpBrowser extends LitElement {
         });
     }
 
+    /** Read the level on screen again. */
+    _reread() {
+        const here = this._stack.at(-1);
+        this._browse(here ? here.objectId : '0', here ? here.title : this.serverName || 'Browse');
+    }
+
+    /**
+     * Ask again for a level that could not be read, once the page shows the browser
+     * again: the server opened again may have been switched on since, and at the same
+     * address nothing else would ask. A level on screen, or on its way, is left alone.
+     */
+    retry() {
+        if (this._error) this._reread();
+    }
+
     /** Whether the next page comes on its own as the reader nears the end. */
     get _autoLoads() {
         return this._items.length < AUTO_LOAD_ROWS;
@@ -306,10 +321,7 @@ export class AgLibraryUpnpBrowser extends LitElement {
             <ag-library-browser-topbar
                 heading=${_levelTitle || this.serverName || 'Browse'}
                 @browser-back=${() => this._browseBack()}
-                @browser-refresh=${() => {
-                    const cur = this._stack.at(-1);
-                    this._browse(cur ? cur.objectId : '0', _levelTitle);
-                }}
+                @browser-refresh=${() => this._reread()}
             ></ag-library-browser-topbar>
             <ag-library-breadcrumbs
                 .stack=${this._stack}
