@@ -148,7 +148,7 @@
     margin-top: auto;
 }
 
-/* CRITICAL at the right edge of the tile, under the state (UP, IDLE…) it qualifies,
+/* CRITICAL at the right edge of the tile, under the state (RUNNING, STOPPED…) it qualifies,
    apart from the buttons — the row of actions takes the footer's width for it, and
    keeps the time of the last action, when there is one, after it (user's request,
    2026-10-14). Wrapped on a narrow phone, it starts its own line at the right. */

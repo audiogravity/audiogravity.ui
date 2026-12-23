@@ -63,6 +63,14 @@ StoppedService.args = {
     history: historyMock
 };
 
+/** Starting — PENDING for as long as systemd takes, about a second for MPD. */
+export const StartingService = Template.bind({});
+StartingService.args = {
+    service: { ...serviceMock, state: 'activating' },
+    metrics: { cpu_percent: 0, memory_mb: 0, tasks: 0 },
+    history: historyMock
+};
+
 /** Failed — e.g. restarting in a loop: FAILED, in red. */
 export const FailedService = Template.bind({});
 FailedService.args = {

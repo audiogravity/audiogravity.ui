@@ -19,7 +19,10 @@ vi.mock('lit', () => ({
     html: (strings, ...values) => ({ strings, values }),
     nothing: Symbol('nothing'),
 }));
-vi.mock('lit/directives/class-map.js', () => ({ classMap: () => '' }));
+// The classes that are on, as the directive writes them.
+vi.mock('lit/directives/class-map.js', () => ({
+    classMap: (classes) => Object.keys(classes).filter((name) => classes[name]).join(' '),
+}));
 // Every icon the card imports, whatever its name: the module is a flat bag of
 // SVG strings, and listing them by hand only dates the test.
 vi.mock('../../ag-icons.js', () => ({
@@ -45,7 +48,7 @@ vi.mock('../atoms/ag-status-indicator.js', () => ({}));
 vi.mock('../atoms/ag-metric-detail.js', () => ({}));
 
 import { AgServiceCard, serviceStatus } from './ag-service-card.js';
-import { flat, readStylesheet, cssRules } from '../../test-utils.js';
+import { flat, filterWord, readStylesheet, cssRules } from '../../test-utils.js';
 
 
 const NOTHING_MEASURED = {
@@ -182,15 +185,37 @@ describe('a failed service', () => {
         expect(out).toContain('label=FAILED');
     });
 
-    it('keeps the readings it had', () => {
-        expect(serviceStatus('active', false)).toEqual({ statusClass: 'up', statusText: 'UP' });
-        expect(serviceStatus('inactive', false)).toEqual({ statusClass: 'down', statusText: 'IDLE' });
+    it('leaves RUNNING, STOPPED and PENDING to the others', () => {
+        expect(serviceStatus('active', false)).toEqual({ statusClass: 'up', statusText: 'RUNNING' });
+        expect(serviceStatus('inactive', false)).toEqual({ statusClass: 'down', statusText: 'STOPPED' });
         expect(serviceStatus('failed', true)).toEqual({ statusClass: 'pending', statusText: 'PENDING' });
+    });
+
+    it('is named as the filter above the tiles names it, as running and stopped ones are', () => {
+        for (const [state, value] of [['active', 'running'], ['inactive', 'stopped'],
+            ['unknown', 'stopped'], ['failed', 'failed']]) {
+            expect(serviceStatus(state, false).statusText).toBe(filterWord('ag-services-page.js', value));
+        }
+    });
+});
+
+describe('a service on its way from one state to another', () => {
+    // MPD takes about a second to start, and the core reads it half a second after START:
+    // the tile went from PENDING to STOPPED, START offered again, then RUNNING (2026-12-23).
+    it.each(['activating', 'deactivating', 'reloading'])('reads PENDING while %s, and its buttons wait', (state) => {
+        const el = card(ALL_MEASURED);
+        el.service = { ...el.service, state };
+        const out = flat(el.render());
+        expect(out).toContain('class=service-tile animate-fade-in pending data-service-id');
+        expect(out).toContain('state=pending');
+        expect(out).toContain('label=PENDING');
+        expect(out).toContain('PENDING...');
+        expect(out.match(/\?disabled=true/g)).toHaveLength(2);      // START or STOP, and RESTART
     });
 });
 
 describe('CRITICAL sits at the right edge of the tile', () => {
-    // Under the state it qualifies (UP, IDLE…), apart from the buttons (user, 2026-10-14).
+    // Under the state it qualifies (RUNNING, STOPPED…), apart from the buttons (user, 2026-10-14).
     const rules = cssRules(readStylesheet('css', 'services.css'));
     const body = (selector) => rules.filter((r) => r.selectors.includes(selector)).map((r) => r.body).join('\n');
 

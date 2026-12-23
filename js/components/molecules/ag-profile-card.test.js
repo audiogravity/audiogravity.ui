@@ -20,21 +20,26 @@ vi.mock('../../auth.js', () => ({ isGuest: () => false }));
 vi.mock('../utils-lit.js', () => ({ formatTimestamp: () => '' }));
 
 import { AgProfileCard, profileStatus } from './ag-profile-card.js';
-import { flat } from '../../test-utils.js';
+import { filterWord, flat } from '../../test-utils.js';
 
 describe('profileStatus', () => {
     it('reads FAILED, in red, for a profile in error', () => {
         expect(profileStatus('error')).toEqual({ statusClass: 'error', statusText: 'FAILED', isPending: false });
     });
 
-    it('keeps the three readings it had', () => {
-        expect(profileStatus('active')).toEqual({ statusClass: 'up', statusText: 'UP', isPending: false });
+    it('reads ACTIVE, PENDING or IDLE for the others', () => {
+        expect(profileStatus('active')).toEqual({ statusClass: 'up', statusText: 'ACTIVE', isPending: false });
         for (const state of ['activating', 'deactivating']) {
             expect(profileStatus(state)).toEqual({ statusClass: 'pending', statusText: 'PENDING', isPending: true });
         }
         for (const state of ['inactive', 'partial', 'unknown', undefined]) {
             expect(profileStatus(state)).toEqual({ statusClass: 'down', statusText: 'IDLE', isPending: false });
         }
+    });
+
+    it('names the profile in use and the others as the filter above the tiles does', () => {
+        expect(profileStatus('active').statusText).toBe(filterWord('ag-profiles-page.js', 'active'));
+        expect(profileStatus('inactive').statusText).toBe(filterWord('ag-profiles-page.js', 'idle'));
     });
 });
 
