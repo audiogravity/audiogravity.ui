@@ -27,7 +27,8 @@ import { formatTimestamp } from '../utils-lit.js';
 import '../atoms/ag-status-indicator.js';
 
 /**
- * How a profile's state reads on its tile: the dot's state and the word beside it.
+ * How a profile's state reads on its tile: the dot's state and the word beside it, the
+ * one the tab's filter uses (ACTIVE, IDLE).
  *
  * `error` is a profile one of whose services fails — a service systemd keeps
  * restarting counts as failing since 2026-09-25. The tile read IDLE for it, like a
@@ -38,7 +39,7 @@ import '../atoms/ag-status-indicator.js';
  */
 export function profileStatus(state) {
     const isPending = state === 'activating' || state === 'deactivating';
-    if (state === 'active') return { statusClass: 'up', statusText: 'UP', isPending };
+    if (state === 'active') return { statusClass: 'up', statusText: 'ACTIVE', isPending };
     if (isPending) return { statusClass: 'pending', statusText: 'PENDING', isPending };
     if (state === 'error') return { statusClass: 'error', statusText: 'FAILED', isPending };
     return { statusClass: 'down', statusText: 'IDLE', isPending };

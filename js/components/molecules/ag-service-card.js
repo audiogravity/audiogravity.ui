@@ -29,27 +29,28 @@ import '../atoms/ag-sparkline.js';
 import { SERVICE_METRICS_WINDOW } from '../../core/metrics-window.js';
 import '../atoms/ag-status-indicator.js';
 
+/** The states a service only goes through: neither running nor stopped, nor under either filter. */
+const ON_ITS_WAY = ['activating', 'deactivating', 'reloading'];
+
 /**
- * How a service's state reads on its tile: the dot's state and the word beside it.
+ * How a service's state reads on its tile: the dot's state and the word beside it, the
+ * one the tab's filter and the Config tab use (RUNNING, STOPPED, FAILED) — PENDING while
+ * it is on its way from one to another, whoever asked for it.
  *
  * A failed service read FAILED in grey, the colour of a stopped one — red since
  * 2026-09-25, as a failed profile reads (`profileStatus` in ag-profile-card.js). A
  * unit systemd keeps restarting after a failure reaches the page as `failed` too.
- *
- * BACKLOG: the tile's words (UP, IDLE) are not its filter's (RUNNING, STOPPED), nor the
- * library's "Off" that leads here — audiogravity.ops/BACKLOG.md, "Services : la tuile dit
- * UP / IDLE, son filtre RUNNING / STOPPED, la Library Off".
  *
  * @param {string} state - The service's state as the core sends it.
  * @param {boolean} pending - An action on it awaits its outcome.
  * @returns {{statusClass: string, statusText: string}}
  */
 export function serviceStatus(state, pending) {
-    if (pending) return { statusClass: 'pending', statusText: 'PENDING' };
+    if (pending || ON_ITS_WAY.includes(state)) return { statusClass: 'pending', statusText: 'PENDING' };
     if (state === 'failed') return { statusClass: 'error', statusText: 'FAILED' };
     return state === 'active'
-        ? { statusClass: 'up', statusText: 'UP' }
-        : { statusClass: 'down', statusText: 'IDLE' };
+        ? { statusClass: 'up', statusText: 'RUNNING' }
+        : { statusClass: 'down', statusText: 'STOPPED' };
 }
 
 export class AgServiceCard extends LitElement {
@@ -252,6 +253,7 @@ export class AgServiceCard extends LitElement {
 
         const isRunning = this.service.state === 'active';
         const status = serviceStatus(this.service.state, this._pending);
+        const isPending = status.statusClass === 'pending';
         const isInstalled = this.service.is_installed !== false;
 
         // Metrics processing
@@ -271,10 +273,10 @@ export class AgServiceCard extends LitElement {
         const tileClasses = {
             'service-tile': true,
             'animate-fade-in': true,
-            'active': isRunning && !this._pending,
-            'running': isRunning && !this._pending,
-            'stopped': !isRunning && !this._pending,
-            'pending': this._pending,
+            'active': isRunning && !isPending,
+            'running': isRunning && !isPending,
+            'stopped': !isRunning && !isPending,
+            'pending': isPending,
             'critical': this.service.critical,
             'unavailable': !isInstalled
         };
@@ -436,14 +438,14 @@ export class AgServiceCard extends LitElement {
                 <div class="service-footer">
                     <div class="service-actions">
                         ${!isGuest() ? html`
-                        <button class="tile-action-btn ${this._pending ? 'secondary' : isRunning ? 'secondary' : 'start'}"
-                                ?disabled=${this._pending || !isInstalled}
+                        <button class="tile-action-btn ${isPending ? 'secondary' : isRunning ? 'secondary' : 'start'}"
+                                ?disabled=${isPending || !isInstalled}
                                 @click=${this._handleToggleService}>
-                            ${this._pending ? 'PENDING...' : isRunning ? 'STOP' : 'START'}
+                            ${isPending ? 'PENDING...' : isRunning ? 'STOP' : 'START'}
                         </button>
 
                         <button class="tile-action-btn secondary"
-                                ?disabled=${this._pending || !isRunning || !isInstalled}
+                                ?disabled=${isPending || !isRunning || !isInstalled}
                                 @click=${this._handleRestart}>
                             RESTART
                         </button>

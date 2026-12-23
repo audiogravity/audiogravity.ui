@@ -6,8 +6,9 @@
  * local network, plus the address of one on another subnet, which the multicast does
  * not reach (GET /library/upnp-servers?hosts=…).
  *
- * The core keeps what a search finds, replacing what it knew when the search found any;
- * the list is read back from it afterwards rather than worked out here. Browsing a
+ * The core adds what a search finds to the servers it knows: one that is off meanwhile
+ * stays in the list, until a swipe forgets it or another server answers at its address.
+ * The list is read back from the core afterwards rather than worked out here. Browsing a
  * server is chosen in the Sources tab, which lists the same servers with the same rows
  * (upnp-server-rows.js).
  *
@@ -15,8 +16,8 @@
  *
  * @element ag-upnp-servers-card
  *
- * @fires sources-changed - Bubbles when the servers the box knows changed: the Sources
- *   tab and the search list them.
+ * @fires sources-changed - Bubbles when the servers the box knows changed, or the name or
+ *   the address of one: the Sources tab and the search list them, and open them there.
  *
  * @dependency css/components/library-sources.css (lib-upnp-*, lib-inline-* classes)
  */
@@ -32,11 +33,13 @@ import { upnpServerHeader } from './upnp-server-rows.js';
 const SEARCH_TIMEOUT_S = 6;
 
 /**
- * The ids of a list of servers, as one comparable value.
- * @param {Array<{id: string}>} servers
+ * What the page keeps of a list of servers, as one comparable value: which they are, and
+ * the name and the address it shows and opens them by.
+ * @param {Array<{id: string, friendly_name?: string, location?: string}>} servers
  * @returns {string}
  */
-const idsOf = (servers) => servers.map(s => s.id).sort().join('\n');
+const asKept = (servers) => servers
+    .map(s => [s.id, s.friendly_name, s.location].join('\t')).sort().join('\n');
 
 class AgUpnpServersCard extends LitElement {
 
@@ -76,9 +79,9 @@ class AgUpnpServersCard extends LitElement {
      * @returns {Promise<void>}
      */
     async reload() {
-        const before = idsOf(this._servers);
+        const before = asKept(this._servers);
         await this._load();
-        if (idsOf(this._servers) !== before) this._announce();
+        if (asKept(this._servers) !== before) this._announce();
     }
 
     /** Read the servers the box knows. A failed read keeps what is shown. */
@@ -117,7 +120,7 @@ class AgUpnpServersCard extends LitElement {
             this._result = list.length === 0 ? 'none'
                 : list.every(s => known.has(s.id)) ? 'no-new' : null;
             await this._load();
-            if (idsOf(this._servers) !== idsOf(before)) this._announce();
+            if (asKept(this._servers) !== asKept(before)) this._announce();
         } catch (e) {
             console.error('[upnp-servers] Discovery failed:', e);
             this._result = 'none';

@@ -12,7 +12,7 @@
  * so Slate and Gravity look as before. The plain actions written as badges come in two
  * variants, green and orange, so they keep a fallback per variant where they are read.
  *
- * What still carries a colour is a state — UP, ENABLED, FAILED, a destructive action's
+ * What still carries a colour is a state — RUNNING, ENABLED, FAILED, a destructive action's
  * orange — and the orange of what waits on the user: UPDATE ALL (user's choice), a
  * package's web password to set, its restart.
  *

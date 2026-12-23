@@ -75,6 +75,20 @@ export function readStylesheet(...parts) {
 }
 
 /**
+ * The word a tab's filter shows for one of its values, read out of the page's source: its
+ * tiles name a state in the same word (Services and Profiles read UP under a filter that
+ * said RUNNING, or ACTIVE).
+ *
+ * @param {string} page - The page's file, in js/components/organisms.
+ * @param {string} value - The value of the filter's option.
+ * @returns {string|undefined} The option's label; undefined when the filter has none.
+ */
+export function filterWord(page, value) {
+    const source = readStylesheet('js', 'components', 'organisms', page);
+    return source.match(new RegExp(`label: '(\\w+)',\\s*value: '${value}'`))?.[1];
+}
+
+/**
  * The declarations of the first rule whose selector ends with `selector`.
  *
  * @param {string} css - A stylesheet's text (see readStylesheet).

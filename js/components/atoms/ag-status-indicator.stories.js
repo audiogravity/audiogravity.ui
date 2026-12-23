@@ -31,17 +31,17 @@ export const ServiceUp = Template.bind({});
 ServiceUp.args = {
     state: 'up',
     type: 'service',
-    label: 'UP'
+    label: 'RUNNING'
 };
 
 export const ServiceDown = Template.bind({});
 ServiceDown.args = {
     state: 'down',
     type: 'service',
-    label: 'DOWN'
+    label: 'STOPPED'
 };
 
-/* Installed and stopped: an empty ring, told from DOWN's filled dot by its shape. */
+/* Installed and stopped: an empty ring, told from ServiceDown's filled dot by its shape. */
 export const ServiceOff = Template.bind({});
 ServiceOff.args = {
     state: 'off',

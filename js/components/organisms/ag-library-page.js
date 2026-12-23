@@ -572,7 +572,8 @@ export class AgLibraryPage extends LitElement {
 
     /**
      * Load the persisted UPnP servers and merge them into the searchable sources —
-     * the list the Sources tab shows, too.
+     * the list the Sources tab shows, too. The server opened is followed: a scan may
+     * have found it at another address.
      * @returns {Promise<void>}
      */
     async _loadUpnpServers() {
@@ -583,6 +584,11 @@ export class AgLibraryPage extends LitElement {
             if (Array.isArray(servers)) {
                 this._upnpServers = servers;
                 this._sources = this._normalizeSources(this._rawSources ?? []);
+                const opened = servers.find(s => s.id === this._sourceId);
+                if (this._upnpLocation && opened?.location) {
+                    this._upnpLocation = opened.location;
+                    this._upnpName = opened.friendly_name;
+                }
             }
         } catch {
             // Non-blocking: search just won't list UPnP servers.
@@ -1315,6 +1321,9 @@ export class AgLibraryPage extends LitElement {
      * to react to. Without this, the bar of the view you just entered can sit
      * scrolled to its far left with the highlighted tab clipped off-screen.
      *
+     * The media server browser stays mounted as well: entered again on an error, it is
+     * asked to try again — unless its address changed, which it asks for of itself.
+     *
      * @param {Map<string, unknown>} changed - Lit's changed-properties map.
      * @returns {void}
      */
@@ -1322,6 +1331,9 @@ export class AgLibraryPage extends LitElement {
         this._announceNav();
         if (!changed.has('_view')) return;
         this.querySelector('.lib-view.active ag-lib-tabbar')?.syncScroll?.();
+        if (this._view === 'upnp-browser' && !changed.has('_upnpLocation')) {
+            this.querySelector('ag-library-upnp-browser')?.retry();
+        }
     }
 
     /**

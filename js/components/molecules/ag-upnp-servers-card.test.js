@@ -87,6 +87,17 @@ describe('AgUpnpServersCard.reload — Manage shown again', () => {
         expect(el.dispatchEvent.mock.calls[0][0].type).toBe('sources-changed');
     });
 
+    it.each([
+        ['answers at another address', { location: 'http://10.0.0.77:9791/minim/Upnp/device.xml' }],
+        ['has another name', { friendly_name: 'Music Library' }],
+    ])('tells it when a server %s: Sources would keep the old one', async (_, now) => {
+        apiGet.mockResolvedValueOnce([{ ...MINIM, ...now }, OTHER]);
+        const el = card();
+        await el.reload();
+        expect(el.dispatchEvent).toHaveBeenCalledOnce();
+        expect(el.dispatchEvent.mock.calls[0][0].type).toBe('sources-changed');
+    });
+
     it('tells it nothing when the list is the same, in another order too', async () => {
         apiGet.mockResolvedValueOnce([OTHER, MINIM]);
         const el = card();
@@ -129,6 +140,16 @@ describe('AgUpnpServersCard._scan', () => {
         expect(el._result).toBe('no-new');
         expect(el.dispatchEvent).not.toHaveBeenCalled();
         expect(flat(el.render())).toContain('No new UPnP server found');
+    });
+
+    it('tells the page when a server it knew has moved, though none is new', async () => {
+        const moved = { ...MINIM, location: 'http://10.0.0.77:9791/minim/Upnp/device.xml' };
+        apiGet.mockResolvedValueOnce([moved]).mockResolvedValueOnce([moved, OTHER]);
+        const el = card();
+        await el._scan();
+        expect(el._result).toBe('no-new');
+        expect(el.dispatchEvent).toHaveBeenCalledOnce();
+        expect(el.dispatchEvent.mock.calls[0][0].type).toBe('sources-changed');
     });
 
     it('says when it found nothing at all', async () => {
