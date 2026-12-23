@@ -291,7 +291,7 @@ resolve their destination the same way, and answer with the same statuses:
 |---|---|
 | **501** | The selected output cannot play this content — a source the backend could not classify, or a format HQPlayer cannot decode (the detail names the track and the format). Qobuz, Tidal and HIGHRESAUDIO are not refused here — they reach HQPlayer like every other source |
 | **409** | A network renderer **and** HQPlayer are both selected — turn one off |
-| **503** | The selected output cannot deliver sound right now (HQPlayer's NAA down, the box's own HQPlayer with no output chosen — `no_output` at `/hqplayer/connection` —, an undecodable format, an exchange failure) — **or MPD is not running at all**, see below |
+| **503** | The selected output cannot deliver sound right now (HQPlayer's NAA down, the box's own HQPlayer with no output chosen — `no_output` at `/hqplayer/connection` —, an undecodable format, an exchange failure) — **or MPD is not running at all**, see below. Also when the music is still on its way to another output after 10 s: a play sent while a change of output moves it waits for that, then goes to the output chosen |
 
 `/radio/play`, `POST /radio/library` and `POST /radio/favorites` all resolve the station
 first, and all three answer **503** when that resolution fails because the Radio Browser
@@ -507,7 +507,8 @@ Answers `{ ok, played_id }`. Open to a guest, as next and previous are. Refused 
 **409** while the music goes out through HQPlayer or a network speaker — a track of the
 box's own queue would not play there: the detail says where the music goes out; **403** for a streaming service's track on a box without Pro, or while the box's own
 HQPlayer holds its DAC on such a box; **503 carrying the reason** when MPD refuses (the id
-is not in the queue) or is unreachable; **400** for a `source_id` with no MPD engine.
+is not in the queue) or is unreachable, or when the music is still on its way to another
+output after 10 s; **400** for a `source_id` with no MPD engine.
 
 While the music goes out through HQPlayer or a network speaker, a track of the list AG sent
 there is played with `POST /library/queue/output/{position}/play?source_id=…&output=…`:
@@ -621,6 +622,13 @@ longer list are left out.
 `control_id` (`source_id` accepted as fallback). Anything else → **400**. `seek` and
 `set_volume` require `value`.
 
+- Sent while a change of output moves the music — another network speaker chosen, or an
+  output of the box —, `play`, `pause`, `toggle`, `next`, `prev` and `seek` wait for the
+  music to have moved, **10 s at most**, then go to the output chosen, in the order they
+  were sent; for 3 s after it, one that still names the output left goes to the output
+  chosen too. Past the 10 s nothing is sent, and the command answers as a refused one: 503
+  here, `success: false` on `/audio_pipeline/control`. `set_volume`, `set_repeat` and
+  `set_shuffle` go at once to the output they name. A client's own time-out must be longer.
 - `play` / `pause` carry the intent: send the one the screen asks for. Either can be
   repeated safely — a `pause` on a paused or stopped player changes nothing, a `play`
   on a playing one neither.
