@@ -11,7 +11,8 @@ import { proState } from './license-tiers.js';
 
 /** Suppression window for stale "stopped" events arriving just after a
  *  user-initiated control (prev/next/play). The backend can briefly publish a
- *  title-less PlayerState while transitioning sources/tracks — we ignore it. */
+ *  title-less PlayerState while transitioning sources/tracks — we ignore it.
+ *  The queue's play button believes a tap for as long (ag-library-queue.js). */
 export const TRANSITION_GUARD_MS = 8000;
 
 /**

@@ -8,7 +8,7 @@
  * display-only — filtered items keep their real MPD position so removal/playback are
  * unaffected, and Clear acts on the shown set.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 vi.mock('lit', () => ({
     LitElement: class {},
@@ -75,6 +75,7 @@ vi.mock('../../license-tiers.js', async (importOriginal) => ({
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { AgLibraryQueue, dropNeighbour, movedItems, queueSignature } from './ag-library-queue.js';
+import { TRANSITION_GUARD_MS } from '../../player-utils.js';
 import { cssRuleBody, flat, readStylesheet } from '../../test-utils.js';
 
 /** Bare instance with sane defaults (no DOM, no lifecycle). */
@@ -1052,6 +1053,43 @@ describe('ag-library-queue — the play/pause button of the track playing', () =
         expect(button(e)).toContain('ICON-PAUSE');
     });
 
+    describe('once the box has taken a tap that changes nothing', () => {
+        beforeEach(() => { vi.useFakeTimers(); });
+        afterEach(() => { vi.useRealTimers(); });
+
+        it.each([['Paused', 'ICON-PLAY', 'ICON-PAUSE'], ['Playing', 'ICON-PAUSE', 'ICON-PLAY']])(
+            'goes back to what the box says, after as long as the players believe one (%s)',
+            async (playback_status, told, tapped) => {
+                // From the answer on: a speaker slow to take it is not given less time to play.
+                const answer = deferred();
+                apiPostMock.mockReturnValue(answer.promise);
+                const e = playingView([MPD({ playback_status })]);
+                const done = e._togglePlay();
+                await vi.advanceTimersByTimeAsync(2 * TRANSITION_GUARD_MS);
+                expect(button(e)).toContain(tapped);
+                answer.resolve({ success: true });
+                await done;
+                await vi.advanceTimersByTimeAsync(TRANSITION_GUARD_MS - 1);
+                expect(button(e)).toContain(tapped);
+                await vi.advanceTimersByTimeAsync(1);
+                expect(button(e)).toContain(told);
+            });
+
+        it('leaves the next tap its own time', async () => {
+            apiPostMock.mockResolvedValue({ success: true });
+            const e = playingView([MPD({ playback_status: 'Paused' })]);
+            await tap(e);                                    // Play
+            await vi.advanceTimersByTimeAsync(TRANSITION_GUARD_MS - 1000);
+            e._follow.state = { sources: [MPD()] };          // it plays, at last
+            e._follow.changes += 1;
+            await tap(e);                                    // Pause
+            await vi.advanceTimersByTimeAsync(1000);         // the first tap's time is over
+            expect(button(e)).toContain('ICON-PLAY');
+            await vi.advanceTimersByTimeAsync(TRANSITION_GUARD_MS);
+            expect(button(e)).toContain('ICON-PAUSE');
+        });
+    });
+
     it('a second tap while the first is on its way does nothing', async () => {
         const answer = deferred();
         apiPostMock.mockReturnValue(answer.promise);
@@ -1350,6 +1388,73 @@ describe('ag-library-queue — a queue that plays elsewhere (HQPlayer, a network
         const e = el({ _follow: follow, _queue: sent({ output: 'renderer' }) });
         expect(e._playerEntry().source_id).toBe(handle);
         expect(flat(e._renderPlayPause())).toContain('aria-disabled=false');
+    });
+
+    describe('the play button of a network speaker stopped with its list', () => {
+        // Stopped, from its own remote say, a speaker leaves the state's sources: looked for
+        // there alone, the button was greyed, where the core takes a Play for it.
+        const state = (speaker = {}, sources = []) => ({
+            sources: [{ source_id: 'src_mpd', control_id: 'src_mpd', protocol: 'mpd', playing: false }, ...sources],
+            outputs: [
+                { id: 'local', type: 'local', reachable: true, active: false, transport_state: 'STOPPED' },
+                { id: 'uuid:1', type: 'upnp_renderer', reachable: true, active: true,
+                    transport_state: 'STOPPED', ...speaker },
+            ],
+        });
+        const OFF = { reachable: false, active: false, transport_state: null };
+        const view = (player, queue = sent({ output: 'renderer', output_name: 'Living room' })) =>
+            el({ _follow: { state: player, changes: 1, follow: vi.fn() }, _queue: queue });
+        const button = (e) => flat(e._renderPlayPause());
+
+        it.each(['upnp_renderer', 'cast_renderer', 'airplay_renderer'])('plays it again (%s)', async (type) => {
+            const e = view(state({ type }));
+            expect(button(e)).toContain('aria-label=Play');
+            expect(button(e)).toContain('aria-disabled=false');
+            await e._togglePlay();
+            expect(apiPostMock.mock.calls).toEqual([['/player/control', { action: 'play', control_id: type }]]);
+            // Turned at once, until the box tells what plays now.
+            expect(button(e)).toContain('ICON-PAUSE');
+        });
+
+        it('plays it again while the box plays something else', async () => {
+            const phone = { source_id: 'src_shairport', control_id: 'src_shairport', protocol: 'mpris',
+                playing: true, playback_status: 'Playing' };
+            const e = view(state({ active: false }, [phone]));
+            expect(button(e)).toContain('aria-label=Play');
+            await e._togglePlay();
+            expect(apiPostMock.mock.calls[0][1].control_id).toBe('upnp_renderer');
+        });
+
+        it('is greyed, and does nothing, while the speaker does not answer', async () => {
+            const e = view(state(OFF));
+            expect(button(e)).toContain('aria-disabled=true');
+            await e._togglePlay();
+            expect(apiPostMock).not.toHaveBeenCalled();
+        });
+
+        it('is drawn again once the speaker answers, or no longer does', () => {
+            expect(queueSignature(state(OFF))).not.toBe(queueSignature(state()));
+            expect(queueSignature(state())).toBe(queueSignature(state()));
+        });
+
+        it('is not for a queue the speaker does not hold', () => {
+            const elsewhere = state();
+            elsewhere.sources = [];
+            expect(view(elsewhere, sent())._playTarget()).toBeNull();
+            expect(view(elsewhere, { items: [] })._playTarget()).toBeNull();
+        });
+
+        it('leaves the cover to open the full-screen player on what it shows by itself', () => {
+            const opened = [];
+            const ear = (ev) => opened.push(ev.detail);
+            window.addEventListener('np-expand', ear);
+            try {
+                view(state())._openPlayer();
+            } finally {
+                window.removeEventListener('np-expand', ear);
+            }
+            expect(opened).toEqual([{}]);
+        });
     });
 
     it('reads HQPlayer\'s queue too when the library names HQPlayer\'s handle', async () => {

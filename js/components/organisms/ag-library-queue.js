@@ -69,7 +69,9 @@ import { DragToReorderController, dragHandle } from '../../core/DragToReorderCon
 import { isLockedSource, openLicensePanel } from '../../license-tiers.js';
 import { LicenseController } from '../../core/LicenseController.js';
 import { PlayerChangeController, playingSignature } from '../../core/PlayerChangeController.js';
-import { NETWORK_SPEAKER_TYPES, playPauseIntent } from '../../player-utils.js';
+import {
+    NETWORK_SPEAKER_TYPES, TRANSITION_GUARD_MS, isNetworkSpeakerOutput, playPauseIntent,
+} from '../../player-utils.js';
 import '../atoms/ag-library-cover.js';
 import '../atoms/ag-pro-lock.js';
 import '../atoms/ag-source-badge.js';
@@ -82,14 +84,17 @@ const ALL_SOURCES = 'all';
  * What counts as a change for the queue view: what plays, and how the box's player goes
  * through its queue — in random order, or starting over after the last track — which
  * decides what the list shows and whether its handles move anything. Toggled in the
- * full-screen player, either would otherwise wait for the next track to show here.
+ * full-screen player, either would otherwise wait for the next track to show here. And
+ * whether the network speaker chosen answers: stopped, no source tells of it, and its
+ * play button follows (_playTarget).
  * @param {?object} state - A player state.
  * @returns {string}
  */
 export function queueSignature(state) {
     const modes = (state?.sources || []).filter(s => s?.protocol === 'mpd')
         .map(s => [Boolean(s.shuffle), Boolean(s.repeat)]);
-    return `${playingSignature(state)}|${JSON.stringify(modes)}`;
+    const answers = (state?.outputs || []).filter(isNetworkSpeakerOutput).map(o => Boolean(o.reachable));
+    return `${playingSignature(state)}|${JSON.stringify([modes, answers])}`;
 }
 
 /**
@@ -476,9 +481,25 @@ export class AgLibraryQueue extends LitElement {
     }
 
     /**
+     * What this queue's Play and Pause are sent to: the player that holds it
+     * (_playerEntry), or a network speaker stopped with its list — from its own remote,
+     * say. The state's `sources` list a speaker while it plays or is paused; its `outputs`
+     * always do, by its kind, which is its routing handle, and say STOPPED only of one
+     * that answers.
+     * @returns {?object} An entry of the state's `sources`, or `{control_id}` alone.
+     */
+    _playTarget() {
+        const entry = this._playerEntry();
+        if (entry || this._queue?.output !== 'renderer') return entry;
+        const speaker = this._follow.state?.outputs?.find(isNetworkSpeakerOutput);
+        return speaker?.transport_state === 'STOPPED' ? { control_id: speaker.type } : null;
+    }
+
+    /**
      * Whether the play/pause button shows the music playing: what a tap showed ahead of
-     * the box, until the box says what plays now; what the box says otherwise.
-     * @param {?object} entry - The player's entry (see _playerEntry).
+     * the box, until the box says what plays now or has had the time to (_togglePlay);
+     * what the box says otherwise.
+     * @param {?object} entry - What it is sent to (see _playTarget).
      * @returns {boolean}
      */
     _shownPlaying(entry) {
@@ -493,19 +514,25 @@ export class AgLibraryQueue extends LitElement {
      * The button turns at once, as the players' do, and holds until the box tells a
      * change: a state it sent before taking the tap tells none. Refused, it goes back to
      * what the box says — with the reason when it is the licence (403), silently when
-     * the device declined (503), as the players do.
+     * the device declined (503), as the players do. Taken and followed by no change, it
+     * goes back too, after as long as the players believe a tap: a network speaker can take
+     * a Play and play nothing — a track it cannot play —, which no state ever tells.
      * @returns {Promise<void>}
      */
     async _togglePlay() {
-        const entry = this._playerEntry();
+        const entry = this._playTarget();
         if (!entry || this._toggling) return;
         const action = playPauseIntent(this._shownPlaying(entry));
-        this._playPending = { playing: action === 'play', changes: this._follow.changes };
+        const pending = { playing: action === 'play', changes: this._follow.changes };
+        this._playPending = pending;
         this._toggling = true;
         try {
             const body = { action, source_id: entry.source_id };
             if (entry.control_id) body.control_id = entry.control_id;
             await apiPost('/player/control', body);
+            setTimeout(() => {
+                if (this._playPending === pending) this._playPending = null;
+            }, TRANSITION_GUARD_MS);
         } catch (e) {
             this._playPending = null;
             if (e?.status === 403 && e.detail) showToast('error', 'Playback blocked', e.detail);
@@ -536,7 +563,7 @@ export class AgLibraryQueue extends LitElement {
      * @returns {import('lit').TemplateResult}
      */
     _renderPlayPause() {
-        const entry = this._playerEntry();
+        const entry = this._playTarget();
         const playing = this._shownPlaying(entry);
         const busy = !entry || this._toggling;
         return html`
