@@ -1073,6 +1073,46 @@ describe('AgNowPlayingFullscreen — a live station has no progress to show', ()
     });
 });
 
+describe('AgNowPlayingFullscreen — Repeat and Shuffle where they act', () => {
+    /** Render the whole player for a state and return its transport controls' two flags. */
+    function offered(state) {
+        const el = Object.create(AgNowPlayingFullscreen.prototype);
+        for (const [name, value] of Object.entries({
+            _open: true, _state: state, _rendererActive: false, _nextTrack: null, _sources: [],
+        })) {
+            Object.defineProperty(el, name, { value, writable: true, configurable: true });
+        }
+        const host = document.createElement('div');
+        litRender(el.render(), host);
+        const controls = host.querySelector('ag-playback-controls');
+        return [controls.canRepeat, controls.canShuffle];
+    }
+    const CAST = { source_id: 'cast_renderer', playing: true, title: 'So What' };
+
+    it.each([
+        [false, false], [true, true], [true, false], [false, true],
+    ])('offers them as the core says: %s, %s', (canRepeat, canShuffle) => {
+        expect(offered({ ...CAST, can_repeat: canRepeat, can_shuffle: canShuffle }))
+            .toEqual([canRepeat, canShuffle]);
+    });
+
+    it.each([
+        ['before the first state', null],
+        ['told by nothing', CAST],
+    ])('greys neither %s', (_name, state) => {
+        expect(offered(state)).toEqual([true, true]);
+    });
+
+    it('carries them from the bar it is opened from', () => {
+        const el = Object.create(AgNowPlayingFullscreen.prototype);
+        Object.defineProperty(el, '_state', { value: null, writable: true, configurable: true });
+        el._seedStateFromItem({ ...CAST, can_repeat: false, can_shuffle: false });
+        expect(offered(el._state)).toEqual([false, false]);
+        el._seedStateFromItem(CAST);
+        expect(offered(el._state)).toEqual([true, true]);
+    });
+});
+
 import { forgetPositions } from '../molecules/ag-progress-bar.js';
 
 describe('AgNowPlayingFullscreen — its bar after Next, through a 0, reopened', () => {

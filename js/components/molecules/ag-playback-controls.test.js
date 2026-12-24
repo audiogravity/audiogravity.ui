@@ -10,21 +10,22 @@
  * 1. a track: the five buttons, Previous / Next greyed when unavailable
  * 2. a live broadcast played alone: the five buttons, all greyed but Play / Pause
  * 3. a live broadcast with entries behind it: the modes act on them, stay lit
- * 4. the row never changes, whatever plays
- * 5. the buttons still emit their action
+ * 4. a source that takes no Repeat or Shuffle: greyed, the rest untouched
+ * 5. the row never changes, whatever plays
+ * 6. the buttons still emit their action
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { readStylesheet, cssRuleBody, mediaBlock } from '../../test-utils.js';
 import './ag-playback-controls.js';
 
 /**
- * Mount the controls.
+ * Mount the controls, on a source that takes Repeat and Shuffle — the box's own player.
  * @param {object} props - Properties to set on them.
  * @returns {Promise<HTMLElement>}
  */
 async function controls(props) {
     const el = document.createElement('ag-playback-controls');
-    Object.assign(el, { playing: true, ...props });
+    Object.assign(el, { playing: true, canRepeat: true, canShuffle: true, ...props });
     document.body.appendChild(el);
     await el.updateComplete;
     return el;
@@ -116,9 +117,40 @@ describe('a live broadcast', () => {
     });
 });
 
+describe('a source that takes no Repeat or Shuffle', () => {
+    // A network speaker, Roon, HQPlayer, a phone over AirPlay: both were lit, and a tap
+    // did nothing at all — the core refused it, or the sender never heard of it.
+    it('greys both, and nothing else', async () => {
+        const el = await controls({ canNext: true, canPrev: true, canRepeat: false, canShuffle: false });
+        expect(shown(el)).toEqual([
+            ['Repeat', true], ['Previous', false], ['Pause', false],
+            ['Next', false], ['Shuffle', true],
+        ]);
+    });
+
+    it.each([
+        ['Repeat', { canRepeat: false }, [true, false]],
+        ['Shuffle', { canShuffle: false }, [false, true]],
+    ])('greys %s alone when it takes the other', async (_name, props, greyed) => {
+        const el = await controls({ canNext: true, canPrev: true, ...props });
+        const buttons = ['Repeat', 'Shuffle'].map((l) => el.querySelector(`[aria-label="${l}"]`));
+        expect(buttons.map((b) => b.disabled)).toEqual(greyed);
+    });
+
+    it('lights them once it does', async () => {
+        // An AirPlay sender says so a few seconds after it started.
+        const el = await controls({ canNext: true, canRepeat: false, canShuffle: false });
+        el.canRepeat = true;
+        el.canShuffle = true;
+        await el.updateComplete;
+        expect(shown(el).every(([label, greyed]) => greyed === (label === 'Previous'))).toBe(true);
+    });
+});
+
 describe('the row never changes, whatever plays', () => {
     it.each([
         ['a track', { canPrev: true, canNext: true }],
+        ['a network speaker', { canPrev: true, canNext: true, canRepeat: false, canShuffle: false }],
         ['the last track', { canPrev: true, canNext: false }],
         ['a station alone', { live: true }],
         ['a station with tracks behind', { live: true, canNext: true }],
@@ -157,8 +189,11 @@ describe('what the buttons send', () => {
         ]);
     });
 
-    it('sends nothing from a greyed button', async () => {
-        const el = await controls({ live: true });
+    it.each([
+        ['on a station alone', { live: true }],
+        ['where the source takes neither mode', { canRepeat: false, canShuffle: false }],
+    ])('sends nothing from a greyed button, %s', async (_name, props) => {
+        const el = await controls(props);
         const sent = [];
         el.addEventListener('playback-control', (e) => sent.push(e.detail));
         for (const label of ['Repeat', 'Previous', 'Next', 'Shuffle']) {
