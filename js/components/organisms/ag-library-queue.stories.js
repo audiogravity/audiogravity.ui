@@ -89,6 +89,12 @@ const HQPLAYER = { sources: [{
     playback_status: 'Playing',
 }] };
 
+/** A network speaker as the player state lists it once stopped: an output, no source. */
+const SPEAKER_STOPPED = { sources: [], outputs: [{
+    id: 'uuid:living-room', type: 'upnp_renderer', name: 'Living room', reachable: true, active: true,
+    transport_state: 'STOPPED',
+}] };
+
 /**
  * Mount the queue with a fixed state (no backend).
  * @param {Array<object>} items - Queue items (one flagged `is_current`).
@@ -165,6 +171,15 @@ export const OnHQPlayer = {
         SINGLE_ITEMS.map(i => ({ ...i, queue_id: null, origin: 'qobuz' })),
         undefined, HQPLAYER,
         { output: 'hqplayer', output_name: 'HQPlayer Embedded', known: true },
+    ),
+};
+
+/** A network speaker stopped from its own remote: its list stays, and Play goes on with it. */
+export const OnASpeakerStopped = {
+    render: () => mount(
+        SINGLE_ITEMS.map(i => ({ ...i, queue_id: null, origin: 'qobuz' })),
+        undefined, SPEAKER_STOPPED,
+        { output: 'renderer', output_name: 'Living room', known: true },
     ),
 };
 
