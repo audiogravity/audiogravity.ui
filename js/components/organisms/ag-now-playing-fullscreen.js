@@ -195,6 +195,10 @@ export class AgNowPlayingFullscreen extends LitElement {
             volume:           item.volume ?? null,
             repeat:           item.repeat ?? false,
             shuffle:          item.shuffle ?? false,
+            // Untold — here, or before any state — a mode keeps its button live: greyed is
+            // the core's word that it does nothing on what plays.
+            can_repeat:       item.can_repeat,
+            can_shuffle:      item.can_shuffle,
             can_next:         item.can_next ?? false,
             can_prev:         item.can_prev ?? false,
             can_seek:         item.can_seek ?? false,
@@ -1293,6 +1297,8 @@ export class AgNowPlayingFullscreen extends LitElement {
                                 ?can-prev=${s?.can_prev ?? false}
                                 ?repeat=${s?.repeat ?? false}
                                 ?shuffle=${s?.shuffle ?? false}
+                                ?can-repeat=${s?.can_repeat ?? true}
+                                ?can-shuffle=${s?.can_shuffle ?? true}
                                 ?live=${isLiveStream(s) && s?.playback_status !== 'Stopped'}
                                 @playback-control=${(e) => this._control(e.detail.action, e.detail.value)}
                             ></ag-playback-controls>

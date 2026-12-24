@@ -11,6 +11,9 @@
  * @attr {boolean} can-prev - Whether the previous action is available.
  * @attr {boolean} repeat   - Whether repeat mode is on.
  * @attr {boolean} shuffle  - Whether shuffle mode is on.
+ * @attr {boolean} can-repeat  - Whether repeat acts on what plays: greyed where it does
+ *                               not — a network speaker, Roon, HQPlayer, a phone.
+ * @attr {boolean} can-shuffle - Whether shuffle does.
  * @attr {boolean} live     - A live broadcast (see `isLiveStream()`), not stopped:
  *                            stopped, the skips are impossible whatever the queue
  *                            holds, so they no longer tell a station alone. Played
@@ -37,6 +40,8 @@ export class AgPlaybackControls extends LitElement {
         canPrev:  { type: Boolean, attribute: 'can-prev' },
         repeat:   { type: Boolean },
         shuffle:  { type: Boolean },
+        canRepeat:  { type: Boolean, attribute: 'can-repeat' },
+        canShuffle: { type: Boolean, attribute: 'can-shuffle' },
         live:     { type: Boolean },
     };
 
@@ -49,6 +54,8 @@ export class AgPlaybackControls extends LitElement {
         this.canPrev = false;
         this.repeat  = false;
         this.shuffle = false;
+        this.canRepeat  = false;
+        this.canShuffle = false;
         this.live    = false;
     }
 
@@ -58,12 +65,12 @@ export class AgPlaybackControls extends LitElement {
     }
 
     render() {
-        const { playing, canNext, canPrev, repeat, shuffle, live } = this;
+        const { playing, canNext, canPrev, repeat, shuffle, canRepeat, canShuffle, live } = this;
         // On a live broadcast, neither skip possible means nothing else in the queue.
         const alone = live && !canNext && !canPrev;
         return html`
             <div class="ag-pc-controls">
-                <button class="ag-pc-ctrl small ${repeat ? 'active' : ''}" ?disabled=${alone && !repeat}
+                <button class="ag-pc-ctrl small ${repeat ? 'active' : ''}" ?disabled=${!canRepeat || (alone && !repeat)}
                     @click=${() => this._emit('set_repeat', repeat ? 0 : 1)}
                     aria-label="Repeat">
                     <svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${iconRepeat}</svg>
@@ -85,7 +92,7 @@ export class AgPlaybackControls extends LitElement {
                     aria-label="Next">
                     <svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${iconUpNext}</svg>
                 </button>
-                <button class="ag-pc-ctrl small ${shuffle ? 'active' : ''}" ?disabled=${alone && !shuffle}
+                <button class="ag-pc-ctrl small ${shuffle ? 'active' : ''}" ?disabled=${!canShuffle || (alone && !shuffle)}
                     @click=${() => this._emit('set_shuffle', shuffle ? 0 : 1)}
                     aria-label="Shuffle">
                     <svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${iconShuffle}</svg>
