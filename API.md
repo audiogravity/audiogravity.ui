@@ -329,8 +329,9 @@ Roon is never diverted: a Roon zone is its own output chain. `action: "add"` goe
 a `play` goes and appends — to MPD, to HQPlayer's queue when it is the output, or to the
 end of the list AG plays on the selected network renderer — and never interrupts what
 plays. One exception: on a renderer that is not playing a list of AG's (nothing sent yet,
-or another app took it over), an `add` plays at once, as a `play` would. A UPnP stream is
-badged `origin: "upnp"`, a station `origin: "radio"`.
+the list played through, or another app took it over), an `add` plays at once, as a `play`
+would. A list stopped on the speaker itself is still there: what is added waits at its end.
+A UPnP stream is badged `origin: "upnp"`, a station `origin: "radio"`.
 
 **Starting playback on a network renderer stops the local output.** The renderer becomes
 the one device carrying the audio, so MPD is stopped before the push: a client will see
@@ -514,9 +515,10 @@ While the music goes out through HQPlayer or a network speaker, a track of the l
 there is played with `POST /library/queue/output/{position}/play?source_id=…&output=…`:
 **`position`** is the item's, **`output`** the queue's (`hqplayer` or `renderer`) — the
 output the list was read from. The tracks before it stay in the list, behind it. Answers
-`{ success: true }`. Open to a guest, as next and previous are. Refused with **409** when
-that list is no longer what plays — the music came back to the box or went to another
-output, or the list changed or ended: read the queue again; **403** for a streaming
+`{ success: true }`. Open to a guest, as next and previous are. On a Google Cast or AirPlay
+speaker a list that ended is still there, and plays again from that track. Refused with
+**409** when that list is no longer what plays — the music came back to the box or went to
+another output, or the list changed or is gone: read the queue again; **403** for a streaming
 service's track on a box without Pro; **503 carrying the reason** when HQPlayer or the
 speaker did not take it — busy with the previous tap, unreachable, or the entry refused
 (HQPlayer's list changed from its own remote: read the queue again); **422** for an
@@ -656,6 +658,14 @@ queue and change while a source plays or sits paused, so read them from every `P
   receiver cannot move within a track. On Roon, Roon's own word for the zone — `false` when Roon
   gives none; a `seek` there succeeds only once Roon confirms it, and `elapsed` follows Roon's
   position second by second while the zone plays.
+
+**`can_repeat` / `can_shuffle`** — on the item and on each `sources[]` entry: whether
+`set_repeat` and `set_shuffle` act on what plays. Show the button greyed where they do not.
+
+- `true` on the box's MPD, and on AirPlay when the sender lets both be set from the box — few
+  do, and it is known a few seconds after the music starts, in a further `state` event.
+- `false` on a network speaker, Roon, HQPlayer and any other AirPlay sender, and while nothing
+  plays. `repeat` and `shuffle` read `false` there too.
 
 **`live`** — on the item and on each `sources[]` entry: what plays is a live broadcast — no
 end to count down to, no position to seek to, and `play` after a pause reopens the stream
