@@ -286,6 +286,21 @@ export const TidalShelves = {
     }),
 };
 
+/**
+ * Tidal Shelves with the box's internet out: the strip is the only way into the shelf, so
+ * the grid says why it did not come, where it stood on "Loading…".
+ */
+export const TidalOutOfReach = {
+    render: () => mount('src_tidal', {
+        _filter: 'shelves', _tidalShelves: [], _category: '', _albums: [],
+        _error: 'Tidal could not be reached: check the box\'s internet connection, then try again.',
+    }),
+    play: standsOn((el) => {
+        expect(el.querySelector('.lib-empty').textContent).toMatch(/^Error: Tidal could not be reached/);
+        expect(el.textContent).not.toContain('Loading…');
+    }),
+};
+
 /** Tidal Playlists: its three surfaces on one strip — editors', account's, charts. */
 export const TidalPlaylists = {
     render: () => mount('src_tidal', { _filter: 'playlists', _playlistKind: 'charts' }),

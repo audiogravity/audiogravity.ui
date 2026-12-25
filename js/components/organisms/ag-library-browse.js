@@ -655,6 +655,29 @@ export class AgLibraryBrowse extends LitElement {
     }
 
     /**
+     * @private What a strip's list is asked with, for one that does not come to say why.
+     *
+     * The strip is the only way into its shelf: without its list there is nothing to
+     * choose, and the shelf stayed on "Loading…", or on "Choose a genre" with none
+     * offered, for as long as the service was out of reach. The reason is shown where the
+     * grid shows its own, unless the reader has moved on; Refresh asks again.
+     *
+     * @param {string} filter - The shelf that waits for the list.
+     * @param {() => boolean} [waits] - Says so more closely, on a shelf of several strips.
+     * @returns {{onFailure: (e: Error) => void}}
+     */
+    _orSayWhy(filter, waits = () => true) {
+        const source = this.sourceId;
+        return {
+            onFailure: (e) => {
+                if (this.sourceId === source && this._filter === filter && waits()) {
+                    this._error = e.message;
+                }
+            },
+        };
+    }
+
+    /**
      * @private Fill the genre tree of the source on screen; a failure leaves the strip
      * empty and retryable. Which source it came from is checked again on arrival, not
      * only when it was asked for: the two trees are different lists and a slow answer
@@ -662,15 +685,16 @@ export class AgLibraryBrowse extends LitElement {
      */
     async _loadGenres() {
         const source = this.sourceId;
-        const genres = await (this._isQobuz ? getQobuzGenres()
-            : this._isTidal ? getTidalGenres()
-                : getHraGenres());
+        const orSayWhy = this._orSayWhy(GENRES_FILTER);
+        const genres = await (this._isQobuz ? getQobuzGenres(orSayWhy)
+            : this._isTidal ? getTidalGenres(orSayWhy)
+                : getHraGenres(orSayWhy));
         if (this.sourceId === source) this._genres = genres;
     }
 
     /** @private Fill the Tidal shelf strip; a failure leaves it empty and retryable. */
     async _loadTidalShelves() {
-        const shelves = await getTidalShelves();
+        const shelves = await getTidalShelves(this._orSayWhy(TIDAL_SHELVES_PILL[0]));
         if (!this._isTidal) return;
         this._tidalShelves = shelves;
         this._openFirstEntry(TIDAL_SHELVES_PILL[0], '_category', this._shelfPills);
@@ -678,7 +702,7 @@ export class AgLibraryBrowse extends LitElement {
 
     /** @private Fill the Tidal Explore strip; a failure leaves it empty and retryable. */
     async _loadExplore() {
-        const entries = await getTidalExplore();
+        const entries = await getTidalExplore(this._orSayWhy(TIDAL_EXPLORE_PILL[0]));
         if (this._isTidal) this._explore = entries;
     }
 
@@ -689,19 +713,22 @@ export class AgLibraryBrowse extends LitElement {
      * The page is read on the tap rather than cached: there are dozens of them, each is
      * one small request, and a cache of the whole tree is a directory nobody asked for.
      *
+     * Read by `_load()`, as part of filling the grid: the grid then says it is loading, or
+     * why the page did not come, and a page the reader has left is asked for again when
+     * they come back to the shelf.
+     *
      * @param {string} path - A page path, or '' to go back to the list of entries.
      */
     async _openPage(path) {
         this._pageEntry = path;
         this._section = '';
-        if (!path) { this._page = null; this._pageLinks = []; this._load(); return; }
-        const page = await getTidalPage(path);
-        // The source, the shelf, or the choice can all have changed while the page was
-        // in flight. The shelf matters as much as the other two: without it, leaving
-        // Explore mid-flight still wrote the page and reloaded, blanking the grid the
-        // reader had moved to — the failure `_loadHraPlaylistGroups` documents.
-        if (!this._isTidal || this._filter !== TIDAL_EXPLORE_PILL[0]
-            || this._pageEntry !== path) return;
+        this._page = null;
+        if (!path) this._pageLinks = [];
+        await this._load();
+    }
+
+    /** @private Put an Explore page that has just been read on the strips. */
+    _showPage(page) {
         this._page = page;
         if (page.links.length) {
             // A page that leads on REPLACES the strip, and nothing under it is chosen
@@ -711,12 +738,11 @@ export class AgLibraryBrowse extends LitElement {
             this._pageEntry = '';
         }
         this._section = page.sections[0]?.title ?? '';
-        this._load();
     }
 
     /** @private Fill the Tidal mood strip; a failure leaves it empty and retryable. */
     async _loadTidalMoods() {
-        const moods = await getTidalMoods();
+        const moods = await getTidalMoods(this._orSayWhy(TIDAL_MOODS_PILL[0]));
         if (!this._isTidal) return;
         this._tidalMoods = moods;
         this._openFirstEntry(TIDAL_MOODS_PILL[0], '_mood', this._moodPills);
@@ -724,7 +750,7 @@ export class AgLibraryBrowse extends LitElement {
 
     /** @private Fill the Qobuz shelf strip; a failure leaves it empty and retryable. */
     async _loadQobuzShelves() {
-        const shelves = await getQobuzShelves();
+        const shelves = await getQobuzShelves(this._orSayWhy(QOBUZ_SHELVES_PILL[0]));
         // The source can have changed while the answer was in flight.
         if (!this._isQobuz) return;
         this._qobuzShelves = shelves;
@@ -744,7 +770,7 @@ export class AgLibraryBrowse extends LitElement {
 
     /** @private Fill the HRA label strip; a failure leaves it empty and retryable. */
     async _loadHraLabels() {
-        const labels = await getHraLabels();
+        const labels = await getHraLabels(this._orSayWhy(HRA_LABELS_PILL[0]));
         // The source can have changed while the answer was in flight.
         if (!this._isHighresaudio) return;
         this._hraLabels = labels;
@@ -756,7 +782,8 @@ export class AgLibraryBrowse extends LitElement {
      * @param {'genre'|'theme'} kind
      */
     async _loadHraPlaylistGroups(kind) {
-        const groups = await getHraPlaylistGroups(kind);
+        const groups = await getHraPlaylistGroups(kind, this._orSayWhy(
+            HRA_PLAYLISTS_PILL[0], () => this._playlistKind === kind));
         // A new object, not a mutated one: Lit compares by reference to decide whether
         // to re-render, so writing into the existing map would fill the strip in state
         // and leave the previous one on screen.
@@ -781,7 +808,7 @@ export class AgLibraryBrowse extends LitElement {
      * with nothing able to ask again. Refresh reloads, so Refresh now repairs it.
      */
     async _loadHraCategories() {
-        const cats = await getHraCategories();
+        const cats = await getHraCategories(this._orSayWhy(HRA_CATEGORIES_PILL[0]));
         // The source can have changed while the answer was in flight.
         if (!this._isHighresaudio) return;
         this._hraCategories = cats;
@@ -1076,6 +1103,14 @@ export class AgLibraryBrowse extends LitElement {
         // for the zone left is dropped by the token when it answers.
         if (needsRoonZone(this.sourceId, this.zoneId)) return;
         await loadWithState(this, async () => {
+            // The Explore page the strip stands on first, when it is not here yet: its
+            // sections are what the grid is filled from.
+            if (this._isTidal && this._filter === TIDAL_EXPLORE_PILL[0]
+                && this._pageEntry && !this._page) {
+                const opened = await getTidalPage(this._pageEntry);
+                if (token !== this._loadToken) return;
+                this._showPage(opened);
+            }
             const page = await this._fetchPage(0, refresh);
             if (token !== this._loadToken) return;   // superseded while we waited
             this._albums  = page;
@@ -2253,7 +2288,7 @@ export class AgLibraryBrowse extends LitElement {
         // chosen yet, so the album fetch answered [] without asking anyone — but
         // "No albums found" there is a false statement about a request still in
         // flight (review). It reads as Loading because that is what is happening;
-        // if the list never lands, the header's Refresh below is the way to retry.
+        // a list that does not come says why instead (_orSayWhy).
         const awaitingEntry =
             (this._filter === HRA_CATEGORIES_PILL[0] && !this._category)
             || (this._filter === HRA_LABELS_PILL[0] && !this._label)

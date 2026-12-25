@@ -258,6 +258,15 @@ export async function getSnapshot({ force = false } = {}) {
 }
 
 /**
+ * What a streaming source's lists are asked with.
+ *
+ * @typedef {object} ListOptions
+ * @property {boolean} [force] - Bypass the cache and refetch.
+ * @property {(e: Error) => void} [onFailure] - Told why the list did not come. The list
+ *   reads as empty all the same: this is for a screen with nothing else to show.
+ */
+
+/**
  * One of a streaming source's fixed lists: fetch it, or serve the cached one.
  *
  * Every caller goes through the same sanitising and the same catch, the one already
@@ -270,10 +279,10 @@ export async function getSnapshot({ force = false } = {}) {
  *
  * @param {{value: *, fetchedAt: number, inFlight: Promise|null}} entry - Cache slot.
  * @param {string} path - API path to fetch.
- * @param {{force?: boolean}} [opts]
+ * @param {ListOptions} [opts]
  * @returns {Promise<Array<object>>} the list, or [] on any failure
  */
-async function cachedList(entry, path, { force = false } = {}) {
+async function cachedList(entry, path, { force = false, onFailure } = {}) {
     if (!force && isFresh(entry, TTL_SOURCE_LISTS)) return entry.value;
     const inFlight = entry.inFlight ?? fetchInto(entry, path);
     return inFlight
@@ -282,7 +291,10 @@ async function cachedList(entry, path, { force = false } = {}) {
             if (!list.length) entry.value = null;
             return list;
         })
-        .catch(() => []);
+        .catch((e) => {
+            onFailure?.(e);
+            return [];
+        });
 }
 
 /**
@@ -294,12 +306,11 @@ async function cachedList(entry, path, { force = false } = {}) {
  * a failure the core cannot report as an error, and caching it would leave the bar
  * showing Favorites alone with nothing to retry it.
  *
- * @param {object} [opts]
- * @param {boolean} [opts.force] - Bypass the cache and refetch.
+ * @param {ListOptions} [opts]
  * @returns {Promise<Array<{title: string, label: string}>>} empty on any failure
  */
-export async function getHraCategories({ force = false } = {}) {
-    return cachedList(hraCategories, '/library/highresaudio-categories', { force });
+export async function getHraCategories(opts) {
+    return cachedList(hraCategories, '/library/highresaudio-categories', opts);
 }
 
 /**
@@ -310,12 +321,11 @@ export async function getHraCategories({ force = false } = {}) {
  * title alone does not identify a genre, since sub-genre titles repeat and some carry
  * the name of a top-level genre.
  *
- * @param {object} [opts]
- * @param {boolean} [opts.force] - Bypass the cache and refetch.
+ * @param {ListOptions} [opts]
  * @returns {Promise<Array<{title: string, path: string, subgenres: Array<object>}>>} empty on failure
  */
-export async function getHraGenres({ force = false } = {}) {
-    return cachedList(hraGenres, '/library/highresaudio-genres', { force });
+export async function getHraGenres(opts) {
+    return cachedList(hraGenres, '/library/highresaudio-genres', opts);
 }
 
 /**
@@ -325,12 +335,11 @@ export async function getHraGenres({ force = false } = {}) {
  * renders both. The list is a closed one the core holds rather than one Qobuz serves,
  * which is why it cannot simply be written here too: two copies would drift.
  *
- * @param {object} [opts]
- * @param {boolean} [opts.force] - Bypass the cache and refetch.
+ * @param {ListOptions} [opts]
  * @returns {Promise<Array<{title: string, label: string}>>} empty on any failure
  */
-export async function getQobuzShelves({ force = false } = {}) {
-    return cachedList(qobuzShelves, '/library/qobuz-shelves', { force });
+export async function getQobuzShelves(opts) {
+    return cachedList(qobuzShelves, '/library/qobuz-shelves', opts);
 }
 
 /**
@@ -340,12 +349,11 @@ export async function getQobuzShelves({ force = false } = {}) {
  * a numeric id, HRA's a title path — so round-trip it and display `title`; nothing may
  * parse it, and two genres publish one sub-genre or none at all.
  *
- * @param {object} [opts]
- * @param {boolean} [opts.force] - Bypass the cache and refetch.
+ * @param {ListOptions} [opts]
  * @returns {Promise<Array<{title: string, path: string, subgenres: Array<object>}>>} empty on failure
  */
-export async function getQobuzGenres({ force = false } = {}) {
-    return cachedList(qobuzGenres, '/library/qobuz-genres', { force });
+export async function getQobuzGenres(opts) {
+    return cachedList(qobuzGenres, '/library/qobuz-genres', opts);
 }
 
 /**
@@ -356,12 +364,11 @@ export async function getQobuzGenres({ force = false } = {}) {
  * shelves, Qobuz serves this list itself, in its own order, and the core keeps it so:
  * the title is the value `/library/qobuz-playlists` takes as `tag`.
  *
- * @param {object} [opts]
- * @param {boolean} [opts.force] - Bypass the cache and refetch.
+ * @param {ListOptions} [opts]
  * @returns {Promise<Array<{title: string, label: string}>>} empty on any failure
  */
-export async function getQobuzPlaylistTags({ force = false } = {}) {
-    return cachedList(qobuzPlaylistTags, '/library/qobuz-playlist-tags', { force });
+export async function getQobuzPlaylistTags(opts) {
+    return cachedList(qobuzPlaylistTags, '/library/qobuz-playlist-tags', opts);
 }
 
 /**
@@ -372,12 +379,11 @@ export async function getQobuzPlaylistTags({ force = false } = {}) {
  * asking rather than by reading Tidal's own `hasAlbums` flag — one shelf sets that flag
  * and answers 404, another clears it and holds 281 playlists.
  *
- * @param {object} [opts]
- * @param {boolean} [opts.force] - Bypass the cache and refetch.
+ * @param {ListOptions} [opts]
  * @returns {Promise<Array<{title: string, label: string}>>} empty on any failure
  */
-export async function getTidalShelves({ force = false } = {}) {
-    return cachedList(tidalShelves, '/library/tidal-shelves', { force });
+export async function getTidalShelves(opts) {
+    return cachedList(tidalShelves, '/library/tidal-shelves', opts);
 }
 
 /**
@@ -390,24 +396,22 @@ export async function getTidalShelves({ force = false } = {}) {
  * `path` is opaque here too — Tidal's slug differs from the name it shows (`Hiphop` is
  * displayed *Hip Hop / Rap*).
  *
- * @param {object} [opts]
- * @param {boolean} [opts.force] - Bypass the cache and refetch.
+ * @param {ListOptions} [opts]
  * @returns {Promise<Array<{title: string, path: string, subgenres: Array<object>}>>} empty on failure
  */
-export async function getTidalGenres({ force = false } = {}) {
-    return cachedList(tidalGenres, '/library/tidal-genres', { force });
+export async function getTidalGenres(opts) {
+    return cachedList(tidalGenres, '/library/tidal-genres', opts);
 }
 
 /**
  * Resolve Tidal's moods — the one shelf HIGHRESAUDIO has and Qobuz could not offer.
  * They hold playlists, never albums; the grid renders both the same way.
  *
- * @param {object} [opts]
- * @param {boolean} [opts.force] - Bypass the cache and refetch.
+ * @param {ListOptions} [opts]
  * @returns {Promise<Array<{title: string, label: string}>>} empty on any failure
  */
-export async function getTidalMoods({ force = false } = {}) {
-    return cachedList(tidalMoods, '/library/tidal-moods', { force });
+export async function getTidalMoods(opts) {
+    return cachedList(tidalMoods, '/library/tidal-moods', opts);
 }
 
 /**
@@ -415,12 +419,11 @@ export async function getTidalMoods({ force = false } = {}) {
  * decades, and New / Top / Videos / HiRes / Clean Content, flattened into one strip in
  * Tidal's order. Each `title` is a page path for {@link getTidalPage}.
  *
- * @param {object} [opts]
- * @param {boolean} [opts.force] - Bypass the cache and refetch.
+ * @param {ListOptions} [opts]
  * @returns {Promise<Array<{title: string, label: string}>>} empty on any failure
  */
-export async function getTidalExplore({ force = false } = {}) {
-    return cachedList(tidalExplore, '/library/tidal-explore', { force });
+export async function getTidalExplore(opts) {
+    return cachedList(tidalExplore, '/library/tidal-explore', opts);
 }
 
 /**
@@ -433,31 +436,27 @@ export async function getTidalExplore({ force = false } = {}) {
  *
  * @param {string} path - A page path from {@link getTidalExplore} or another page's links.
  * @returns {Promise<{title: string, links: Array<object>, sections: Array<object>}>}
- *   an empty page on any failure, so a caller that did not await it cannot throw.
+ * @throws {Error} The page did not come. Unlike the lists above, which read as empty: an
+ *   empty page is one with nothing to choose, and it is not what happened.
  */
 export async function getTidalPage(path) {
-    try {
-        const page = await apiGet(`/library/tidal-page?path=${encodeURIComponent(path)}`);
-        return {
-            title: page?.title ?? '',
-            links: Array.isArray(page?.links) ? page.links : [],
-            sections: Array.isArray(page?.sections) ? page.sections : [],
-        };
-    } catch {
-        return { title: '', links: [], sections: [] };
-    }
+    const page = await apiGet(`/library/tidal-page?path=${encodeURIComponent(path)}`);
+    return {
+        title: page?.title ?? '',
+        links: Array.isArray(page?.links) ? page.links : [],
+        sections: Array.isArray(page?.sections) ? page.sections : [],
+    };
 }
 
 /**
  * Resolve the record labels HIGHRESAUDIO publishes — one pill each under the Labels
  * shelf. Same `{title, label}` shape and same rules as {@link getHraCategories}.
  *
- * @param {object} [opts]
- * @param {boolean} [opts.force] - Bypass the cache and refetch.
+ * @param {ListOptions} [opts]
  * @returns {Promise<Array<{title: string, label: string}>>} empty on any failure
  */
-export async function getHraLabels({ force = false } = {}) {
-    return cachedList(hraLabels, '/library/highresaudio-labels', { force });
+export async function getHraLabels(opts) {
+    return cachedList(hraLabels, '/library/highresaudio-labels', opts);
 }
 
 /**
@@ -468,15 +467,14 @@ export async function getHraLabels({ force = false } = {}) {
  * such field. Same `{title, label}` shape as the categories.
  *
  * @param {'genre'|'theme'} kind - Which grouping to list.
- * @param {object} [opts]
- * @param {boolean} [opts.force] - Bypass the cache and refetch.
+ * @param {ListOptions} [opts]
  * @returns {Promise<Array<{title: string, label: string}>>} empty on failure or an
  *   unknown kind
  */
-export async function getHraPlaylistGroups(kind, { force = false } = {}) {
+export async function getHraPlaylistGroups(kind, opts) {
     const entry = hraPlaylistGroups[kind];
     if (!entry) return [];
-    return cachedList(entry, `/library/highresaudio-playlist-groups?type=${kind}`, { force });
+    return cachedList(entry, `/library/highresaudio-playlist-groups?type=${kind}`, opts);
 }
 
 /**
