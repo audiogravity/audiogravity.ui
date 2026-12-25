@@ -24,8 +24,8 @@ const latestLoad = new WeakMap();
  * call has been made for the same host. Checked where the answer comes back, it
  * keeps an older answer arriving last from writing over a newer one (the queue).
  *
- * BACKLOG: the Roon and UPnP browsers do not check it, and Browse and Search keep
- * tokens of their own. See audiogravity.ops/BACKLOG.md.
+ * Browse and Search keep tokens of their own instead: a wait that comes before the read, a
+ * search let go with none after it, are no later call here.
  *
  * `_loading` says a read is out, not that there is nothing to show: a view that
  * already shows a list keeps it on screen while the list is read again, and puts

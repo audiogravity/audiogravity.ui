@@ -58,6 +58,27 @@ export function restoreScreen() {
 }
 
 /**
+ * Stand in for IntersectionObserver, which jsdom lacks. Undone by `vi.unstubAllGlobals()`.
+ *
+ * @returns {Array<{options: object, observed: Element[], disconnected: boolean,
+ *   fire: (isIntersecting?: boolean) => void}>} Every observer created from then on, newest
+ *   last. `fire()` brings what it observes into reach, `fire(false)` takes it out.
+ */
+export function stubIntersectionObserver() {
+    const observers = [];
+    vi.stubGlobal('IntersectionObserver', class {
+        constructor(callback, options) {
+            Object.assign(this, { callback, options, observed: [], disconnected: false });
+            observers.push(this);
+        }
+        observe(el) { this.observed.push(el); }
+        disconnect() { this.disconnected = true; }
+        fire(isIntersecting = true) { this.callback([{ isIntersecting }]); }
+    });
+    return observers;
+}
+
+/**
  * Read one of the app's stylesheets as text, for a guard jsdom cannot give: it lays
  * nothing out, so a layout contract is read out of the stylesheet itself.
  *

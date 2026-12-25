@@ -134,6 +134,14 @@ describe('ag-library-browse — artist drill-down', () => {
         expect(apiGetMock.mock.calls[0][0]).toContain('artist_id=Miles+Davis');
     });
 
+    it('_fetchPage asks a Roon artist\'s albums through the zone, by the id the search gave', async () => {
+        apiGetMock.mockResolvedValue([]);
+        await makeEl({ sourceId: 'src_roon', zoneId: 'z-box', artistId: '3d:AC/DC & co' })._fetchPage(50);
+        const asked = new URL(apiGetMock.mock.calls[0][0], 'http://box').searchParams;
+        expect(Object.fromEntries(asked)).toEqual({
+            source_id: 'src_roon', artist_id: '3d:AC/DC & co', offset: '50', limit: '50', zone_id: 'z-box' });
+    });
+
     it('_sectionLabel shows "Albums by <name>" in artist mode', () => {
         expect(makeEl({ artistId: 'Miles Davis', artistName: 'Miles Davis' })._sectionLabel)
             .toBe('Albums by Miles Davis');
@@ -149,6 +157,7 @@ describe('ag-library-browse — artist drill-down', () => {
         ['albums of their own', 'src_mpd', [{ artist: 'Bill Evans' }], 'by'],
         ['one of their own among others', 'src_mpd', [{ artist: 'Various' }, { artist: 'Bill Evans' }], 'by'],
         ['no album', 'src_mpd', [], 'by'],
+        ['records Roon signs with others too', 'src_roon', [{ artist: 'Tony Bennett, Bill Evans' }], 'with'],
         // A service answers an artist's own albums, whatever spelling it signs them with.
         ['a service\'s spelling of the name', 'src_qobuz', [{ artist: 'Bill Evans Trio' }], 'by'],
     ])('_sectionLabel over %s', (_what, sourceId, _albums, word) => {
@@ -2923,6 +2932,16 @@ describe('ag-library-browse — Roon goes through a zone', () => {
     };
 
     beforeEach(() => apiGetMock.mockReset().mockResolvedValue([]));
+
+    it('names the album it plays or adds: its id dies when Roon opens the list again', () => {
+        const album = { id: '57:5', title: 'Fantaisie militaire', artist: 'Alain Bashung' };
+        for (const action of ['play', 'add']) {
+            expect(stubbed()._albumOpts(album, action)).toMatchObject({
+                itemId: '57:5', itemTitle: album.title, artistId: album.artist, hierarchy: 'browse', action });
+        }
+        // Elsewhere the id says it all, and the core refuses a title past 512 characters.
+        expect(stubbed({ sourceId: 'src_qobuz' })._albumOpts(album, 'play')).not.toHaveProperty('itemTitle');
+    });
 
     it('another zone picked for Roon reloads the grid', async () => {
         const el = stubbed();

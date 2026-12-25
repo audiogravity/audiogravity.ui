@@ -1432,6 +1432,10 @@ export class AgLibraryBrowse extends LitElement {
             action,
             artistId:  album.artist,
             hierarchy: 'browse',
+            // An album's id at Roon dies when its list is opened again, by another screen
+            // for one: the core then finds the album by its title, its artist and the cover
+            // the id bears.
+            ...(this._isRoon ? { itemTitle: album.title } : {}),
         };
     }
 

@@ -4,24 +4,11 @@
  * is observed and lets a test bring the sentinel into view.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { stubIntersectionObserver } from '../test-utils.js';
 import { InfiniteScrollController } from './InfiniteScrollController.js';
 
 /** Every IntersectionObserver created, newest last. */
 let observers;
-
-class FakeIntersectionObserver {
-    constructor(callback, options) {
-        this.callback = callback;
-        this.options = options;
-        this.observed = [];
-        this.disconnected = false;
-        observers.push(this);
-    }
-    observe(el) { this.observed.push(el); }
-    disconnect() { this.disconnected = true; }
-    /** Bring the observed sentinel into reach, or take it out. */
-    fire(isIntersecting) { this.callback([{ isIntersecting }]); }
-}
 
 /**
  * A host holding (or not) a sentinel, with the controller hooks Lit would call.
@@ -44,8 +31,7 @@ function makeHost(withSentinel = true) {
 }
 
 beforeEach(() => {
-    observers = [];
-    vi.stubGlobal('IntersectionObserver', FakeIntersectionObserver);
+    observers = stubIntersectionObserver();
 });
 
 afterEach(() => {

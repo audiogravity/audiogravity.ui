@@ -67,6 +67,21 @@ const el = (over = {}) => Object.assign(Object.create(AgLibrarySearch.prototype)
 
 const lastUrl = () => apiGetMock.mock.calls.at(-1)?.[0] ?? '';
 
+describe('ag-library-search — what a result is asked for by', () => {
+    it('sends the words that found it, not those typed since', async () => {
+        const { queueItem, playWithFeedback, queueWithFeedback } = await import('../../library-api.js');
+        playWithFeedback.mockImplementation(async (send) => { await send(); return true; });
+        queueWithFeedback.mockImplementation(async (send) => { await send(); });
+        const host = el({ sourceId: 'src_roon', zoneId: 'z-box', dispatchEvent: vi.fn(),
+                          _query: 'suzanne vega', _results: { query: 'suzanne' } });
+        await host._play('61:3', 'track', 'Alain Bashung', 'Suzanne');
+        await host._addToQueue('61:3', 'track', 'Alain Bashung', 'Suzanne');
+        expect(queueItem.mock.calls.map(([sent]) => [sent.action, sent.searchQuery, sent.itemTitle, sent.hierarchy]))
+            .toEqual([['play', 'suzanne', 'Suzanne', 'search'], ['add', 'suzanne', 'Suzanne', 'search']]);
+        for (const mock of [queueItem, playWithFeedback, queueWithFeedback]) mock.mockReset();
+    });
+});
+
 describe('ag-library-search — where a HIGHRESAUDIO search goes', () => {
     beforeEach(() => apiGetMock.mockReset().mockResolvedValue([]));
 
@@ -633,17 +648,22 @@ describe('ag-library-search — Roon is searched through a zone', () => {
     // The value bound to a row's @row-click: its drill-down, or null when the row is inert.
     const rowClick = (tpl) => tpl.values[tpl.strings.findIndex(s => s.trimEnd().endsWith('@row-click='))];
 
-    it.each(['src_roon', 'src_mono-sgen'])('%s: an artist found stays inert, under either id', (sourceId) => {
-        // Roon's search keys are its session's: drilled on the browse, they opened a wrong node.
-        const tpl = el({ sourceId, zoneId: 'z-box' })._renderRow({ id: 'a1', name: 'Queen' }, 'artist');
+    // Roon's was inert, under either of its ids: it was the one source where tapping an
+    // artist did nothing.
+    it.each(['src_roon', 'src_mono-sgen', 'src_mpd'])('%s: an artist found opens their albums', (sourceId) => {
+        const host = el({ sourceId, zoneId: 'z-box' });
+        host.dispatchEvent = vi.fn();
+        rowClick(host._renderRow({ id: '3d:Queen', name: 'Queen' }, 'artist'))();
 
-        expect(rowClick(tpl)).toBeNull();
+        const [event] = host.dispatchEvent.mock.calls[0];
+        expect(event.type).toBe('lib-open-artist');
+        expect(event.detail).toEqual({ artistId: '3d:Queen', artistName: 'Queen' });
     });
 
-    it('an artist found in the library opens its albums', () => {
-        const tpl = el({ sourceId: 'src_mpd' })._renderRow({ id: 'a1', name: 'Queen' }, 'artist');
+    it('an artist found on a media server stays inert: it lists no albums by artist', () => {
+        const tpl = el({ sourceId: 'upnp:uuid:1' })._renderRow({ id: 'a1', name: 'Queen' }, 'artist');
 
-        expect(rowClick(tpl)).toBeTypeOf('function');
+        expect(rowClick(tpl)).toBeNull();
     });
 
     it('a search still out when the zone goes is dropped when it answers', async () => {

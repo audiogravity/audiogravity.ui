@@ -956,10 +956,9 @@ export class AgLibraryPage extends LitElement {
      * @param {CustomEvent} e - detail: { artistId, artistName }
      */
     _onOpenArtist(e) {
-        // UPnP has no artist-albums endpoint and Roon search item_keys aren't
-        // navigable on the browse hierarchy — never enter the artist view for
-        // them (defensive; the search also keeps those rows inert).
-        if (this._isUpnp(this._sourceId) || this._isRoon(this._sourceId)) return;
+        // UPnP has no artist-albums endpoint: never enter the artist view for it
+        // (defensive; the search also keeps those rows inert).
+        if (this._isUpnp(this._sourceId)) return;
         this._pendingSource = null;
         this._artistId   = e.detail?.artistId ?? '';
         this._artistName = e.detail?.artistName ?? '';
@@ -1581,6 +1580,7 @@ export class AgLibraryPage extends LitElement {
                             <ag-library-roon-browser
                                 source-id=${_sourceId}
                                 zone-id=${_zoneId}
+                                ?visible=${isRoonBrow}
                                 @lib-open-np=${() => window.dispatchEvent(new CustomEvent('np-expand'))}
                                 @lib-roon-back=${() => this._navigate('browse')}
                             ></ag-library-roon-browser>

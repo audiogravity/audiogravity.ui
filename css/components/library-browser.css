@@ -150,7 +150,7 @@
 }
 
 /* "Show more", once a long level has listed the rows that load on their own
-   (ag-library-upnp-browser, AUTO_LOAD_ROWS): further pages come on a tap. */
+   (PagedRowsController, AUTO_LOAD_ROWS): further pages come on a tap. */
 .lib-browser-more {
     display: flex;
     justify-content: center;

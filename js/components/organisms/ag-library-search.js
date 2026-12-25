@@ -292,6 +292,7 @@ export class AgLibrarySearch extends LitElement {
                 // The criteria are named after the parameters the core takes, so the
                 // request is the form itself minus what is unset — nothing to keep in
                 // step when a criterion is added or dropped.
+                // BACKLOG: 50 results and nothing past them — audiogravity.ops/BACKLOG.md (🔎).
                 const params = new URLSearchParams({ limit: '50' });
                 if (q) params.set('q', q);
                 for (const [key, value] of Object.entries(this._hraFilters)) {
@@ -324,6 +325,11 @@ export class AgLibrarySearch extends LitElement {
         }
     }
 
+    /**
+     * What a play or a "+" on a result sends. The words are those that found it, not what
+     * the box holds by now: Roon is searched again with them when it has closed the list
+     * the result was in.
+     */
     _itemOpts(itemId, itemType, artistId, itemTitle, action) {
         return {
             sourceId:    this.sourceId,
@@ -333,7 +339,7 @@ export class AgLibrarySearch extends LitElement {
             action,
             artistId,
             hierarchy:   'search',
-            searchQuery: this._query,
+            searchQuery: this._results?.query,
             itemTitle,
         };
     }
@@ -362,13 +368,9 @@ export class AgLibrarySearch extends LitElement {
         // reject: only track / album / playlist are queueable). No add action.
         if (type === 'artist') {
             // Drill-down resolves albums via /library/albums?artist_id=…, which is
-            // unsupported for UPnP/DLNA (ContentDirectory-only) and unreliable for
-            // Roon (its search item_keys are session-scoped and can't be navigated
-            // on the browse hierarchy — use the dedicated Roon browser instead).
-            // For those sources the artist row stays inert rather than opening a
-            // dead-end / wrong-node view. BACKLOG: proper Roon search drill-down.
-            const src = this.sourceId ?? '';
-            const drillable = !src.startsWith('upnp:') && !ROON_IDS.has(src);
+            // unsupported for UPnP/DLNA (ContentDirectory-only): the artist row stays
+            // inert there rather than opening a dead end.
+            const drillable = !(this.sourceId ?? '').startsWith('upnp:');
             return html`
                 <ag-library-list-row
                     cover=${coverUrl(item.cover_token)}

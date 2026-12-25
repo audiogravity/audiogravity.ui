@@ -300,9 +300,14 @@ export function upnpPlay({ sourceId, res, title, artUri, duration, serverName, a
  * Execute a Roon browse action (Play Now, Add to Queue, …) by item_key.
  * @param {string} zoneId
  * @param {string} itemKey
+ * @param {string} session - The browser it was listed in, by the name it gave (`session` of
+ *   GET /library/roon-browse).
+ * @param {number} level - How deep the list it is in is.
+ * @returns {Promise<{list: object|null}>} `list`: the one Roon goes back to, as
+ *   GET /library/roon-browse gives it — it closes the menu of an action it has run.
  */
-export function roonAction(zoneId, itemKey) {
-    const params = new URLSearchParams({ zone_id: zoneId, item_key: itemKey });
+export function roonAction(zoneId, itemKey, session, level) {
+    const params = new URLSearchParams({ zone_id: zoneId, item_key: itemKey, session, level: String(level) });
     return apiPost(`/library/roon-action?${params}`, {});
 }
 
