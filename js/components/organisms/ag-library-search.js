@@ -98,6 +98,19 @@ export class AgLibrarySearch extends LitElement {
         return this._isHighresaudio && !this.isEmptyHraFilters;
     }
 
+    willUpdate(changed) {
+        // Another source, wherever it was picked — the Sources tab, the banner, a zone in
+        // the Outputs tab: the rows found in the one left stood under its name, and a tap
+        // asked it for an album it does not have — the local library emptied the queue for
+        // nothing. Not on arrival, when there is none to leave; nor between Roon's two
+        // names, a zone picked under the other one having its search asked again (updated).
+        const left = changed.get('sourceId');
+        if (left && !(ROON_IDS.has(left) && ROON_IDS.has(this.sourceId))) {
+            this._query = '';
+            this._clear();
+        }
+    }
+
     updated(changed) {
         // The filter row is rendered for HIGHRESAUDIO only, so leaving the source
         // destroys it and coming back builds an empty one. Its values must go with it:
@@ -159,7 +172,7 @@ export class AgLibrarySearch extends LitElement {
         // first and be overwritten by it.
         clearTimeout(this._debounce);
         if (this._query.trim() || this._hasHraFilters) this._search();
-        else this._results = null;   // cleared with an empty box: nothing left to show
+        else this._clear();   // cleared with an empty box: nothing left to show
     }
 
     _onInput(e) {
@@ -167,7 +180,7 @@ export class AgLibrarySearch extends LitElement {
         clearTimeout(this._debounce);
         // Emptying the box does not empty the screen when the advanced form is set:
         // its criteria are a search on their own, and that is the one still standing.
-        if (!this._query.trim() && !this._hraNarrowed) { this._results = null; this._error = ''; return; }
+        if (!this._query.trim() && !this._hraNarrowed) { this._clear(); return; }
         this._debounce = setTimeout(() => this._search(), 400);
     }
 
@@ -185,7 +198,19 @@ export class AgLibrarySearch extends LitElement {
         this._query = '';
         clearTimeout(this._debounce);
         if (this._hasHraFilters) this._search();
-        else this._results = null;
+        else this._clear();
+    }
+
+    /**
+     * @private Nothing is asked any more: neither rows nor a reason stand for it, and what
+     * is on its way — typed and not sent yet, sent and not answered — is let go.
+     */
+    _clear() {
+        clearTimeout(this._debounce);
+        ++this._searchToken;
+        this._results = null;
+        this._error   = '';
+        this._loading = false;
     }
 
     /** Return the group key of the currently active source. */
@@ -206,8 +231,8 @@ export class AgLibrarySearch extends LitElement {
             openLicensePanel(this.license);
             return;
         }
-        this._query   = '';
-        this._results = null;
+        this._query = '';
+        this._clear();
         this.dispatchEvent(new CustomEvent('lib-source-change', {
             detail: { sourceId: src.id, zoneId: '', location: src.location ?? '', serverName: src.label },
             bubbles: true,
@@ -225,10 +250,10 @@ export class AgLibrarySearch extends LitElement {
             // An order with nothing to arrange: HRA answers with an empty list, so
             // this says why instead of showing "no results" for a search that never
             // had a chance — and instead of spending its slowest call to learn it.
-            this._results = null;
-            this._error = this._hasHraFilters
-                ? 'An order arranges results — add something to search for.'
-                : '';
+            this._clear();
+            if (this._hasHraFilters) {
+                this._error = 'An order arranges results — add something to search for.';
+            }
             return;
         }
         this._error = '';
@@ -236,7 +261,7 @@ export class AgLibrarySearch extends LitElement {
         // search answers NO SUBSCRIPTION for this account on every query, so
         // running it would only dress the same fact as an error.
         if (this._isHighresaudio && !this._hraSubscribed) {
-            this._results = null;
+            this._clear();
             this._error = 'This HIGHRESAUDIO account has no streaming subscription, and '
                         + 'search covers the catalogue. Its purchases are in the browse, '
                         + 'under Vault.';
@@ -246,8 +271,7 @@ export class AgLibrarySearch extends LitElement {
         // "zone_id required for Roon". A search still out for the zone left is dropped
         // when it answers — it no longer answers what is asked.
         if (needsRoonZone(this.sourceId, this.zoneId)) {
-            ++this._searchToken;
-            this._results = null;
+            this._clear();
             this._error = ROON_ZONE_NEEDED;
             return;
         }
@@ -255,6 +279,10 @@ export class AgLibrarySearch extends LitElement {
         // A slow filtered search (HRA takes tens of seconds on a cold one) can resolve
         // after a later, faster one. The token is checked where the answer comes back.
         const token = ++this._searchToken;
+        // Let go meanwhile, it has nobody to say why to: a failure is dropped as an answer is.
+        const ask = (path) => apiGet(path).catch((e) => {
+            if (token === this._searchToken) throw e;
+        });
         await loadWithState(this, async () => {
             // Filtered, the search goes to HRA's own advanced endpoint, which answers
             // with albums only — so the artist and track sections are absent rather
@@ -269,7 +297,7 @@ export class AgLibrarySearch extends LitElement {
                 for (const [key, value] of Object.entries(this._hraFilters)) {
                     if (value) params.set(key, value);
                 }
-                const albums = await apiGet(`/library/highresaudio-search?${params}`);
+                const albums = await ask(`/library/highresaudio-search?${params}`);
                 if (token !== this._searchToken) return;   // superseded while we waited
                 this._results = { query: q, source_id: this.sourceId, artists: [], albums, tracks: [] };
                 return;
@@ -282,10 +310,13 @@ export class AgLibrarySearch extends LitElement {
             if (this.zoneId) params.set('zone_id', this.zoneId);
             const loc = this._location();
             if (loc) params.set('location', loc);
-            const results = await apiGet(`/library/search?${params}`);
+            const results = await ask(`/library/search?${params}`);
             if (token !== this._searchToken) return;
             this._results = results;
         });
+        // Nothing answers what was asked: the rows of the search before it would pass for
+        // its own, under the reason it failed.
+        if (this._error) this._results = null;
         // Same guard as the browse: a known purchases-only account's ★ request is
         // refused upstream and never cached, so it would repeat on every search.
         if (this._isStreaming && !(this._isHighresaudio && !this._hraSubscribed)) {
