@@ -142,6 +142,21 @@ export const LocalLibraryRefreshing = {
     }),
 };
 
+/**
+ * An artist opened from the search who has no album of their own: the albums they play
+ * on, each under the name it is filed under, and a title that does not credit them.
+ */
+export const LocalLibraryGuest = {
+    render: () => mount('src_mpd', {
+        artistId: 'Bill Evans', artistName: 'Bill Evans', _albums: ALBUMS.slice(0, 1),
+    }),
+    play: standsOn((el) => {
+        expect(el.querySelector('.lib-sh-t').textContent).toBe('Albums with Bill Evans');
+        expect(el.querySelectorAll('ag-library-cover').length).toBe(1);
+        expect(el.querySelector('.lib-pill').textContent).toBe('← Back');
+    }),
+};
+
 /** Streaming source (Qobuz): the five shelves, and favorite stars on the grid. */
 export const Streaming = { render: () => mount('src_qobuz') };
 

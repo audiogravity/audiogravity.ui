@@ -1688,7 +1688,13 @@ export class AgLibraryBrowse extends LitElement {
 
     /** @private Section header label based on the active streaming pill (or artist). */
     get _sectionLabel() {
-        if (this.artistId) return `Albums by ${this.artistName || 'artist'}`;
+        if (this.artistId) {
+            // The local library shows an artist who has no album the albums they play on,
+            // each under the name it is filed under: "by" would credit them with those.
+            const playsOn = !this._isStreaming && this._albums.length > 0
+                && !this._albums.some((a) => a.artist === this.artistName);
+            return `Albums ${playsOn ? 'with' : 'by'} ${this.artistName || 'artist'}`;
+        }
         if (!this._isStreaming) return 'Albums';
         // Which of the two trees is on screen, rather than the bare word "Playlists"
         // that the pill already shows just above. HIGHRESAUDIO only: Qobuz and Tidal

@@ -142,6 +142,19 @@ describe('ag-library-browse — artist drill-down', () => {
     it('_sectionLabel falls back to "artist" when the name is missing', () => {
         expect(makeEl({ artistId: 'x', artistName: '' })._sectionLabel).toBe('Albums by artist');
     });
+
+    // The local library shows a guest the albums they play on (core: mpd_albums).
+    it.each([
+        ['someone else\'s albums', 'src_mpd', [{ artist: 'Miles Davis' }, { artist: 'Various' }], 'with'],
+        ['albums of their own', 'src_mpd', [{ artist: 'Bill Evans' }], 'by'],
+        ['one of their own among others', 'src_mpd', [{ artist: 'Various' }, { artist: 'Bill Evans' }], 'by'],
+        ['no album', 'src_mpd', [], 'by'],
+        // A service answers an artist's own albums, whatever spelling it signs them with.
+        ['a service\'s spelling of the name', 'src_qobuz', [{ artist: 'Bill Evans Trio' }], 'by'],
+    ])('_sectionLabel over %s', (_what, sourceId, _albums, word) => {
+        expect(makeEl({ sourceId, artistId: 'Bill Evans', artistName: 'Bill Evans', _albums })._sectionLabel)
+            .toBe(`Albums ${word} Bill Evans`);
+    });
 });
 
 describe('ag-library-browse — HIGHRESAUDIO category pills', () => {
