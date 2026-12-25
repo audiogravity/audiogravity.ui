@@ -5,7 +5,7 @@
  * instance. Artist mode must bypass the per-source pill routing and hit
  * /library/albums?artist_id=… for every source.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 vi.mock('lit', () => ({
     LitElement: class {},
@@ -141,6 +141,19 @@ describe('ag-library-browse — artist drill-down', () => {
 
     it('_sectionLabel falls back to "artist" when the name is missing', () => {
         expect(makeEl({ artistId: 'x', artistName: '' })._sectionLabel).toBe('Albums by artist');
+    });
+
+    // The local library shows a guest the albums they play on (core: mpd_albums).
+    it.each([
+        ['someone else\'s albums', 'src_mpd', [{ artist: 'Miles Davis' }, { artist: 'Various' }], 'with'],
+        ['albums of their own', 'src_mpd', [{ artist: 'Bill Evans' }], 'by'],
+        ['one of their own among others', 'src_mpd', [{ artist: 'Various' }, { artist: 'Bill Evans' }], 'by'],
+        ['no album', 'src_mpd', [], 'by'],
+        // A service answers an artist's own albums, whatever spelling it signs them with.
+        ['a service\'s spelling of the name', 'src_qobuz', [{ artist: 'Bill Evans Trio' }], 'by'],
+    ])('_sectionLabel over %s', (_what, sourceId, _albums, word) => {
+        expect(makeEl({ sourceId, artistId: 'Bill Evans', artistName: 'Bill Evans', _albums })._sectionLabel)
+            .toBe(`Albums ${word} Bill Evans`);
     });
 });
 
@@ -969,7 +982,7 @@ describe('ag-library-browse — playlists by genre and by theme', () => {
             _load: vi.fn(),
         });
         it_._setPlaylistKind('genre');
-        expect(getHraPlaylistGroupsMock).toHaveBeenCalledWith('genre');
+        expect(getHraPlaylistGroupsMock.mock.calls.map(([kind]) => kind)).toEqual(['genre']);
         await it_._loadHraPlaylistGroups('genre');
         expect(it_._playlistGroup).toBe('Jazz');
     });
@@ -1835,41 +1848,6 @@ describe('ag-library-browse — Tidal Explore', () => {
         expect(el._sectionLabel).toBe('HiRes · Classic Albums');
     });
 
-    it('opens a page on its first section', async () => {
-        getTidalPageMock.mockResolvedValue(HIRES);
-        const el = xEl();
-        el._load = vi.fn();
-        await el._openPage('pages/hires');
-        expect(el._page.title).toBe('HiRes');
-        expect(el._section).toBe(HIRES.sections[0].title);
-        expect(el._load).toHaveBeenCalled();
-    });
-
-    it('goes back to the entries without asking the core again', async () => {
-        const el = xEl({ _pageEntry: 'pages/hires', _page: HIRES, _section: 'x' });
-        el._load = vi.fn();
-        await el._openPage('');
-        expect(el._page).toBe(null);
-        expect(el._section).toBe('');
-        expect(getTidalPageMock).not.toHaveBeenCalled();
-    });
-
-    it('drops a page that lands after the reader left the shelf', async () => {
-        // The shelf matters as much as the source: without this, leaving Explore
-        // mid-flight still wrote the page and reloaded, blanking the grid the reader
-        // had just moved to.
-        let resolve;
-        getTidalPageMock.mockReturnValue(new Promise((r) => { resolve = r; }));
-        const el = xEl();
-        el._load = vi.fn();
-        const pending = el._openPage('pages/hires');
-        el._filter = 'genres';
-        resolve(HIRES);
-        await pending;
-        expect(el._page).toBe(null);
-        expect(el._load).not.toHaveBeenCalled();
-    });
-
     it('keeps the level when a linked page is opened', () => {
         // Record Labels → Def Jam: Def Jam has sections and no links, and deriving the
         // strip from the open page snapped the reader back to the 42 root entries with
@@ -1912,17 +1890,270 @@ describe('ag-library-browse — Tidal Explore', () => {
         expect(el._showsPlaylists).toBe(true);
         expect(el._albumOpts({ id: 'uuid-2' }, 'play').itemType).toBe('playlist');
     });
+});
 
-    it('drops a page that lands after the reader moved on', async () => {
-        let resolve;
-        getTidalPageMock.mockReturnValue(new Promise((r) => { resolve = r; }));
-        const el = xEl();
-        el._load = vi.fn();
-        const pending = el._openPage('pages/hires');
-        el._pageEntry = 'pages/record_labels';      // tapped another entry meanwhile
-        resolve(HIRES);
+describe('ag-library-browse — opening a page of Tidal Explore', () => {
+    // From the tap to the grid, through the real loader: what is on screen meanwhile, and
+    // what an answer finds when the reader has not waited for it.
+    const CUT = 'Tidal could not be reached';
+    const HIRES = { title: 'HiRes', links: [], sections: [
+        { title: 'pages/data/1', label: 'Headphone Classics', holds: 'albums' },
+        { title: 'pages/data/2', label: 'Classic Albums', holds: 'albums' }] };
+    const JAZZ = { title: 'Jazz', links: [], sections: [
+        { title: 'pages/data/3', label: 'Blue Note', holds: 'albums' }] };
+    const LABELS = { title: 'Record Labels', sections: [],
+        links: [{ title: 'pages/m_def_jam_40', label: 'Def Jam' }] };
+
+    /** @type {Array<{path: string, comes: Function, fails: Function}>} The pages asked for. */
+    let asked;
+    const settled = () => new Promise((done) => { setTimeout(done); });
+    const edges = () => ({ overflows: false, attach() {}, measure() {} });
+    const says = (el) => text(el.render()).match(
+        /Error: [^<]*|Loading…|Choose a \w+|No albums found|Kind of Blue|Giant Steps/)?.[0];
+
+    const explore = (over = {}) => makeEl({
+        sourceId: 'src_tidal', _filter: 'explore', _error: null, _loading: false, _albums: [],
+        _explore: [{ title: 'pages/hires', label: 'HiRes' },
+            { title: 'pages/genre_jazz', label: 'Jazz' },
+            { title: 'pages/record_labels', label: 'Record Labels' }],
+        _page: null, _pageEntry: '', _pageLinks: [], _section: '', _category: '', _mood: '',
+        _genre: null, _genres: [], _tidalShelves: [], _tidalMoods: [], _openedPlaylist: null,
+        _edges: edges(), _genreEdges: edges(), _entryEdges: edges(), _shelfEdges: edges(),
+        _playlistEdges: edges(), _detachObserver() {},
+        _fav: { load() {}, has: () => false }, ...over,
+    });
+
+    beforeEach(async () => {
+        const { loadWithState } = await import('../utils-lit.js');
+        const real = await vi.importActual('../utils-lit.js');
+        loadWithState.mockImplementation(real.loadWithState);
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        asked = [];
+        getTidalPageMock.mockReset().mockImplementation((path) => new Promise((resolve, reject) => {
+            asked.push({ path, comes: resolve, fails: () => reject(new Error(CUT)) });
+        }));
+        apiGetMock.mockReset().mockImplementation(async (url) => [{ id: '1',
+            title: url.includes('tidal-section') ? 'Kind of Blue' : 'Giant Steps' }]);
+    });
+    afterEach(async () => {
+        (await import('../utils-lit.js')).loadWithState.mockReset();
+        console.error.mockRestore();
+    });
+
+    it('says it is loading, then opens on the first section', async () => {
+        const el = explore();
+        el._openPage('pages/hires');
+        expect(says(el)).toBe('Loading…');
+        asked[0].comes(HIRES);
+        await settled();
+        expect([el._page, el._section]).toEqual([HIRES, 'pages/data/1']);
+        expect(apiGetMock.mock.calls.at(-1)[0]).toContain(encodeURIComponent('pages/data/1'));
+        expect(says(el)).toBe('Kind of Blue');
+    });
+
+    it('offers no section of the page before under the new one', async () => {
+        const el = explore({ _page: HIRES, _pageEntry: 'pages/hires', _section: 'pages/data/2' });
+        el._openPage('pages/genre_jazz');
+        expect(el._renderSections()).toBe(null);
+        asked[0].comes(JAZZ);
+        await settled();
+        expect(text(el._renderSections())).toContain('Blue Note');
+    });
+
+    it('puts the pages a page leads to on the strip, and asks for no albums', async () => {
+        const el = explore();
+        el._openPage('pages/record_labels');
+        asked[0].comes(LABELS);
+        await settled();
+        expect(el._explorePills).toEqual([['pages/m_def_jam_40', 'Def Jam']]);
+        expect([el._pageEntry, says(el)]).toEqual(['', 'Choose a page']);
+        expect(apiGetMock).not.toHaveBeenCalled();
+        expect(asked).toHaveLength(1);
+    });
+
+    it('says why a page did not open, and keeps the level it was reached from', async () => {
+        const el = explore({ _pageLinks: LABELS.links, _page: LABELS });
+        el._openPage('pages/m_def_jam_40');
+        asked[0].fails();
+        await settled();
+        expect(says(el)).toBe(`Error: ${CUT}`);
+        expect(el._explorePills).toEqual([['pages/m_def_jam_40', 'Def Jam']]);
+    });
+
+    it.each([
+        ['a tap on it', (el) => el._openPage('pages/hires')],
+        ['Refresh', (el) => el._load({ refresh: true })],
+    ])('asks again on %s, and shows that it does', async (_name, again) => {
+        const el = explore();
+        el._openPage('pages/hires');
+        asked[0].fails();
+        await settled();
+        again(el);
+        expect(says(el)).toBe('Loading…');      // the reason of the first try stood there
+        asked[1].comes(HIRES);
+        await settled();
+        expect(says(el)).toBe('Kind of Blue');
+    });
+
+    it('is not undone by a first try that fails once the second has opened it', async () => {
+        const el = explore();
+        el._openPage('pages/hires');
+        el._openPage('pages/hires');
+        asked[1].comes(HIRES);
+        await settled();
+        asked[0].fails();
+        await settled();
+        expect([el._page, says(el)]).toEqual([HIRES, 'Kind of Blue']);
+    });
+
+    it('drops a page that lands after another was tapped', async () => {
+        const el = explore();
+        el._openPage('pages/hires');
+        el._openPage('pages/genre_jazz');
+        asked[0].comes(HIRES);
+        await settled();
+        expect([el._page, says(el)]).toEqual([null, 'Loading…']);
+        asked[1].comes(JAZZ);
+        await settled();
+        expect([el._page, el._section]).toEqual([JAZZ, 'pages/data/3']);
+    });
+
+    it.each(['comes', 'fails'])('leaves alone the shelf the reader moved to when it %s, and asks again when they are back', async (ends) => {
+        // It blanked that grid; then, back on Explore, said "Choose a section" with none
+        // offered, under the pill of a page nobody would ask for any more.
+        const el = explore();
+        el._openPage('pages/hires');
+        el._setFilter('favorites');
+        await settled();
+        asked[0][ends](HIRES);
+        await settled();
+        expect([el._page, el._error, says(el)]).toEqual([null, null, 'Giant Steps']);
+
+        el._setFilter('explore');
+        expect(says(el)).toBe('Loading…');
+        expect(asked.map((x) => x.path)).toEqual(['pages/hires', 'pages/hires']);
+        asked[1].comes(HIRES);
+        await settled();
+        expect(says(el)).toBe('Kind of Blue');
+    });
+
+    it('goes back to the entries without asking the core for anything', async () => {
+        const el = explore({ _page: HIRES, _pageEntry: 'pages/m_def_jam_40',
+            _pageLinks: LABELS.links, _section: 'pages/data/1' });
+        el._openPage('');
+        await settled();
+        expect(el._explorePills.map(([, label]) => label)).toEqual(['HiRes', 'Jazz', 'Record Labels']);
+        expect([el._page, el._section, says(el)]).toEqual([null, '', 'Choose a page']);
+        expect([asked, apiGetMock.mock.calls]).toEqual([[], []]);
+    });
+
+    it('reads again only the section of a page that is open', async () => {
+        const el = explore({ _page: HIRES, _pageEntry: 'pages/hires', _section: 'pages/data/2' });
+        await el._load({ refresh: true });
+        expect(asked).toEqual([]);
+        expect(apiGetMock.mock.calls.at(-1)[0]).toContain(encodeURIComponent('pages/data/2'));
+    });
+});
+
+describe('ag-library-browse — a strip whose list does not come says why', () => {
+    // With the box's internet out, these shelves stood on "Loading…", or on "Choose a
+    // genre" with none offered: the strip is their only way in, and its failure was lost.
+    const CUT = 'Tidal could not be reached: check the box\'s internet connection, then try again.';
+
+    /** Have a list fail as the store hands it over: later, empty, the reason told apart. */
+    const fails = (mock) => mock.mockReset().mockImplementation(async (...args) => {
+        await null;
+        args.at(-1).onFailure(new Error(CUT));
+        return [];
+    });
+
+    const edges = () => ({ overflows: false, attach() {}, measure() {} });
+    const strip = (sourceId, filter, over = {}) => makeEl({
+        sourceId, _filter: filter, _error: null, _loading: false, _albums: [],
+        _category: '', _label: '', _mood: '', _genre: null, _section: '', _page: null,
+        _pageEntry: '', _pageLinks: [], _playlistKind: 'genre', _playlistGroup: '',
+        _genres: [], _tidalShelves: [], _tidalMoods: [], _explore: [], _qobuzShelves: [],
+        _hraCategories: [], _hraLabels: [], _hraPlaylistGroups: {}, _openedPlaylist: null,
+        _edges: edges(), _genreEdges: edges(), _entryEdges: edges(), _shelfEdges: edges(),
+        _playlistEdges: edges(), _detachObserver() {}, _fav: { load() {} }, ...over,
+    });
+
+    const STRIPS = [
+        // the shelf, its source, what fills its strip, the list it asks for
+        ['shelves', 'src_tidal', '_loadTidalShelves', getTidalShelvesMock],
+        ['moods', 'src_tidal', '_loadTidalMoods', getTidalMoodsMock],
+        ['explore', 'src_tidal', '_loadExplore', getTidalExploreMock],
+        ['genres', 'src_tidal', '_loadGenres', getTidalGenresMock],
+        ['genres', 'src_qobuz', '_loadGenres', getQobuzGenresMock],
+        ['shelves', 'src_qobuz', '_loadQobuzShelves', getQobuzShelvesMock],
+        ['genres', 'src_highresaudio', '_loadGenres', getHraGenresMock],
+        ['categories', 'src_highresaudio', '_loadHraCategories', getHraCategoriesMock],
+        ['labels', 'src_highresaudio', '_loadHraLabels', getHraLabelsMock],
+        ['playlists', 'src_highresaudio', '_loadHraPlaylistGroups', getHraPlaylistGroupsMock],
+    ];
+
+    it.each(STRIPS)('%s of %s', async (filter, sourceId, load, mock) => {
+        fails(mock);
+        const el = strip(sourceId, filter);
+        await el[load]('genre');
+        const drawn = text(el.render());
+        expect(drawn).toContain(`Error: ${CUT}`);
+        expect(drawn).not.toContain('Loading…');
+        expect(drawn).not.toContain('Choose a');
+    });
+
+    it.each(STRIPS)('%s of %s, but not to a reader who has left it', async (filter, sourceId, load, mock) => {
+        fails(mock);
+        for (const left of [{ _filter: 'favorites' }, { sourceId: 'src_mpd' }]) {
+            const el = strip(sourceId, filter);
+            const pending = el[load]('genre');
+            Object.assign(el, left);
+            await pending;
+            expect(el._error).toBe(null);
+        }
+    });
+
+    it('not to a reader on another of the shelf\'s own strips', async () => {
+        // HRA's playlists hold two: by genre, by theme.
+        fails(getHraPlaylistGroupsMock);
+        const el = strip('src_highresaudio', 'playlists');
+        const pending = el._loadHraPlaylistGroups('genre');
+        el._playlistKind = 'theme';
         await pending;
-        expect(el._page).toBe(null);
+        expect(el._error).toBe(null);
+    });
+
+    it('not over a grid that does not wait for it', async () => {
+        // Qobuz's editorial playlists show a genre strip too, above a grid of their own.
+        fails(getQobuzGenresMock);
+        const el = strip('src_qobuz', 'playlists', { _playlistKind: 'editorial' });
+        await el._loadGenres();
+        expect(el._error).toBe(null);
+    });
+
+    it('from the tap to the reason, then from Refresh to the shelf', async () => {
+        const { loadWithState } = await import('../utils-lit.js');
+        const real = await vi.importActual('../utils-lit.js');
+        loadWithState.mockImplementation(real.loadWithState);
+        const settled = () => new Promise((done) => { setTimeout(done); });
+        try {
+            fails(getTidalShelvesMock);
+            const el = strip('src_tidal', 'favorites');
+            el._setFilter('shelves');
+            await settled();
+            expect(text(el.render())).toContain(`Error: ${CUT}`);
+
+            getTidalShelvesMock.mockReset().mockResolvedValue(
+                [{ title: 'new', label: 'Nouveautés', holds: 'albums' }]);
+            apiGetMock.mockReset().mockResolvedValue([{ id: '1', title: 'Kind of Blue' }]);
+            await el._load();       // what Refresh runs
+            await settled();
+            expect(el._error).toBe(null);
+            expect(el._category).toBe('new');
+            expect(el._albums).toHaveLength(1);
+        } finally {
+            loadWithState.mockReset();
+        }
     });
 });
 

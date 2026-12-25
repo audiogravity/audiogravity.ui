@@ -763,8 +763,9 @@ describe('the three Tidal lists', () => {
 // getTidalExplore / getTidalPage — the Explore tree
 //
 // getTidalPage is the only new store function with logic of its own, and what it
-// promises — a normalised page, never a throw — is what `_openPage` and the strips
-// depend on. Untested, a malformed answer would surface as a render-time crash.
+// promises — a page that came is normalised, one that did not throws — is what the grid
+// and the strips depend on. Untested, a malformed answer would surface as a render-time
+// crash.
 // ---------------------------------------------------------------------------
 
 import { getTidalExplore, getTidalPage } from './library-store.js';
@@ -802,10 +803,10 @@ describe('the Tidal Explore tree', () => {
             .toEqual({ title: '', links: [], sections: [] });
     });
 
-    it('answers an empty page rather than throwing at a caller that did not await', async () => {
-        _apiGet.mockRejectedValue(new Error('503'));
-        expect(await getTidalPage('pages/hires'))
-            .toEqual({ title: '', links: [], sections: [] });
+    it('throws why a page did not come, rather than answering an empty one', async () => {
+        // Read as an empty page, it said "Choose a section" with none to choose.
+        _apiGet.mockRejectedValue(new Error('Tidal could not be reached'));
+        await expect(getTidalPage('pages/hires')).rejects.toThrow('Tidal could not be reached');
     });
 
     it('is not cached — there are dozens of pages and each is one small request', async () => {
@@ -813,6 +814,54 @@ describe('the Tidal Explore tree', () => {
         await getTidalPage('pages/hires');
         await getTidalPage('pages/hires');
         expect(_apiGet).toHaveBeenCalledTimes(2);
+    });
+});
+
+// ---------------------------------------------------------------------------
+// onFailure — why a list did not come, for a screen with nothing else to show
+//
+// Every list reads as empty when it fails, which is what keeps a caller that did not
+// await it from throwing. It also kept the reason: a shelf waiting for its strip stood on
+// "Loading…" for as long as the box's internet was out.
+// ---------------------------------------------------------------------------
+
+describe('a list that does not come', () => {
+    const CUT = new Error('Tidal could not be reached: check the box\'s internet connection, '
+        + 'then try again.');
+    const LISTS = {
+        getHraCategories, getHraGenres, getHraLabels, getQobuzShelves, getQobuzGenres,
+        getQobuzPlaylistTags, getTidalShelves, getTidalGenres, getTidalMoods, getTidalExplore,
+        getHraPlaylistGroups: (opts) => getHraPlaylistGroups('genre', opts),
+    };
+
+    beforeEach(() => { _apiGet.mockReset(); });
+
+    it.each(Object.entries(LISTS))('reads as empty, and says why — %s', async (_name, get) => {
+        _apiGet.mockRejectedValue(CUT);
+        const onFailure = vi.fn();
+        expect(await get({ force: true, onFailure })).toEqual([]);
+        expect(onFailure.mock.calls).toEqual([[CUT]]);
+    });
+
+    it('tells everyone who waited on the one request', async () => {
+        _apiGet.mockRejectedValue(CUT);
+        const [first, second] = [vi.fn(), vi.fn()];
+        await Promise.all([
+            getTidalShelves({ force: true, onFailure: first }),
+            getTidalShelves({ force: true, onFailure: second }),
+        ]);
+        expect(_apiGet).toHaveBeenCalledTimes(1);
+        expect(first).toHaveBeenCalledTimes(1);
+        expect(second).toHaveBeenCalledTimes(1);
+    });
+
+    it('says nothing of a list that came, an empty one included', async () => {
+        const onFailure = vi.fn();
+        _apiGet.mockResolvedValueOnce([]);
+        await getTidalShelves({ force: true, onFailure });
+        _apiGet.mockResolvedValueOnce([{ title: 'new', label: 'Nouveautés' }]);
+        await getTidalShelves({ force: true, onFailure });
+        expect(onFailure).not.toHaveBeenCalled();
     });
 });
 

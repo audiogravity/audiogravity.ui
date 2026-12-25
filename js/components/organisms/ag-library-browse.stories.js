@@ -142,6 +142,21 @@ export const LocalLibraryRefreshing = {
     }),
 };
 
+/**
+ * An artist opened from the search who has no album of their own: the albums they play
+ * on, each under the name it is filed under, and a title that does not credit them.
+ */
+export const LocalLibraryGuest = {
+    render: () => mount('src_mpd', {
+        artistId: 'Bill Evans', artistName: 'Bill Evans', _albums: ALBUMS.slice(0, 1),
+    }),
+    play: standsOn((el) => {
+        expect(el.querySelector('.lib-sh-t').textContent).toBe('Albums with Bill Evans');
+        expect(el.querySelectorAll('ag-library-cover').length).toBe(1);
+        expect(el.querySelector('.lib-pill').textContent).toBe('← Back');
+    }),
+};
+
 /** Streaming source (Qobuz): the five shelves, and favorite stars on the grid. */
 export const Streaming = { render: () => mount('src_qobuz') };
 
@@ -283,6 +298,21 @@ export const TidalShelves = {
     play: standsOn((el) => {
         expect(el._filter).toBe('shelves');
         expect(el._sectionLabel).toBe('Top 20');
+    }),
+};
+
+/**
+ * Tidal Shelves with the box's internet out: the strip is the only way into the shelf, so
+ * the grid says why it did not come, where it stood on "Loading…".
+ */
+export const TidalOutOfReach = {
+    render: () => mount('src_tidal', {
+        _filter: 'shelves', _tidalShelves: [], _category: '', _albums: [],
+        _error: 'Tidal could not be reached: check the box\'s internet connection, then try again.',
+    }),
+    play: standsOn((el) => {
+        expect(el.querySelector('.lib-empty').textContent).toMatch(/^Error: Tidal could not be reached/);
+        expect(el.textContent).not.toContain('Loading…');
     }),
 };
 

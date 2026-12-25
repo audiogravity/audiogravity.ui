@@ -6,7 +6,7 @@
  * methods are exercised on a bare instance. Four of these cases pin defects the
  * HIGHRESAUDIO filters introduced, each of which showed the reader something untrue.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 vi.mock('lit', () => ({
     LitElement: class {},
@@ -18,8 +18,9 @@ const apiGetMock = vi.fn();
 vi.mock('../../api.js', () => ({ apiGet: (...a) => apiGetMock(...a) }));
 vi.mock('../utils-lit.js', () => ({
     coverUrl: () => '',
-    // The real one wraps the call and writes _loading / _error; here it just runs.
-    loadWithState: async (_host, fn) => fn(),
+    // The real one wraps the call and writes _loading / _error; here it just runs, and
+    // the tests of a failure put the real one back.
+    loadWithState: vi.fn(async (_host, fn) => fn()),
     svgIcon: (icon) => ({ strings: ['<svg>'], values: [icon] }),
 }));
 vi.mock('../../library-api.js', () => ({
@@ -290,6 +291,224 @@ describe('ag-library-search — "Add to playlist" on an album result', () => {
             sourceId: 'src_highresaudio', itemType: 'album', itemId: 'alb1',
             title: 'Ritornare', subtitle: 'Enzo Favata', coverToken: 'url:x',
         });
+    });
+});
+
+describe('ag-library-search — a search that fails', () => {
+    // With the box's internet out, the reason stood above the rows of the search before
+    // it, which read as its own; and it outlived the search, under another source's box.
+    const CUT = 'Tidal could not be reached';
+    const BLUE = { query: 'blue', artists: [], albums: [{ id: '1', title: 'Kind of Blue' }], tracks: [] };
+    const FAV = { load() {}, has: () => false };
+    const drawn = (host) => flat(host.render());
+    let plain;
+
+    beforeEach(async () => {
+        const { loadWithState } = await import('../utils-lit.js');
+        plain = loadWithState.getMockImplementation();
+        loadWithState.mockImplementation((await vi.importActual('../utils-lit.js')).loadWithState);
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        apiGetMock.mockReset();
+    });
+    afterEach(async () => {
+        (await import('../utils-lit.js')).loadWithState.mockImplementation(plain);
+        console.error.mockRestore();
+    });
+
+    it.each([
+        ['src_tidal', filters()],
+        ['src_highresaudio', filters({ composer: 'Mozart' })],
+    ])('shows the reason alone, not the rows found before — %s', async (sourceId, _hraFilters) => {
+        const host = el({ sourceId, _hraFilters, _query: 'mingus', _results: BLUE, _fav: FAV });
+        apiGetMock.mockRejectedValueOnce(new Error(CUT));
+        await host._search();
+        expect(drawn(host)).toContain(CUT);
+        expect(drawn(host)).not.toContain('Kind of Blue');
+        expect(drawn(host)).not.toContain('No results');
+
+        // Nor do they come back while the next one is out.
+        apiGetMock.mockReturnValueOnce(new Promise(() => {}));
+        host._search();
+        expect(drawn(host)).toContain('Searching…');
+        expect(drawn(host)).not.toContain('Kind of Blue');
+    });
+
+    it('leaves the rows of a newer search when an older one fails late', async () => {
+        const host = el({ sourceId: 'src_tidal', _query: 'mingus', _fav: FAV });
+        let fails;
+        apiGetMock.mockReturnValueOnce(new Promise((_, reject) => { fails = () => reject(new Error(CUT)); }));
+        const older = host._search();
+        apiGetMock.mockResolvedValueOnce(BLUE);
+        await host._search();
+        fails();
+        await older;
+        expect([host._results, host._error]).toEqual([BLUE, null]);
+    });
+
+    // HIGHRESAUDIO can take tens of seconds: "Searching…" stood over the words until then,
+    // and a failure took their place, with nothing asked any more.
+    it.each([
+        ['an order alone', { _hraFilters: filters({ sort: '-title' }) },
+            (host) => host._clearQuery(), 'add something to search for'],
+        ['an account without a subscription', {},
+            (host) => { host._hraSubscribed = false; host._search(); }, 'no streaming subscription'],
+        ['Roon left without a zone', { sourceId: 'src_roon', zoneId: 'z-box' },
+            (host) => { host.zoneId = ''; host._search(); }, 'Select a Roon zone first'],
+    ])('lets go of a search still out when there is nothing to ask — %s', async (_what, over, stop, said) => {
+        const host = el({ _query: 'miles', _fav: FAV, ...over });
+        let fails;
+        apiGetMock.mockReturnValueOnce(new Promise((_, reject) => { fails = () => reject(new Error(CUT)); }));
+        const search = host._search();
+        expect(drawn(host)).toContain('Searching…');
+        stop(host);
+        expect(drawn(host)).toContain(said);
+        expect(drawn(host)).not.toContain('Searching…');
+        fails();
+        await search;
+        expect(drawn(host)).toContain(said);
+        expect(drawn(host)).not.toContain(CUT);
+    });
+
+    it.each([
+        ['Cancel', (host) => host._clearQuery()],
+        ['emptying the box', (host) => host._onInput({ target: { value: '' } })],
+        ['clearing the advanced form', (host) => { host._query = ''; host._onHraFilters({ detail: filters() }); }],
+        ['another source', (host) => host._switchSource({ id: 'src_mpd', label: 'Local Library', group: 'mpd' })],
+    ])('takes its reason with it on %s', (_name, leave) => {
+        const host = el({ sourceId: 'src_tidal', _query: 'mingus', _error: CUT, dispatchEvent: vi.fn() });
+        leave(host);
+        expect(drawn(host)).not.toContain(CUT);
+        expect(drawn(host)).toContain('Search your library');
+    });
+});
+
+describe('ag-library-search — another source is picked elsewhere', () => {
+    // In the Sources tab, on the banner, a zone in the Outputs tab. Tidal's rows stayed
+    // under "Local Library", and a tap on an album emptied the queue: the local library
+    // was asked to play one it does not have.
+    const BLUE = { query: 'blue', artists: [], albums: [{ id: '2178485', title: 'Kind of Blue' }], tracks: [] };
+    const FAV = { load() {}, has: () => false };
+    const drawn = (host) => flat(host.render());
+    /** What Lit does when the page hands over another source. */
+    const pick = (host, sourceId, also = {}) => {
+        const changed = new Map([['sourceId', host.sourceId],
+            ...Object.keys(also).map((prop) => [prop, host[prop]])]);
+        Object.assign(host, { sourceId, ...also });
+        host.willUpdate(changed);
+        host.updated(changed);
+    };
+    let plain;
+
+    beforeEach(async () => {
+        const { loadWithState } = await import('../utils-lit.js');
+        plain = loadWithState.getMockImplementation();
+        loadWithState.mockImplementation((await vi.importActual('../utils-lit.js')).loadWithState);
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        apiGetMock.mockReset();
+    });
+    afterEach(async () => {
+        (await import('../utils-lit.js')).loadWithState.mockImplementation(plain);
+        console.error.mockRestore();
+    });
+
+    it.each([
+        ['src_tidal', 'src_mpd', filters()],
+        ['src_mpd', 'src_qobuz', filters()],
+        ['src_highresaudio', 'src_tidal', filters({ label: 'ECM' })],
+        ['src_tidal', 'src_highresaudio', filters()],
+        ['upnp:one', 'upnp:two', filters()],
+        ['src_mono-sgen', 'src_mpd', filters()],
+        ['src_mpd', 'src_mono-sgen', filters()],
+    ])('empties the search: %s left for %s', (from, to, _hraFilters) => {
+        const host = el({ sourceId: from, zoneId: 'z-box', _query: 'blue', _results: BLUE, _hraFilters, _fav: FAV });
+        pick(host, to);
+        expect([host._query, host._results]).toEqual(['', null]);
+        expect(drawn(host)).not.toContain('Kind of Blue');
+        expect(drawn(host)).toContain('Search your library');
+    });
+
+    it.each(['answers', 'fails'])('lets go of a search still out: nothing shows when it %s', async (ends) => {
+        const host = el({ sourceId: 'src_tidal', _query: 'blue', _fav: FAV });
+        const out = {};
+        apiGetMock.mockReturnValueOnce(new Promise((resolve, reject) => {
+            out.answers = () => resolve(BLUE);
+            out.fails = () => reject(new Error('Tidal could not be reached'));
+        }));
+        const search = host._search();
+        expect(drawn(host)).toContain('Searching…');
+        pick(host, 'src_mpd');
+        expect(drawn(host)).not.toContain('Searching…');       // up to 15 s, for nobody
+        out[ends]();
+        await search;
+        expect([host._results, host._error, host._loading]).toEqual([null, '', false]);
+        expect(drawn(host)).toContain('Search your library');
+    });
+
+    it('lets go of a filtered search still out — tens of seconds, on a cold one', async () => {
+        const host = el({ _hraFilters: filters({ label: 'ECM' }), _fav: FAV });
+        let fails;
+        apiGetMock.mockReturnValueOnce(new Promise((_, reject) => { fails = () => reject(new Error('504')); }));
+        const search = host._search();
+        pick(host, 'src_tidal');
+        fails();
+        await search;
+        expect([host._results, host._error]).toEqual([null, '']);
+    });
+
+    it('does not take the search made since for the one let go', async () => {
+        const host = el({ sourceId: 'src_tidal', _query: 'blue', _fav: FAV });
+        let answers;
+        apiGetMock.mockReturnValueOnce(new Promise((resolve) => { answers = () => resolve(BLUE); }));
+        const old = host._search();
+        pick(host, 'src_mpd');
+        const HERE = { ...BLUE, albums: [{ id: 'Blue Train', title: 'Blue Train' }] };
+        apiGetMock.mockResolvedValueOnce(HERE);
+        host._query = 'blue';
+        await host._search();
+        answers();
+        await old;
+        expect(host._results).toBe(HERE);
+    });
+
+    it('does not send what was typed for the source left', () => {
+        vi.useFakeTimers();
+        try {
+            const host = el({ sourceId: 'src_tidal', _fav: FAV });
+            host._search = vi.fn();
+            host._onInput({ target: { value: 'blue' } });
+            pick(host, 'src_mpd');
+            vi.runAllTimers();
+            expect(host._search).not.toHaveBeenCalled();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('keeps what was typed before the first source is known', () => {
+        const host = el({ sourceId: '', _query: 'blue' });
+        pick(host, 'src_mpd');
+        expect(host._query).toBe('blue');
+    });
+
+    it('keeps the search when the source stays: the list of sources read again', () => {
+        const host = el({ sourceId: 'src_tidal', _query: 'blue', _results: BLUE });
+        host.willUpdate(new Map([['sources', []]]));
+        expect([host._query, host._results]).toEqual(['blue', BLUE]);
+    });
+
+    it('asks again through a zone picked under Roon\'s other name, rather than emptying', () => {
+        const host = el({ sourceId: 'src_roon', zoneId: 'z-box', _query: 'queen', _results: BLUE });
+        host._search = vi.fn();
+        pick(host, 'src_mono-sgen', { zoneId: 'z-kitchen' });
+        expect(host._query).toBe('queen');
+        expect(host._search).toHaveBeenCalledTimes(1);
+    });
+
+    it('asks nothing of Roon for a search made on another source', () => {
+        const host = el({ sourceId: 'src_tidal', zoneId: '', _query: 'queen', _results: BLUE });
+        host._search = vi.fn();
+        pick(host, 'src_mono-sgen', { zoneId: 'z-box' });
+        expect(host._search).not.toHaveBeenCalled();
     });
 });
 
