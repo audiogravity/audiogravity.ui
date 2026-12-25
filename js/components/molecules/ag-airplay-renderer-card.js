@@ -152,9 +152,8 @@ class AgAirPlayRendererCard extends NetworkSpeakerCard {
         this._switching  = speaker.id;
         this._discovered = null;
         try {
-            await apiPut(`/airplay-renderer/${speaker.id}/connection`, { id: speaker.id });
-            await this._load();
-            this._announceChange();
+            await this._selected(
+                await apiPut(`/airplay-renderer/${speaker.id}/connection`, { id: speaker.id }));
         } catch (e) {
             this._selectionRefused(e, speaker.friendly_name || speaker.id);
         } finally {

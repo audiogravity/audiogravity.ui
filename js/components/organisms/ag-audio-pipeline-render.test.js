@@ -30,6 +30,7 @@ vi.mock('lit', () => ({
     nothing: null,
 }));
 vi.mock('../../api.js', () => ({ apiGet: vi.fn(), apiPost: vi.fn() }));
+vi.mock('../../ui-helpers.js', () => ({ showToast: vi.fn() }));
 vi.mock('../../ag-icons.js', () => ({
     iconMusicNote: '', iconCrosshair: '', iconZoomIn: '', iconZoomOut: '',
 }));
@@ -37,6 +38,8 @@ vi.mock('../atoms/ag-pipeline-node.js', () => ({ renderPipelineNode: () => '' })
 vi.mock('../atoms/ag-pipeline-link.js', () => ({ renderPipelineLink: () => '' }));
 
 const { AgAudioPipeline, steerableServices, isNetworkSpeakerNode } = await import('./ag-audio-pipeline.js');
+const { apiPost } = await import('../../api.js');
+const { showToast } = await import('../../ui-helpers.js');
 
 /**
  * A bare instance — no constructor, no lifecycle, no DOM.
@@ -94,6 +97,20 @@ describe('the steering pop-up renders', () => {
         const host = open();
         host.pipeline.nodes = [];
         expect(() => host._renderSteeringPopover()).not.toThrow();
+    });
+});
+
+describe('the steering pop-up moves a service', () => {
+    it('back on the box from a speaker: the tracks that did not follow are told', async () => {
+        apiPost.mockResolvedValue({ success: true,
+            left_behind: { moved: 100, left: 40, in_box_queue: false } });
+        const host = el({ _steeringPopover: { portId: 'toslink' } });
+        await host._callSteeringSwitch('mpd', 'toslink');
+        // Sent once: a switch not answered is not sent again from here.
+        expect(apiPost).toHaveBeenCalledWith('/steering/switch-output', { service: 'mpd', output: 'toslink' }, false);
+        expect(host._steeringPopover.result.success).toBe(true);
+        expect(showToast.mock.calls).toEqual([
+            ['warning', 'Only 100 tracks moved', '40 more did not follow.']]);
     });
 });
 

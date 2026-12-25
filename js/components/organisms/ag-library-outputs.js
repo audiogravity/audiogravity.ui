@@ -54,6 +54,7 @@ import { LitElement, html, nothing } from 'lit';
 import { apiGet, apiPost } from '../../api.js';
 import { loadWithState, reloadCards } from '../utils-lit.js';
 import { showToast, showConfirm } from '../../ui-helpers.js';
+import { tellTracksLeftBehind } from '../../library-api.js';
 import { openLicensePanel, proState } from '../../license-tiers.js';
 import { LicenseController } from '../../core/LicenseController.js';
 import { subscribePlayerState } from '../../library-store.js';
@@ -280,7 +281,8 @@ export class AgLibraryOutputs extends LitElement {
             }
             // The backend reports honestly (SPEC §10): a switch that was not applied
             // returns 4xx (error detail), so a resolved POST means it took.
-            await apiPost('/steering/switch-output', { service, output: output.id });
+            tellTracksLeftBehind(
+                await apiPost('/steering/switch-output', { service, output: output.id }));
             // MPD's switch took the music back from a network speaker: the speakers'
             // cards move their marks.
             if (service === 'mpd') announceOutputChange(this);

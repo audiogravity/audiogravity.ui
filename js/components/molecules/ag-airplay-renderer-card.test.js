@@ -154,6 +154,14 @@ describe('AgAirPlayRendererCard selection', () => {
         expect(el._asking).toBeNull();
     });
 
+    it('the tracks that did not follow are told', async () => {
+        apiPut.mockResolvedValueOnce({ id: HOMEPOD.id,
+            left_behind: { moved: 100, left: 40, in_box_queue: false } });
+        await makeEl()._select(HOMEPOD);
+        expect(showToast.mock.calls).toEqual([
+            ['warning', 'Only 100 tracks moved', '40 more did not follow.']]);
+    });
+
     it('the selected speaker: nothing sent', async () => {
         const el = makeEl({ _known: [{ ...HOMEPOD, active: true }] });
         await el._select(HOMEPOD);

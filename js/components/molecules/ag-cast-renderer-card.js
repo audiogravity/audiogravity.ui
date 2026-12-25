@@ -64,15 +64,13 @@ class AgCastRendererCard extends NetworkSpeakerCard {
         this._switching  = speaker.id;
         this._discovered = null;
         try {
-            await apiPut(`/cast-renderer/${speaker.id}/connection`, {
+            await this._selected(await apiPut(`/cast-renderer/${speaker.id}/connection`, {
                 id:            speaker.id,
                 friendly_name: speaker.friendly_name,
                 model_name:    speaker.model_name ?? '',
                 host:          speaker.host,
                 port:          speaker.port ?? 8009,
-            });
-            await this._load();
-            this._announceChange();
+            }));
         } catch (e) {
             this._selectionRefused(e, speaker.friendly_name || speaker.id);
         } finally {
