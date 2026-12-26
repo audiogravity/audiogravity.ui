@@ -111,6 +111,15 @@ describe('ag-library-outputs _activate', () => {
         expect(el._switching).toBe(null);
     });
 
+    it('back on the box from a speaker: the tracks that did not follow are told', async () => {
+        apiPost.mockResolvedValue({ success: true,
+            left_behind: { moved: 100, left: 40, in_box_queue: false } });
+        await makeEl()._activate({ id: 'usb', active: false });
+        expect(showToast.mock.calls).toEqual([
+            ['warning', 'Only 100 tracks moved', '40 more did not follow.']]);
+        expect(announceOutputChange).toHaveBeenCalledOnce();
+    });
+
     it('not applied (backend raises) → surfaces the backend message, still re-fetches', async () => {
         // The router raises HTTPException(400, detail=error) when the switch is not
         // applied, so apiPost rejects with the backend message on e.message.

@@ -2,6 +2,7 @@ import { LitElement, html } from 'lit';
 import { apiGet, apiPost } from '../../api.js';
 import { currentPipeline, isNewerPipeline } from '../../core/pipeline-state.js';
 import { subscribePlayerState } from '../../library-store.js';
+import { tellTracksLeftBehind } from '../../library-api.js';
 import { ROON_IDS, STEERING_ALIASES, originBadge, originBadgeName } from '../library-constants.js';
 import { iconSmartphone, iconServer, iconCpu, iconAudioWaveform, iconAudioLines, iconVolume, iconMusicNote as iconFileMusic, iconDatabase, iconConnection } from '../../ag-icons.js';
 import '../atoms/ag-source-badge.js';
@@ -310,7 +311,8 @@ ag-mobile-pipeline .amp-output-pill.active .amp-pill-dot { background: var(--col
         if (!svc || this._switching) return;
         this._switching = true;
         try {
-            await apiPost('/steering/switch-output', { service: svc, output: outputId });
+            tellTracksLeftBehind(
+                await apiPost('/steering/switch-output', { service: svc, output: outputId }));
             await this._fetchSteering();
         } finally {
             this._switching = false;

@@ -282,6 +282,19 @@ describe('ag-library-page — one home for the view mapping', () => {
         });
     });
 
+    // Tapped in a Roon search, an artist opened nothing: the page turned them away.
+    it.each(['src_roon', 'src_mono-sgen', 'src_mpd', 'src_qobuz'])('%s: an artist found opens on their page', (_sourceId) => {
+        const el = makeEl({ _sourceId, _view: 'search' });
+        el._onOpenArtist({ detail: { artistId: '3d:Miles Davis', artistName: 'Miles Davis' } });
+        expect([el._view, el._artistId, el._artistName]).toEqual(['artist', '3d:Miles Davis', 'Miles Davis']);
+    });
+
+    it('a media server has no page for an artist', () => {
+        const el = makeEl({ _sourceId: 'upnp:uuid:1', _view: 'search' });
+        el._onOpenArtist({ detail: { artistId: 'x', artistName: 'X' } });
+        expect(el._view).toBe('search');
+    });
+
     it('a tab switch leaves artist mode', () => {
         const el = makeEl({ _artistId: 'x', _artistName: 'X' });
         el._onTabChange({ detail: { tab: 'search' } });
@@ -311,6 +324,15 @@ describe('ag-library-page — the sources-changed funnel', () => {
         });
         await el._onSourcesChanged();
         expect(order).toEqual(['sync', 'refresh']);
+    });
+});
+
+describe('ag-library-page — the browser of Roon\'s tree', () => {
+    it('is told whether it is on screen: mounted all along, it asks Roon nothing before', () => {
+        const shown = (view) => boundOn(
+            makeEl({ _view: view, _sourceId: 'src_roon' }).render(), 'ag-library-roon-browser', '?visible');
+        expect(shown('roon-browser')).toBe(true);
+        expect(shown('browse')).toBe(false);
     });
 });
 

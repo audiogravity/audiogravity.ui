@@ -123,6 +123,15 @@ describe('AgCastRendererCard selection', () => {
         expect(el._switching).toBeNull();
     });
 
+    it('the tracks that did not follow are told', async () => {
+        apiGet.mockResolvedValue([]);
+        apiPut.mockResolvedValueOnce({ id: 'cast-1',
+            left_behind: { moved: 100, left: 367, in_box_queue: true } });
+        await makeEl()._select(SALON);
+        expect(showToast.mock.calls).toEqual([
+            ['info', '100 tracks moved', "367 more stay in the box's queue.", 6000]]);
+    });
+
     it('selecting the selected speaker sends nothing', async () => {
         const el = makeEl({ _known: [{ ...SALON, active: true }] });
         await el._select(SALON);

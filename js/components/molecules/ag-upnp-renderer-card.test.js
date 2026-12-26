@@ -14,6 +14,7 @@
  * - _activeId getter
  * - a swiped renderer is removed only once confirmed
  * - a renderer that refuses to be selected: the core's reason shown, nothing announced
+ * - a renderer selected: the change announced, the tracks that did not follow told
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -562,6 +563,32 @@ describe('AgUpnpRendererCard — a swiped renderer is removed only once confirme
     });
 });
 
+
+describe('AgUpnpRendererCard selected', () => {
+    const RENDERER = { udn: 'uuid:r2', friendly_name: 'Office', location: 'http://192.0.2.40:49152/d.xml',
+                       manufacturer: 'JF', model_name: 'UpMPD' };
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        apiGet.mockResolvedValue([]);
+        apiPut.mockResolvedValueOnce({ udn: 'uuid:r2',
+            left_behind: { moved: 100, left: 367, in_box_queue: true } });
+    });
+
+    it.each([['a known renderer', '_selectRenderer'], ['one the search found', '_connectNew']])(
+        '%s: the change announced, the tracks that did not follow told', async (_, select) => {
+            const heard = vi.fn();
+            window.addEventListener(AUDIO_OUTPUT_CHANGED, heard);
+            const el = makeEl();
+            await el[select](RENDERER);
+            window.removeEventListener(AUDIO_OUTPUT_CHANGED, heard);
+            expect(apiPut).toHaveBeenCalledWith('/upnp-renderer/uuid:r2/connection', RENDERER);
+            expect(heard).toHaveBeenCalledTimes(1);
+            expect(showToast.mock.calls).toEqual([
+                ['info', '100 tracks moved', "367 more stay in the box's queue.", 6000]]);
+            expect(el._switching).toBeNull();
+        });
+});
 
 describe('AgUpnpRendererCard selection refused', () => {
     const RENDERER = { udn: 'uuid:r2', friendly_name: 'Office', location: 'http://192.0.2.40:49152/d.xml',

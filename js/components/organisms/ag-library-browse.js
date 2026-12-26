@@ -56,6 +56,8 @@ import {
 } from '../library-constants.js';
 
 const PAGE_SIZE = 50;
+/** Pages in a row holding only albums already shown before a list is taken to be over. */
+const REPEATED_PAGES_MAX = 4;
 
 // Longest a Refresh waits for MPD to finish reading the music folder before it reloads
 // the list as it stands and stops turning. A scan that never ends (a NAS share that
@@ -384,6 +386,13 @@ export class AgLibraryBrowse extends LitElement {
         this._hasMore     = false;
         this._error       = null;
         this._offset      = 0;
+        /**
+         * Whether the last page landed came short: most often the end of the list, which
+         * the page asked for next only confirms — so nothing under the grid says "Loading…".
+         */
+        this._shortPage   = false;
+        /** Pages landed in a row with nothing that was not already on screen (_addPage). */
+        this._repeatedPages = 0;
         /** Generation counter: a page that resolves under an older token is dropped. */
         this._loadToken   = 0;
         /** The next page, asked for as the reader nears the end of the grid. */
@@ -1113,10 +1122,43 @@ export class AgLibraryBrowse extends LitElement {
             }
             const page = await this._fetchPage(0, refresh);
             if (token !== this._loadToken) return;   // superseded while we waited
-            this._albums  = page;
-            this._offset  = page.length;
-            this._hasMore = page.length === PAGE_SIZE;
+            this._addPage(page);
         });
+    }
+
+    /**
+     * Append a page to the grid, and tell whether the list goes on.
+     *
+     * A streaming service counts out a page and drops afterwards what it will not serve:
+     * HIGHRESAUDIO answers 49 albums where 50 were asked, 200 albums into a shelf of
+     * 46,415 — taken for the end of the shelf, it hid the 46,166 others (measured on
+     * 2026-12-25). So the next page starts where the one asked for ended, however many
+     * albums that one held, and only an empty page ends the list. Roon's too: the core
+     * leaves out of a page the rows that are no album.
+     *
+     * The box's own library keeps the short page as its end: the core cuts its pages out
+     * of the whole list, in which two albums of one name bear the same id.
+     *
+     * @param {Array<Object>} page - The albums the core answered.
+     * @private
+     */
+    _addPage(page) {
+        this._offset += PAGE_SIZE;
+        this._shortPage = page.length < PAGE_SIZE;
+        if (!this._isStreaming && !this._isRoon) {
+            this._albums = [...this._albums, ...page];
+            this._hasMore = !this._shortPage;
+            return;
+        }
+        // An album already on screen is left out: a shelf that moved between two pages
+        // hands some twice, and a page of nothing else when fifty came in at its head. The
+        // list goes on past that one, but not for ever: a service may answer the same page
+        // whatever is asked.
+        const shown = new Set(this._albums.map((a) => a.id));
+        const fresh = page.filter((a) => !shown.has(a.id));
+        this._albums = [...this._albums, ...fresh];
+        this._repeatedPages = fresh.length ? 0 : this._repeatedPages + 1;
+        this._hasMore = page.length > 0 && this._repeatedPages < REPEATED_PAGES_MAX;
     }
 
     /**
@@ -1132,11 +1174,11 @@ export class AgLibraryBrowse extends LitElement {
         try {
             const page = await this._fetchPage(this._offset);
             if (token !== this._loadToken) return false;   // a reload happened; this page is stale
-            this._albums  = [...this._albums, ...page];
-            this._offset += page.length;
-            this._hasMore = page.length === PAGE_SIZE;
+            this._addPage(page);
             return true;
         } catch (e) {
+            // BACKLOG: nothing on screen says the list stopped there —
+            // audiogravity.ops/BACKLOG.md (🧷).
             console.error('[browse] load more failed:', e);
             return false;
         } finally {
@@ -1390,6 +1432,10 @@ export class AgLibraryBrowse extends LitElement {
             action,
             artistId:  album.artist,
             hierarchy: 'browse',
+            // An album's id at Roon dies when its list is opened again, by another screen
+            // for one: the core then finds the album by its title, its artist and the cover
+            // the id bears.
+            ...(this._isRoon ? { itemTitle: album.title } : {}),
         };
     }
 
@@ -2367,7 +2413,7 @@ export class AgLibraryBrowse extends LitElement {
                 ` : nothing}
 
                 ${showSentinel  ? html`<div id="lib-browse-sentinel" style="height:1px"></div>` : nothing}
-                ${_loadingMore  ? html`<div class="lib-loading">Loading…</div>` : nothing}
+                ${_loadingMore && !this._shortPage ? html`<div class="lib-loading">Loading…</div>` : nothing}
 
                 <div style="height:12px"></div>
               `}

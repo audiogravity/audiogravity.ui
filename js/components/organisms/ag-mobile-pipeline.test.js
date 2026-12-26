@@ -22,6 +22,7 @@ vi.mock('lit', () => ({
     nothing: null,
 }));
 vi.mock('../../api.js', () => ({ apiGet: vi.fn(), apiPost: vi.fn() }));
+vi.mock('../../ui-helpers.js', () => ({ showToast: vi.fn() }));
 // The page's newest pipeline (pipeline-state.js) holds what earlier tests sent: each
 // reading here asks apiGet, and is counted as the request it makes. The ordering is real.
 vi.mock('../../core/pipeline-state.js', async (importOriginal) => {
@@ -50,7 +51,8 @@ vi.mock('../../library-store.js', () => ({
     }),
 }));
 
-import { apiGet } from '../../api.js';
+import { apiGet, apiPost } from '../../api.js';
+import { showToast } from '../../ui-helpers.js';
 import { currentPipeline } from '../../core/pipeline-state.js';
 import { flat } from '../../test-utils.js';
 import { subscribePlayerState } from '../../library-store.js';
@@ -521,6 +523,20 @@ describe('where the services play', () => {
     it('is empty for a pipeline without services, or none', () => {
         expect(outputsSignature({ nodes: [{ id: 'dac_01' }] })).toBe('');
         expect(outputsSignature(null)).toBe('');
+    });
+});
+
+describe('a service moved to another output', () => {
+    it('back on the box from a speaker: the tracks that did not follow are told', async () => {
+        apiPost.mockResolvedValue({ success: true,
+            left_behind: { moved: 100, left: 40, in_box_queue: false } });
+        const el = makeEl();
+        el._steering = { steerability: { mpd: true } };
+        await el._switchStreamOutput({ id: 'src_mpd', color: 'mpd' }, 'toslink');
+        expect(apiPost).toHaveBeenCalledWith('/steering/switch-output', { service: 'mpd', output: 'toslink' });
+        expect(callsTo(STEERING)).toBe(1);
+        expect(showToast.mock.calls).toEqual([
+            ['warning', 'Only 100 tracks moved', '40 more did not follow.']]);
     });
 });
 

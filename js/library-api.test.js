@@ -13,7 +13,7 @@ vi.mock('./api.js', () => ({
 vi.mock('./ui-helpers.js', () => ({ showToast: vi.fn() }));
 
 import {
-    queueItem, upnpPlay, playWithFeedback,
+    queueItem, upnpPlay, playWithFeedback, queueWithFeedback, tellTracksLeftBehind,
     PLAYLISTS_CHANGED_EVENT, failureReason, fetchPlaylistTracks, createPlaylist,
     addToPlaylist, removeFromPlaylist, renamePlaylist, deletePlaylist, moveQueueItem, playQueueItem,
     playOutputQueueItem,
@@ -107,30 +107,42 @@ describe('queueWithFeedback', () => {
     });
 
     it('calls queueFn and shows success toast on success', async () => {
-        const { queueWithFeedback } = await import('./library-api.js');
-        const showToast = vi.fn();
-        vi.doMock('./ui-helpers.js', () => ({ showToast }));
-
         const queueFn = vi.fn().mockResolvedValue({});
         await queueWithFeedback(queueFn, 'My Track');
 
         expect(queueFn).toHaveBeenCalledOnce();
+        expect(showToast.mock.calls).toEqual([['success', 'Added to queue', 'My Track']]);
     });
 
     it('shows error toast when queueFn throws', async () => {
-        // Re-import to pick up fresh module state
-        const mod = await import('./library-api.js');
         const queueFn = vi.fn().mockRejectedValue(new Error('Network error'));
 
         // Should not throw — error is caught internally
-        await expect(mod.queueWithFeedback(queueFn, 'Track')).resolves.toBeUndefined();
+        await expect(queueWithFeedback(queueFn, 'Track')).resolves.toBeUndefined();
+        expect(showToast.mock.calls).toEqual([['error', 'Add failed', 'Network error']]);
     });
 
-    it('uses fallback label when label is empty', async () => {
-        const mod = await import('./library-api.js');
-        const queueFn = vi.fn().mockResolvedValue({});
-        // Should not throw regardless of empty label
-        await expect(mod.queueWithFeedback(queueFn, '')).resolves.toBeUndefined();
+    it('needs no label, nor an answer with a body', async () => {
+        await expect(queueWithFeedback(vi.fn().mockResolvedValue(null))).resolves.toBeUndefined();
+        expect(showToast.mock.calls).toEqual([['success', 'Added to queue', '']]);
+    });
+
+    // Google Cast and AirPlay speakers are sent no DSD: the album joined their list short,
+    // and only "Added to queue" was said (2026-12-25).
+
+    it('tells the tracks a speaker left out, in place of the plain success', async () => {
+        await queueWithFeedback(vi.fn().mockResolvedValue({
+            ok: true, action: 'add', item_type: 'album', tracks: 10, left_out: 2, dsd: 2,
+        }), 'Blue Train');
+        expect(showToast.mock.calls).toEqual([['warning', 'Added to queue',
+            '2 of 12 tracks of “Blue Train” left out: this speaker does not play DSD.']]);
+    });
+
+    it('a speaker that took them all: the plain success', async () => {
+        await queueWithFeedback(vi.fn().mockResolvedValue({
+            ok: true, action: 'add', item_type: 'album', tracks: 12, left_out: 0, dsd: 0,
+        }), 'Blue Train');
+        expect(showToast.mock.calls).toEqual([['success', 'Added to queue', 'Blue Train']]);
     });
 });
 
@@ -254,6 +266,30 @@ describe('playWithFeedback', () => {
     });
 
     // -----------------------------------------------------------------------
+    // Tracks a network speaker left out: a Google or an AirPlay one plays no DSD, and an
+    // album with a few such files played short with nothing said (2026-12-25).
+
+    it.each([
+        ['DSD files, which it does not play', { tracks: 10, left_out: 2, dsd: 2 },
+            '2 of 12 tracks left out: this speaker does not play DSD.'],
+        ['one alone', { tracks: 11, left_out: 1, dsd: 1 },
+            '1 of 12 tracks left out: this speaker does not play DSD.'],
+        ['DSD files among others', { tracks: 380, left_out: 20, dsd: 3 },
+            '20 of 400 tracks left out, 3 of them because this speaker does not play DSD.'],
+        ['the end of a long list it refused', { tracks: 380, left_out: 20, dsd: 0 },
+            '20 of 400 tracks left out.'],
+    ])('says what a speaker left out: %s', async (_, answer, message) => {
+        const playFn = vi.fn().mockResolvedValue({ ok: true, action: 'play', item_type: 'album', ...answer });
+        await expect(playWithFeedback(playFn)).resolves.toBe(true);       // what it took plays
+        expect(showToast.mock.calls).toEqual([['warning', 'Some tracks were skipped', message]]);
+    });
+
+    it('says nothing when the speaker took every track', async () => {
+        await playWithFeedback(vi.fn().mockResolvedValue({ ok: true, tracks: 12, left_out: 0, dsd: 0 }));
+        expect(showToast).not.toHaveBeenCalled();
+    });
+
+    // -----------------------------------------------------------------------
     // The seconds a push takes. An album leaves as one exchange, and HQPlayer
     // answers the first command of a connection only after a delay of its own:
     // 2.39 s measured for sixteen tracks on the box's own instance, longer
@@ -338,6 +374,24 @@ describe('playWithFeedback', () => {
         }
     });
 
+    it('and into the tracks a speaker left out', async () => {
+        vi.useFakeTimers();
+        try {
+            const notice = { update: vi.fn(), close: vi.fn() };
+            showToast.mockReturnValueOnce(notice);
+            let release;
+            const pending = playWithFeedback(() => new Promise((resolve) => { release = resolve; }));
+            await vi.advanceTimersByTimeAsync(1600);
+            release({ tracks: 10, left_out: 2, dsd: 2 });
+            await expect(pending).resolves.toBe(true);
+            expect(showToast).toHaveBeenCalledTimes(1);           // the notice, and nothing stacked
+            expect(notice.update).toHaveBeenCalledWith('warning', 'Some tracks were skipped',
+                '2 of 12 tracks left out: this speaker does not play DSD.');
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it('never rethrows — the caller must not need its own catch', async () => {
         await expect(playWithFeedback(vi.fn().mockRejectedValue(new Error('boom'))))
             .resolves.toBe(false);
@@ -352,6 +406,66 @@ describe('playWithFeedback', () => {
         await expect(playWithFeedback(vi.fn().mockRejectedValue(undefined)))
             .resolves.toBe(false);
         expect(showToast.mock.calls[0][2]).toBe('Could not start playback');
+    });
+});
+
+// ---------------------------------------------------------------------------
+// tellTracksLeftBehind — past a hundred tracks the music ended there without a word
+// ---------------------------------------------------------------------------
+
+describe('tellTracksLeftBehind', () => {
+    beforeEach(() => vi.clearAllMocks());
+
+    const told = (moved, left, inBoxQueue, dsd = 0) => {
+        tellTracksLeftBehind({ left_behind: { moved, left, dsd, in_box_queue: inBoxQueue } });
+        return showToast.mock.calls;
+    };
+
+    it('left by the box: an info says they wait in its queue, and leaves by itself', () => {
+        expect(told(100, 367, true)).toEqual([
+            ['info', '100 tracks moved', "367 more stay in the box's queue.", 6000]]);
+    });
+
+    it('left by a speaker: gone with its list, a warning that stays until closed', () => {
+        expect(told(100, 40, false)).toEqual([
+            ['warning', 'Only 100 tracks moved', '40 more did not follow.']]);
+    });
+
+    it('one track alone is not told as several', () => {
+        told(1, 1, true);
+        told(1, 1, false);
+        expect(showToast.mock.calls).toEqual([
+            ['info', '1 track moved', "1 more stays in the box's queue.", 6000],
+            ['warning', 'Only 1 track moved', '1 more did not follow.']]);
+    });
+
+    it('DSD files a speaker does not play: the message says why', () => {
+        expect(told(4, 2, true, 2)[0].slice(1, 3)).toEqual(['4 tracks moved',
+            "2 more stay in the box's queue: this speaker does not play DSD."]);
+        expect(told(4, 1, false, 1)[1].slice(1, 3)).toEqual(['Only 4 tracks moved',
+            '1 more did not follow: this speaker does not play DSD.']);
+    });
+
+    it('DSD files among others: how many stayed because of it', () => {
+        expect(told(98, 369, true, 2)[0][2]).toBe(
+            "369 more stay in the box's queue, 2 of them because this speaker does not play DSD.");
+        expect(told(98, 42, false, 1)[1][2]).toBe(
+            '42 more did not follow, 1 of them because this speaker does not play DSD.');
+    });
+
+    it('a core that does not count the DSD apart: the tracks left alone are told', () => {
+        tellTracksLeftBehind({ left_behind: { moved: 100, left: 40, in_box_queue: false } });
+        expect(showToast.mock.calls[0][2]).toBe('40 more did not follow.');
+    });
+
+    it.each([
+        ['every track followed', { left_behind: null }],
+        ['a core that does not say', { success: true }],
+        ['an answer without a body', null],
+        ['no answer', undefined],
+    ])('%s: nothing is told', (_, answer) => {
+        tellTracksLeftBehind(answer);
+        expect(showToast).not.toHaveBeenCalled();
     });
 });
 

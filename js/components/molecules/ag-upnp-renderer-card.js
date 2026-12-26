@@ -69,15 +69,13 @@ class AgUpnpRendererCard extends NetworkSpeakerCard {
         if (renderer.udn === this._activeId) return;
         this._switching = renderer.udn;
         try {
-            await apiPut(`/upnp-renderer/${renderer.udn}/connection`, {
+            await this._selected(await apiPut(`/upnp-renderer/${renderer.udn}/connection`, {
                 udn:           renderer.udn,
                 friendly_name: renderer.friendly_name,
                 location:      renderer.location     ?? '',
                 manufacturer:  renderer.manufacturer ?? '',
                 model_name:    renderer.model_name   ?? '',
-            });
-            await this._load();
-            this._announceChange();
+            }));
         } catch (e) {
             this._selectionRefused(e, renderer.friendly_name || renderer.udn);
         } finally {
@@ -95,15 +93,13 @@ class AgUpnpRendererCard extends NetworkSpeakerCard {
         this._switching  = renderer.udn;
         this._discovered = null;
         try {
-            await apiPut(`/upnp-renderer/${renderer.udn}/connection`, {
+            await this._selected(await apiPut(`/upnp-renderer/${renderer.udn}/connection`, {
                 udn:           renderer.udn,
                 friendly_name: renderer.friendly_name,
                 location:      renderer.location     ?? '',
                 manufacturer:  renderer.manufacturer ?? '',
                 model_name:    renderer.model_name   ?? '',
-            });
-            await this._load();
-            this._announceChange();
+            }));
         } catch (e) {
             this._selectionRefused(e, renderer.friendly_name || renderer.udn);
         } finally {

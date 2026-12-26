@@ -19,7 +19,9 @@ const lib = vi.hoisted(() => ({
 }));
 vi.mock('../../library-api.js', () => lib);
 
-import { PAGE_SIZE, AUTO_LOAD_ROWS } from './ag-library-upnp-browser.js';
+import { stubIntersectionObserver } from '../../test-utils.js';
+import { PAGE_SIZE, AUTO_LOAD_ROWS } from '../../core/PagedRowsController.js';
+import './ag-library-upnp-browser.js';
 
 const SERVER = 'upnp:uuid:a3f9b925';
 const LOCATION = 'http://10.0.0.42:9791/a3f9b925/Upnp/device.xml';
@@ -44,15 +46,8 @@ function tracks(first, count) {
     }));
 }
 
-/** Every IntersectionObserver created, newest last (jsdom has none). */
+/** Every IntersectionObserver created, newest last. */
 let observers;
-class FakeIntersectionObserver {
-    constructor(callback) { this.callback = callback; this.disconnected = false; observers.push(this); }
-    observe() {}
-    disconnect() { this.disconnected = true; }
-    /** The sentinel comes into reach. */
-    reach() { this.callback([{ isIntersecting: true }]); }
-}
 
 /**
  * Answer the browse requests from a map of levels, paging as the core does.
@@ -105,8 +100,7 @@ async function open(el, title) {
 }
 
 beforeEach(() => {
-    observers = [];
-    vi.stubGlobal('IntersectionObserver', FakeIntersectionObserver);
+    observers = stubIntersectionObserver();
     apiGet.mockReset();
     Object.values(lib).forEach((fn) => fn.mockReset());
     lib.queueItem.mockResolvedValue({ ok: true });
@@ -238,11 +232,11 @@ describe('ag-library-upnp-browser — a level longer than a page', () => {
         expect(rows(el)).toHaveLength(PAGE_SIZE);
         expect(el.querySelector('#lib-upnp-sentinel')).not.toBeNull();
 
-        observers.at(-1).reach();
+        observers.at(-1).fire();
         await settle(el);
         expect(rows(el)).toHaveLength(400);
 
-        observers.at(-1).reach();
+        observers.at(-1).fire();
         await settle(el);
         expect(rows(el)).toHaveLength(450);
         expect(offsets()).toEqual([0, 200, 400]);
@@ -256,7 +250,7 @@ describe('ag-library-upnp-browser — a level longer than a page', () => {
         // Every row stays in the page: 6,472 rows took it from 14 MB to 42 MB (Chromium).
         const el = await mount({ 0: { items: albums(AUTO_LOAD_ROWS + 450) } });
         while (el.querySelector('#lib-upnp-sentinel')) {
-            observers.at(-1).reach();
+            observers.at(-1).fire();
             await settle(el);
         }
         expect(rows(el)).toHaveLength(AUTO_LOAD_ROWS);
@@ -289,7 +283,7 @@ describe('ag-library-upnp-browser — a level longer than a page', () => {
         const el = await mount({ 0: { items: albums(250), total: 0 } });
         expect(el.querySelector('#lib-upnp-sentinel')).not.toBeNull();
 
-        observers.at(-1).reach();
+        observers.at(-1).fire();
         await settle(el);
         expect(rows(el)).toHaveLength(250);
         expect(el.querySelector('#lib-upnp-sentinel')).toBeNull();   // a short page: the end
@@ -301,7 +295,7 @@ describe('ag-library-upnp-browser — a level longer than a page', () => {
         const browse = apiGet.getMockImplementation();
         apiGet.mockImplementation((url) => (url.includes('offset=200')
             ? new Promise((r) => { answer = r; }) : browse(url)));
-        observers.at(-1).reach();                       // page 2 asked for…
+        observers.at(-1).fire();                       // page 2 asked for…
         el._browseInto(ALBUM);                          // …and the reader opens an album
         await settle(el);
         answer({ total: 450, items: albums(450).slice(200, 400) });
@@ -317,7 +311,7 @@ describe('ag-library-upnp-browser — a level longer than a page', () => {
             ? Promise.reject(new Error('server gone')) : browse(url)));
         vi.spyOn(console, 'error').mockImplementation(() => {});
         const watching = observers.length;
-        observers.at(-1).reach();
+        observers.at(-1).fire();
         await settle(el);
 
         expect(offsets().filter((o) => o === 200)).toHaveLength(1);

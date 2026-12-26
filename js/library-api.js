@@ -300,23 +300,30 @@ export function upnpPlay({ sourceId, res, title, artUri, duration, serverName, a
  * Execute a Roon browse action (Play Now, Add to Queue, …) by item_key.
  * @param {string} zoneId
  * @param {string} itemKey
+ * @param {string} session - The browser it was listed in, by the name it gave (`session` of
+ *   GET /library/roon-browse).
+ * @param {number} level - How deep the list it is in is.
+ * @returns {Promise<{list: object|null}>} `list`: the one Roon goes back to, as
+ *   GET /library/roon-browse gives it — it closes the menu of an action it has run.
  */
-export function roonAction(zoneId, itemKey) {
-    const params = new URLSearchParams({ zone_id: zoneId, item_key: itemKey });
+export function roonAction(zoneId, itemKey, session, level) {
+    const params = new URLSearchParams({ zone_id: zoneId, item_key: itemKey, session, level: String(level) });
     return apiPost(`/library/roon-action?${params}`, {});
 }
 
 /**
  * Wrap queueItem with success/error toast feedback.
  * Shared by ag-library-search and ag-library-browse to avoid duplicate toast logic.
+ * When a network speaker left some of the tracks out, the toast says how many, and why.
  *
  * @param {Function} queueFn  - Async function that performs the queue operation.
  * @param {string}   label    - Human-readable item name shown in the toast.
  */
 export async function queueWithFeedback(queueFn, label = '') {
     try {
-        await queueFn();
-        showToast('success', 'Added to queue', label);
+        const missing = tracksLeftOut(await queueFn(), label);
+        if (missing) showToast('warning', 'Added to queue', missing);
+        else showToast('success', 'Added to queue', label);
     } catch (e) {
         console.error('[library] add to queue failed:', e);
         showToast('error', 'Add failed', e?.message || 'Could not add to queue');
@@ -349,7 +356,10 @@ export async function playWithFeedback(playFn) {
     // one play, not "Starting playback" with the failure stacked under it.
     const tell = (...toast) => (shownNotice ? shownNotice.update(...toast) : showToast(...toast));
     try {
-        warnAboutRefusedTracks(await playFn(), tell);
+        const answer = await playFn();
+        warnAboutRefusedTracks(answer, tell);
+        const missing = tracksLeftOut(answer);
+        if (missing) tell('warning', 'Some tracks were skipped', missing);
         return true;
     } catch (e) {
         console.error('[library] play failed:', e);
@@ -382,6 +392,74 @@ const PLAY_NOTICE_DURATION = 2500;
 
 /** How many dropped titles the notice names before trailing off. */
 const MAX_NAMED_REFUSALS = 5;
+
+/** How long the count of the tracks waiting in the box's queue stays on screen. */
+const LEFT_BEHIND_DURATION = 6000;
+
+/**
+ * Why a speaker does not have some tracks, when DSD has to do with it: the end of the
+ * sentence that counts them.
+ *
+ * @param {number} dsd - How many of them are DSD files, which it does not play.
+ * @param {number} missing - How many it does not have in all.
+ * @returns {string} Empty when none is.
+ */
+function becauseOfDsd(dsd, missing) {
+    if (!dsd) return '';
+    return dsd === missing ? ': this speaker does not play DSD'
+        : `, ${dsd} of them because this speaker does not play DSD`;
+}
+
+/**
+ * The tracks a network speaker left out of a play or an add that otherwise succeeded, as
+ * a sentence.
+ *
+ * Google Cast and AirPlay speakers play no DSD: an album with a few such files played
+ * short, with nothing said (2026-12-25). `POST /library/queue` counts them: `tracks` is
+ * how many the speaker took, `left_out` how many it did not, `dsd` how many of these for
+ * that reason. An album of DSD alone is refused, and travels as an error.
+ *
+ * @param {{tracks?: number, left_out?: number, dsd?: number}} [answer] - What the play or
+ *   the add answered; no other output gives `left_out`.
+ * @param {string} [label] - What was added, named when several notices may follow each other.
+ * @returns {string} Empty when the speaker took them all.
+ */
+function tracksLeftOut(answer, label = '') {
+    const { tracks = 0, left_out: leftOut = 0, dsd = 0 } = answer ?? {};
+    if (!leftOut) return '';
+    const of = label ? ` of “${label}”` : '';
+    return `${leftOut} of ${tracks + leftOut} tracks${of} left out${becauseOfDsd(dsd, leftOut)}.`;
+}
+
+/**
+ * Tell the tracks a change of output left behind.
+ *
+ * The music follows the output chosen with the tracks after it, up to a number the core
+ * sets: past it, the music ended there without a word (user decision, 2026-12-25). Nor do
+ * the DSD files follow to a speaker that plays none: `dsd` says how many, and the message
+ * says why (the same). What selects an output — PUT …/connection of a network speaker,
+ * POST /steering/switch-output — answers `left_behind`, null when every track followed.
+ *
+ * Left by the box, they wait in its queue: an info, which leaves by itself. Left by a
+ * speaker, they were in the list it is let go with: a warning, which stays until closed.
+ *
+ * @param {{left_behind?: {moved: number, left: number, dsd?: number, in_box_queue: boolean}
+ *   |null}} [answer] - What the selection answered.
+ */
+export function tellTracksLeftBehind(answer) {
+    const behind = answer?.left_behind;
+    if (!behind) return;
+    const { moved, left, dsd = 0, in_box_queue: inBoxQueue } = behind;
+    const tracks = moved === 1 ? '1 track' : `${moved} tracks`;
+    const why = becauseOfDsd(dsd, left);
+    if (inBoxQueue) {
+        showToast('info', `${tracks} moved`,
+            `${left} more ${left === 1 ? 'stays' : 'stay'} in the box's queue${why}.`,
+            LEFT_BEHIND_DURATION);
+    } else {
+        showToast('warning', `Only ${tracks} moved`, `${left} more did not follow${why}.`);
+    }
+}
 
 /**
  * Warn about the tracks HQPlayer dropped from a push that otherwise succeeded.

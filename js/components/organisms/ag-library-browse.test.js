@@ -134,6 +134,14 @@ describe('ag-library-browse — artist drill-down', () => {
         expect(apiGetMock.mock.calls[0][0]).toContain('artist_id=Miles+Davis');
     });
 
+    it('_fetchPage asks a Roon artist\'s albums through the zone, by the id the search gave', async () => {
+        apiGetMock.mockResolvedValue([]);
+        await makeEl({ sourceId: 'src_roon', zoneId: 'z-box', artistId: '3d:AC/DC & co' })._fetchPage(50);
+        const asked = new URL(apiGetMock.mock.calls[0][0], 'http://box').searchParams;
+        expect(Object.fromEntries(asked)).toEqual({
+            source_id: 'src_roon', artist_id: '3d:AC/DC & co', offset: '50', limit: '50', zone_id: 'z-box' });
+    });
+
     it('_sectionLabel shows "Albums by <name>" in artist mode', () => {
         expect(makeEl({ artistId: 'Miles Davis', artistName: 'Miles Davis' })._sectionLabel)
             .toBe('Albums by Miles Davis');
@@ -149,6 +157,7 @@ describe('ag-library-browse — artist drill-down', () => {
         ['albums of their own', 'src_mpd', [{ artist: 'Bill Evans' }], 'by'],
         ['one of their own among others', 'src_mpd', [{ artist: 'Various' }, { artist: 'Bill Evans' }], 'by'],
         ['no album', 'src_mpd', [], 'by'],
+        ['records Roon signs with others too', 'src_roon', [{ artist: 'Tony Bennett, Bill Evans' }], 'with'],
         // A service answers an artist's own albums, whatever spelling it signs them with.
         ['a service\'s spelling of the name', 'src_qobuz', [{ artist: 'Bill Evans Trio' }], 'by'],
     ])('_sectionLabel over %s', (_what, sourceId, _albums, word) => {
@@ -2744,6 +2753,169 @@ describe('ag-library-browse — _loadMore tells whether a page landed', () => {
     });
 });
 
+describe('ag-library-browse — where a shelf ends', () => {
+    // HIGHRESAUDIO → Categories → Recently Added stopped at 249 albums of 46,415: its
+    // fifth page held 49 albums where 50 were asked (seen in Chromium, 2026-12-25).
+    const PAGE = 50;
+    const album = (n) => ({ id: `a${n}`, title: `A${n}` });
+    const edges = () => ({ overflows: false, attach() {}, measure() {} });
+
+    /**
+     * A grid over a service that pages by rank and drops the ranks it will not serve.
+     * @param {string} sourceId
+     * @param {number} held - How many albums the service counts.
+     * @param {number[]} [missing] - The ranks it leaves out of their page.
+     */
+    const shelf = (sourceId, held, missing = []) => {
+        const el = makeEl({
+            sourceId, zoneId: 'z-box', _filter: 'favorites', _error: null, _loading: false, _loadingMore: false,
+            _albums: [], _offset: 0, _hasMore: false, _genres: [], _openedPlaylist: null,
+            _edges: edges(), _genreEdges: edges(), _entryEdges: edges(), _shelfEdges: edges(),
+            _playlistEdges: edges(), _detachObserver() {},
+            _fav: { load() {}, has: () => false },
+        });
+        el.asked = [];
+        el._fetchPage = vi.fn(async (offset) => {
+            el.asked.push(offset);
+            const ranks = Array.from({ length: PAGE }, (_, k) => offset + k);
+            return ranks.filter((r) => r < held && !missing.includes(r)).map(album);
+        });
+        return el;
+    };
+    /** Load the first page, then the next ones for as long as the grid has more. */
+    const readAll = async (el, most = 20) => {
+        await el._load();
+        while (el._hasMore && el.asked.length < most) await el._loadMore();
+        return el._albums.map((a) => a.id);
+    };
+
+    beforeEach(async () => {
+        getHraConnectionMock.mockResolvedValue({ connected: true, has_subscription: true });
+        const { loadWithState } = await import('../utils-lit.js');
+        loadWithState.mockImplementation(async (_host, fn) => fn());
+    });
+    afterEach(async () => {
+        (await import('../utils-lit.js')).loadWithState.mockReset();
+    });
+
+    it.each(['src_highresaudio', 'src_qobuz', 'src_tidal', 'src_mono-sgen'])(
+        '%s: a page short of an album does not end the shelf', async (source) => {
+            const el = shelf(source, 312, [230]);
+            const ids = await readAll(el);
+            expect(ids).toHaveLength(311);
+            expect(ids.at(-1)).toBe('a311');
+            expect(el.asked).toEqual([0, 50, 100, 150, 200, 250, 300, 350]);
+        });
+
+    it('nor does a first page short of one', async () => {
+        const el = shelf('src_highresaudio', 120, [3, 4]);
+        expect(await readAll(el)).toHaveLength(118);
+        expect(el.asked).toEqual([0, 50, 100, 150]);
+    });
+
+    it('an empty shelf is asked for once', async () => {
+        const el = shelf('src_qobuz', 0);
+        expect(await readAll(el)).toEqual([]);
+        expect(el.asked).toEqual([0]);
+    });
+
+    it('an album handed again by the next page is shown once', async () => {
+        // The shelf took two albums at its head between the two pages.
+        const el = shelf('src_highresaudio', 100);
+        const served = el._fetchPage;
+        el._fetchPage = (offset) => served(offset < PAGE ? offset : offset - 2);
+        await el._load();
+        await el._loadMore();
+        expect(el._albums.map((a) => a.id)).toEqual(Array.from({ length: 98 }, (_, n) => `a${n}`));
+    });
+
+    it('a page of nothing but albums already shown does not end the shelf', async () => {
+        // Sixty new releases came out once two pages were read: the third holds albums of
+        // those two again, and nothing else. The rest of the shelf was lost.
+        const el = shelf('src_highresaudio', 300);
+        const served = el._fetchPage;
+        el._fetchPage = (offset) => served(offset < 2 * PAGE ? offset : offset - 60);
+        const ids = await readAll(el);
+        expect(ids).toEqual(Array.from({ length: 300 }, (_, n) => `a${n}`));
+    });
+
+    it('a service that answers the same page for ever is not asked for ever', async () => {
+        const el = shelf('src_tidal', 30);
+        el._fetchPage = vi.fn(async () => Array.from({ length: 30 }, (_, n) => album(n)));
+        await el._load();
+        for (let i = 0; i < 20; i += 1) await el._loadMore();
+        expect(el._hasMore).toBe(false);
+        expect(el._albums).toHaveLength(30);
+        expect(el._fetchPage).toHaveBeenCalledTimes(5);
+    });
+
+    it('only pages in a row count: a shelf that keeps moving is read to its end', async () => {
+        // Three pages of albums already shown before each one that brings some.
+        const el = shelf('src_highresaudio', 0);
+        el._fetchPage = vi.fn(async (offset) => {
+            el.asked.push(offset);
+            const n = offset / PAGE;
+            const from = n % 4 ? 0 : (n / 4) * PAGE;
+            return n > 12 ? [] : Array.from({ length: PAGE }, (_, k) => album(from + k));
+        });
+        expect(await readAll(el)).toEqual(Array.from({ length: 4 * PAGE }, (_, n) => `a${n}`));
+    });
+
+    it('a shelf loaded again is counted from its start', async () => {
+        const el = shelf('src_tidal', 30);
+        el._fetchPage = vi.fn(async () => Array.from({ length: 30 }, (_, n) => album(n)));
+        for (let turn = 0; turn < 6; turn += 1) {
+            await el._load();
+            await el._loadMore();
+            expect(el._hasMore).toBe(true);
+        }
+    });
+
+    it('the box\'s own library: a short page is the end, and nothing past it is asked', async () => {
+        const el = shelf('src_mpd', 70);
+        expect(await readAll(el)).toHaveLength(70);
+        expect(el.asked).toEqual([0, 50]);
+    });
+
+    it('the box\'s own albums are all kept, two of one name included', async () => {
+        const el = shelf('src_mpd', 60);
+        el._fetchPage = vi.fn(async () => [{ id: 'Greatest Hits' }, { id: 'Greatest Hits' }]);
+        await el._load();
+        expect(el._albums).toHaveLength(2);
+        el._hasMore = true;
+        await el._loadMore();
+        expect(el._albums).toHaveLength(4);
+    });
+
+    it('a page that fails can be asked for again, where it was', async () => {
+        const el = shelf('src_highresaudio', 120);
+        const served = el._fetchPage;
+        await el._load();
+        el._fetchPage = async () => { throw new Error('HTTP 503'); };
+        const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+        expect(await el._loadMore()).toBe(false);
+        quiet.mockRestore();
+        el._fetchPage = served;
+        expect([el._hasMore, el._offset]).toEqual([true, 50]);
+        while (el._hasMore) await el._loadMore();
+        expect(el._albums).toHaveLength(120);
+    });
+
+    it('says "Loading…" for a page to come, not for the check that nothing follows', async () => {
+        const full = shelf('src_qobuz', 80);
+        await full._load();
+        full._loadingMore = true;
+        expect(text(full.render())).toContain('Loading…');
+
+        const short = shelf('src_qobuz', 12);
+        await short._load();
+        short._loadingMore = true;                      // the page that will come empty
+        expect(short._hasMore).toBe(true);
+        expect(text(short.render())).not.toContain('Loading…');
+        expect(text(short.render())).toContain('lib-browse-sentinel');
+    });
+});
+
 describe('ag-library-browse — Roon goes through a zone', () => {
     // Seen on the box Roon Server: "ERROR: ZONE_ID REQUIRED FOR ROON" in the grid, and
     // picking a zone in the sources afterwards reloaded nothing.
@@ -2760,6 +2932,16 @@ describe('ag-library-browse — Roon goes through a zone', () => {
     };
 
     beforeEach(() => apiGetMock.mockReset().mockResolvedValue([]));
+
+    it('names the album it plays or adds: its id dies when Roon opens the list again', () => {
+        const album = { id: '57:5', title: 'Fantaisie militaire', artist: 'Alain Bashung' };
+        for (const action of ['play', 'add']) {
+            expect(stubbed()._albumOpts(album, action)).toMatchObject({
+                itemId: '57:5', itemTitle: album.title, artistId: album.artist, hierarchy: 'browse', action });
+        }
+        // Elsewhere the id says it all, and the core refuses a title past 512 characters.
+        expect(stubbed({ sourceId: 'src_qobuz' })._albumOpts(album, 'play')).not.toHaveProperty('itemTitle');
+    });
 
     it('another zone picked for Roon reloads the grid', async () => {
         const el = stubbed();

@@ -34,6 +34,7 @@ import { LitElement } from 'lit';
 import { apiGet, apiPut, apiDelete } from '../../api.js';
 import { SwipeToDismissController } from '../../core/SwipeToDismissController.js';
 import { confirmRemoval, showToast } from '../../ui-helpers.js';
+import { tellTracksLeftBehind } from '../../library-api.js';
 import {
     AUDIO_OUTPUT_CHANGED, announceOutputChange, activeSpeakerCard, idleSpeakerCard, inUseSpeakerCard,
 } from './network-speaker-rows.js';
@@ -140,6 +141,18 @@ export class NetworkSpeakerCard extends LitElement {
     /** Tell every card the output changed — this one included, which skips it. */
     _announceChange() {
         announceOutputChange(this);
+    }
+
+    /**
+     * A speaker is the output now: the tracks that did not follow are told, the rows read
+     * again, and the other cards told. Shared by the three cards.
+     * @param {object} answer - What the selection request answered.
+     * @returns {Promise<void>}
+     */
+    async _selected(answer) {
+        tellTracksLeftBehind(answer);
+        await this._load();
+        this._announceChange();
     }
 
     /**

@@ -3,10 +3,10 @@
  * @description Loads the next page of a long list as the reader nears its end: an
  * IntersectionObserver on a sentinel element the host renders after its last row.
  *
- * Shared by the library's album grid (ag-library-browse) and the media server browser
- * (ag-library-upnp-browser). The browser used to ask for one page of 200 and stop
- * there: "474 albums" showed 200, and every album after "IRM" could not be reached
- * (measured in Chromium on MinimServer, 2026-11-11).
+ * Shared by the library's album grid (ag-library-browse) and its browsers — a media
+ * server's, Roon's (PagedRowsController). The first of them used to ask for one page of
+ * 200 and stop there: "474 albums" showed 200, and every album after "IRM" could not be
+ * reached (measured in Chromium on MinimServer, 2026-11-11).
  *
  * The host renders the sentinel only while there is more to load, and calls
  * {@link InfiniteScrollController#sync} after each render with that same condition.

@@ -5,6 +5,7 @@ import pressCss from '../../../css/components/press.css?inline';
 // The small buttons' box, from its one file too: this component used to restate it.
 import compactBoxCss from '../../../css/components/compact-box.css?inline';
 import { apiPost } from '../../api.js';
+import { tellTracksLeftBehind } from '../../library-api.js';
 import { currentPipeline, isNewerPipeline } from '../../core/pipeline-state.js';
 import { latestThrottle } from '../../core/latest-throttle.js';
 import { iconMusicNote, iconCrosshair, iconZoomIn, iconZoomOut } from '../../ag-icons.js';
@@ -1141,7 +1142,8 @@ export class AgAudioPipeline extends LitElement {
     async _callSteeringSwitch(serviceId, outputId) {
         this._steeringPopover = { ...this._steeringPopover, loading: serviceId, result: null };
         try {
-            await apiPost('/steering/switch-output', { service: serviceId, output: outputId }, false);
+            tellTracksLeftBehind(
+                await apiPost('/steering/switch-output', { service: serviceId, output: outputId }, false));
             this._steeringPopover = {
                 ...this._steeringPopover,
                 loading: null,

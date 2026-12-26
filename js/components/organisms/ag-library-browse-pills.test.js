@@ -279,7 +279,7 @@ describe('a page in flight cannot land in the wrong order', () => {
         apiGetMock.mockImplementationOnce(async () => [{ title: 'b' }]);
         await host._loadMore();
         expect(host._albums.map(a => a.title)).toEqual(['a', 'b']);
-        expect(host._offset).toBe(51);
+        expect(host._offset).toBe(100);   // where the page asked for ended, not what it held
     });
 
     it('releases the load-more gate on reload so the next page can be fetched', async () => {
