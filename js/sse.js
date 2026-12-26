@@ -1,7 +1,7 @@
 import { apiGet, buildAuthedUrl } from './api.js';
 import { checkSessionAfterStreamFailure } from './auth.js';
 import { throttle, AppState, EventEmitter } from './common.js';
-import { showUsbDriveNotice } from './core/usb-drive-notice.js';
+import { showBoxNotice } from './core/box-notice.js';
 
 // =====================
 // SERVER-SENT EVENTS (SSE)
@@ -153,7 +153,15 @@ export function handleWorkerMessage(e) {
         case 'usb_drive':
             // Whatever page is open: a drive plugged in or pulled out, and whether
             // it is mounted, in the core's own words.
-            showUsbDriveNotice(data);
+            showBoxNotice(data, 'USB drive');
+            break;
+        case 'hqplayer_queue':
+            // Whatever page is open: the tracks missing from HQPlayer's queue, known only
+            // once it has been sent all of it — minutes after the play for a long list.
+            // Sent again to a page that comes back: its toast shows once, but a queue left
+            // open there may date from before those tracks left it.
+            showBoxNotice(data, 'HQPlayer queue');
+            window.dispatchEvent(new CustomEvent('hqplayer-queue-update'));
             break;
     }
 }

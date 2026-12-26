@@ -40,7 +40,7 @@ vi.mock('./common.js', () => ({
     AgTimerManager: { setInterval: vi.fn() },
 }));
 
-vi.mock('./core/usb-drive-notice.js', () => ({ showUsbDriveNotice: vi.fn() }));
+vi.mock('./core/box-notice.js', () => ({ showBoxNotice: vi.fn() }));
 
 const auth = vi.hoisted(() => ({ checkSessionAfterStreamFailure: vi.fn() }));
 vi.mock('./auth.js', () => auth);
@@ -49,7 +49,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { handleWorkerMessage, connectSSE } from './sse.js';
 import { buildAuthedUrl } from './api.js';
-import { showUsbDriveNotice } from './core/usb-drive-notice.js';
+import { showBoxNotice } from './core/box-notice.js';
 
 // The throttle wrapper is built once when the module loads, so its closed
 // window survives from one test to the next. Fake timers are installed for the
@@ -389,6 +389,19 @@ describe('usb_drive routing', () => {
             url: '/index.html#library', drive: 'Micron CT2000X6SSD9',
         };
         handleWorkerMessage({ data: { type: 'usb_drive', data } });
-        expect(showUsbDriveNotice).toHaveBeenCalledWith(data);
+        expect(showBoxNotice).toHaveBeenCalledWith(data, 'USB drive');
+    });
+});
+
+describe('hqplayer_queue routing', () => {
+    it('shows the core\'s notice whatever page is open, and tells an open queue', () => {
+        const data = { level: 'warning', title: 'HQPlayer queue',
+            message: 'HQPlayer could not open 2 of 60 tracks: A, B.' };
+        const heard = vi.fn();
+        window.addEventListener('hqplayer-queue-update', heard);
+        handleWorkerMessage({ data: { type: 'hqplayer_queue', data } });
+        window.removeEventListener('hqplayer-queue-update', heard);
+        expect(showBoxNotice).toHaveBeenCalledWith(data, 'HQPlayer queue');
+        expect(heard).toHaveBeenCalledTimes(1);
     });
 });

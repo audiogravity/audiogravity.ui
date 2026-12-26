@@ -597,13 +597,15 @@ describe('playQueueItem', () => {
 describe('playOutputQueueItem', () => {
     beforeEach(() => { vi.clearAllMocks(); });
 
-    it('plays the track by its place in the list, naming the output it was read from', async () => {
-        await playOutputQueueItem('src_qobuz', 'hqplayer', 3);
-        expect(apiPost).toHaveBeenCalledWith('/library/queue/output/3/play?source_id=src_qobuz&output=hqplayer');
+    it('plays the track by its place in the list and its id, naming the output it was read from', async () => {
+        await playOutputQueueItem('src_qobuz', 'hqplayer', 3, 'hqplayer:17');
+        expect(apiPost).toHaveBeenCalledWith(
+            '/library/queue/output/3/play?source_id=src_qobuz&output=hqplayer&item=hqplayer%3A17');
     });
 
     it('escapes the source in the address', async () => {
-        await playOutputQueueItem('src a&b', 'renderer', 0);
-        expect(apiPost.mock.calls[0][0]).toBe('/library/queue/output/0/play?source_id=src%20a%26b&output=renderer');
+        await playOutputQueueItem('src a&b', 'renderer', 0, 'renderer:0');
+        expect(apiPost.mock.calls[0][0]).toBe(
+            '/library/queue/output/0/play?source_id=src%20a%26b&output=renderer&item=renderer%3A0');
     });
 });

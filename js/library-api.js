@@ -100,18 +100,21 @@ export function playQueueItem(sourceId, queueId) {
 
 /**
  * Play a track of the list AG sent to HQPlayer or a network speaker — the queue while
- * the music goes out there (QueueState.output) —, by its place in that list; the tracks
- * before it stay in the list, behind it. Refused (409) when that list is no longer what
+ * the music goes out there (QueueState.output) —, by its place in that list and its id:
+ * a track HQPlayer could not open leaves the list, and the next ones move up. The tracks
+ * before it stay in the list, behind it — unless it is still on its way to HQPlayer: the
+ * list then starts again from it. Refused (409) when that list is no longer what
  * plays — the music came back to the box or went elsewhere, the list changed or ended —,
  * (403) for a streaming track without Pro, (503) when the output did not take it.
  * @param {string} sourceId - Active source (required).
  * @param {'hqplayer'|'renderer'} output - The output the list was read from (QueueState.output).
  * @param {number} position - The item's position (QueueItem.position).
+ * @param {string} id - The item's id (QueueItem.id).
  * @returns {Promise<{success: boolean}>}
  */
-export function playOutputQueueItem(sourceId, output, position) {
+export function playOutputQueueItem(sourceId, output, position, id) {
     return apiPost(`/library/queue/output/${position}/play?source_id=${encodeURIComponent(sourceId)}`
-        + `&output=${encodeURIComponent(output)}`);
+        + `&output=${encodeURIComponent(output)}&item=${encodeURIComponent(id)}`);
 }
 
 /**
@@ -373,17 +376,17 @@ export async function playWithFeedback(playFn) {
 /**
  * How long a play may take before the interface admits it is working on it.
  *
- * A push to HQPlayer is not instant: it goes out as one exchange — stop, clear,
- * one add per track, read back, play — and HQPlayer answers the first command
- * of a connection only after an announcement delay of its own. MEASURED
- * (2026-09-22) against HQPlayer Embedded on the box, which is the quick case:
- * 0.47 s for a single track, 1.86 s for eight, 2.39 s for sixteen. A remote
- * instance is slower still — 2.37 s before it answers anything at all. Until
- * this notice, those seconds passed with nothing on screen, and the album was
- * clicked again.
+ * A play on HQPlayer is not instant: it answers once HQPlayer has opened the first
+ * track — the others follow behind it — and HQPlayer answers the first command of a
+ * connection only after an announcement delay of its own. MEASURED against HQPlayer
+ * Embedded on the box, which is the quick case: 0.47 s for a file of the box
+ * (2026-09-22), 1.9 s for a list whose first tracks a service no longer has
+ * (2026-12-25). A remote instance is slower still — 2.37 s before it answers anything
+ * at all. Until this notice, those seconds passed with nothing on screen, and the
+ * album was clicked again.
  *
- * Above the one-track figure and below the eight-track one, so a single track —
- * the common click, and the one that feels instant — says nothing at all.
+ * Above the first figure and below the others, so the common click, the one that
+ * feels instant, says nothing at all.
  */
 const PLAY_NOTICE_AFTER = 1500;
 
@@ -469,7 +472,9 @@ export function tellTracksLeftBehind(answer) {
  * entry missing from its playlist. `POST /library/queue` reports that: `tracks`
  * is what it kept, `refused` how many it lost and `refused_titles` which ones
  * (empty when a CDN redirect hides them). Nothing read those fields, so an
- * album simply played short, with nothing said.
+ * album simply played short, with nothing said. On HQPlayer they tell of the first
+ * tracks only: the rest is sent while they play, and what it loses of them is said by
+ * the core once it is over (`hqplayer_queue`, js/sse.js).
  *
  * A warning and not an error, because what was kept IS playing: this explains a
  * gap. Only a play can get here — a play that keeps nothing, and an add that
