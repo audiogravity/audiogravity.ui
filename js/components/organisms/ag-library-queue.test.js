@@ -11,7 +11,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 vi.mock('lit', () => ({
-    LitElement: class {},
+    LitElement: class { connectedCallback() {} disconnectedCallback() {} },
     html: (strings, ...values) => ({ strings, values }),
     svg: (strings, ...values) => ({ strings, values }),
     nothing: null,
@@ -1265,7 +1265,7 @@ describe('ag-library-queue — a queue that plays elsewhere (HQPlayer, a network
             e._load = vi.fn();
             rowClick(e, 1)({ target: ON_ROW });             // "Blue in Green", position 2
             await vi.waitFor(() => expect(e._load).toHaveBeenCalledTimes(1));
-            expect(playOutputQueueItemMock).toHaveBeenCalledWith('src_mpd', 'hqplayer', 2);
+            expect(playOutputQueueItemMock).toHaveBeenCalledWith('src_mpd', 'hqplayer', 2, 'hqplayer:2');
             expect(playQueueItemMock).not.toHaveBeenCalled();
         });
 
@@ -1274,7 +1274,7 @@ describe('ag-library-queue — a queue that plays elsewhere (HQPlayer, a network
             e._load = vi.fn();
             rowClick(e, 0)({ target: ON_ROW });
             await vi.waitFor(() => expect(e._load).toHaveBeenCalledTimes(1));
-            expect(playOutputQueueItemMock).toHaveBeenCalledWith('src_mpd', 'renderer', 1);
+            expect(playOutputQueueItemMock).toHaveBeenCalledWith('src_mpd', 'renderer', 1, 'hqplayer:1');
         });
 
         it('leads a locked track to the licence panel, as on the box\'s queue', () => {
@@ -1320,7 +1320,7 @@ describe('ag-library-queue — a queue that plays elsewhere (HQPlayer, a network
             await vi.waitFor(() => expect(e._load).toHaveBeenCalledTimes(1));
             rowClick(e, 1)({ target: ON_ROW });             // answered: the next tap plays
             expect(playOutputQueueItemMock).toHaveBeenCalledTimes(2);
-            expect(playOutputQueueItemMock).toHaveBeenLastCalledWith('src_mpd', 'hqplayer', 2);
+            expect(playOutputQueueItemMock).toHaveBeenLastCalledWith('src_mpd', 'hqplayer', 2, 'hqplayer:2');
         });
 
         it('takes taps again after a refusal', async () => {
@@ -1330,6 +1330,42 @@ describe('ag-library-queue — a queue that plays elsewhere (HQPlayer, a network
             await e._playTrack({ position: 2, queue_id: null });
             rowClick(e, 0)({ target: ON_ROW });
             expect(playOutputQueueItemMock).toHaveBeenCalledTimes(2);
+        });
+    });
+
+    it('knows a row by its id: a track that leaves takes its own row away, not the last one', () => {
+        const e = el({ _queue: sent() });
+        expect(e._queue.items.map(i => e._rowKey(i))).toEqual(['hqplayer:0', 'hqplayer:1', 'hqplayer:2']);
+        // Roon's item id is a key of its browser, not of the row: its place, as before.
+        expect(el({ _queue: { items: [] } })._rowKey({ position: 4, id: 'k', queue_id: null }))
+            .toBe('position:4');
+    });
+
+    describe('tracks leave it without the music changing', () => {
+        const told = (over) => {
+            const e = el({ _queue: sent(), visible: true, ...over });
+            e._load = vi.fn();
+            e._onOutputQueueUpdate();
+            return e._load.mock.calls.length;
+        };
+
+        it('reads the queue again', () => { expect(told({})).toBe(1); });
+        it('not while it is not shown', () => { expect(told({ visible: false })).toBe(0); });
+        it('not for another queue', () => {
+            expect(told({ _queue: sent({ output: 'renderer' }) })).toBe(0);
+            expect(told({ _queue: null })).toBe(0);
+        });
+
+        it('hears of it for as long as it is in the page', () => {
+            const add = vi.spyOn(window, 'addEventListener');
+            const remove = vi.spyOn(window, 'removeEventListener');
+            const e = el({ _onOutputQueueUpdate: vi.fn() });
+            e.connectedCallback();
+            expect(add).toHaveBeenCalledWith('hqplayer-queue-update', e._onOutputQueueUpdate);
+            e.disconnectedCallback();
+            expect(remove).toHaveBeenCalledWith('hqplayer-queue-update', e._onOutputQueueUpdate);
+            add.mockRestore();
+            remove.mockRestore();
         });
     });
 

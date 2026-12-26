@@ -29,7 +29,9 @@
  * removal, and no Clear. AG cannot ask either what it holds, so when it follows no list
  * there (`known` false: nothing sent since that output started, or its list changed from
  * elsewhere) the view says so rather than "Queue is empty". A tap refused because the
- * list shown is no longer what plays (409) reads the queue again.
+ * list shown is no longer what plays (409) reads the queue again. HQPlayer is sent a long
+ * list while it plays, and those it cannot open leave it: the view reads the queue again
+ * once the box says so.
  *
  * The list stays on screen while it is read again: a removed track leaves it at once,
  * before the box answers, and a moved one takes its place at the release; the rows
@@ -195,6 +197,25 @@ export class AgLibraryQueue extends LitElement {
         // While shown: read the queue again once what plays has changed (a track that
         // ended, a skip from another screen), and keep the play/pause button in step.
         this._follow = new PlayerChangeController(this, () => this._load(), { signature: queueSignature });
+        this._onOutputQueueUpdate = this._onOutputQueueUpdate.bind(this);
+    }
+
+    connectedCallback() {
+        super.connectedCallback();
+        window.addEventListener('hqplayer-queue-update', this._onOutputQueueUpdate);
+    }
+
+    disconnectedCallback() {
+        super.disconnectedCallback();
+        window.removeEventListener('hqplayer-queue-update', this._onOutputQueueUpdate);
+    }
+
+    /**
+     * Tracks left HQPlayer's queue without the music changing (js/sse.js): read it again
+     * while it is what is shown.
+     */
+    _onOutputQueueUpdate() {
+        if (this.visible && this._queue?.output === 'hqplayer') this._load();
     }
 
     /**
@@ -268,6 +289,17 @@ export class AgLibraryQueue extends LitElement {
             ? [{ label: 'All', value: ALL_SOURCES }, ...origins.map(o => ({ label: originLabel(o), value: o }))]
             : [];
         return { mixed, activeFilter, shownNext, filterOpts };
+    }
+
+    /**
+     * What names a row from one reading of the queue to the next: the song id of the box's
+     * own queue; in the list AG sent to an output, the item's id, which a track keeps when
+     * one before it leaves. A Roon row has neither: its position.
+     * @param {{queue_id: ?string, id: string, position: number}} item - Queue item.
+     * @returns {string}
+     */
+    _rowKey(item) {
+        return item.queue_id ?? (this._queue?.output ? item.id : `position:${item.position}`);
     }
 
     /**
@@ -410,20 +442,21 @@ export class AgLibraryQueue extends LitElement {
     /**
      * Play a track of the queue, then read the queue: the track is the current one now.
      * A track of the box's own queue by its song id (POST /library/queue/{queue_id}/play);
-     * one of the list AG sent to HQPlayer or a speaker by its place in that list, naming
-     * the output it was read from (POST /library/queue/output/{position}/play). A refusal
+     * one of the list AG sent to HQPlayer or a speaker by its place in that list and its
+     * id, naming the output it was read from (POST /library/queue/output/{position}/play).
+     * A refusal
      * says why — the music going out elsewhere, the licence, the device's reason —, and
      * reads the queue again unless it was the licence: the list shown may no longer be
      * what plays (409), and a device that refused the track (503) may have refused it
      * because its list changed — HQPlayer's, from its own remote.
-     * @param {{queue_id: ?string, position: number}} item - Queue item.
+     * @param {{queue_id: ?string, id: string, position: number}} item - Queue item.
      * @returns {Promise<void>}
      */
     async _playTrack(item) {
         this._tapping = true;
         try {
             if (item.queue_id != null) await playQueueItem(this.sourceId, item.queue_id);
-            else await playOutputQueueItem(this.sourceId, this._queue?.output, item.position);
+            else await playOutputQueueItem(this.sourceId, this._queue?.output, item.position, item.id);
         } catch (e) {
             showToast('error', e?.status === 403 ? 'Playback blocked' : 'Not played',
                 e?.detail || e?.message || 'Could not play the track');
@@ -854,11 +887,11 @@ export class AgLibraryQueue extends LitElement {
                 : nothing
             }
 
-            ${repeat(shownNext, item => item.queue_id ?? `position:${item.position}`, item => {
+            ${repeat(shownNext, item => this._rowKey(item), item => {
                 // Keyed by the stable song id, so each row keeps its own elements: a
                 // removal takes one row away and leaves the others — covers included —
                 // as they are, and a row being swiped stays the same row when the list
-                // is read again under the finger. A Roon row has no id: its position.
+                // is read again under the finger.
                 // Roon queues can't be edited; and removal needs the stable song id,
                 // so a row without queue_id is not swipeable/removable — nor movable.
                 // A row of the list sent to HQPlayer or a speaker still plays at a tap,

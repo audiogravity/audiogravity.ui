@@ -53,6 +53,7 @@ function connect(url) {
         eventSource.addEventListener('cast_renderer_status', parseAndForward('cast_renderer_status'));
         eventSource.addEventListener('airplay_renderer_status', parseAndForward('airplay_renderer_status'));
         eventSource.addEventListener('usb_drive', parseAndForward('usb_drive'));
+        eventSource.addEventListener('hqplayer_queue', parseAndForward('hqplayer_queue'));
         eventSource.addEventListener('disconnected', () => forward('disconnected'));
 
         // Throttled events
