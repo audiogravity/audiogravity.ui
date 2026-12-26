@@ -139,7 +139,7 @@ Every other write route answers **403** to a guest token.
 | DELETE | `/library/queue/{queue_id}` | Remove one track — `?source_id=` |
 | POST | `/library/queue/{queue_id}/move` | Move one track beside another — `?source_id=`, body `{ before }` or `{ after }` |
 | POST | `/library/queue/{queue_id}/play` | Play one track of the queue — `?source_id=` |
-| POST | `/library/queue/output/{position}/play` | Play one track of the list AG sent to HQPlayer or a network speaker — `?source_id=&output=` |
+| POST | `/library/queue/output/{position}/play` | Play one track of the list AG sent to HQPlayer or a network speaker — `?source_id=&output=&item=` |
 | GET | `/library/favorite-ids?source_id=&item_type=album` | Favorited item ids on a streaming source (Qobuz/Tidal/HRA) → `{ ids: [...] }`. Used to render the accurate ★ state on browse/search grids |
 | POST | `/library/favorite` | Add an item to a streaming source's favorites — body `FavoriteRequest { source_id, item_id, item_type: "album" }` |
 | DELETE | `/library/favorite?source_id=&item_id=&item_type=album` | Remove an item from a streaming source's favorites |
@@ -317,12 +317,6 @@ as it comes.
 > NAS and an AAC-only station all play through HQPlayer, and a converted track is seekable
 > like any other. The **501** above still exists for what AG does not convert — DSD is
 > never turned into PCM — and for an address AG only forwards.
->
-> ⚠️ **A staged album.** When a play carries several tracks AG must convert, the first one
-> is pushed alone so the music starts, and the rest are appended behind it (HQPlayer probes
-> each entry before answering, and that probe is what triggers the conversion). The response
-> then reports `tracks` as **the whole album** — what will play — and cannot say how many
-> HQPlayer kept: only the first track has a verdict when the answer is sent.
 
 > **When MPD is stopped.** Every route that talks to it answers **503** with
 > `MPD is not running. Start it from the Services tab.` — show that detail verbatim.
@@ -354,12 +348,18 @@ caller first.
 **When the push went to HQPlayer**, the response carries `routed_to: "hqplayer"` alongside
 the usual `{ ok, action, item_type, tracks }`. The field is absent on every other path, so
 its presence is the signal — a client must not infer the destination from the selected
-output, which can change between the request and the answer. HQPlayer accepts a URL and
-may then drop it without an error of its own, so the response says what it **kept**:
-`tracks` is the number HQPlayer actually queued, `refused` how many it dropped and
-`refused_titles` which ones (empty when they cannot be told apart). A `play` goes on with
-the tracks kept; a `play` that keeps none, or an `add` that loses any, answers **503** with
-the titles in the detail.
+output, which can change between the request and the answer.
+
+HQPlayer opens each track before it takes the next one, and may drop one without an error of
+its own. So a `play` starts on the first track and answers, and the rest of the list is sent
+while it plays. The response says what is known by then: `refused` is how many tracks HQPlayer
+has dropped **so far**, `refused_titles` which ones (empty when they cannot be told apart), and
+`tracks` all the others — those it kept and those still on their way. What it drops of these is
+told once everything is sent, by the [`hqplayer_queue`](#sse-events) event. An `add` waits 5 s at
+most for HQPlayer's word on all its tracks, and not at all behind tracks still on their way: it
+then answers the same way. A `play` of which HQPlayer opens none of the first tracks, or an `add`
+known to have lost any, answers **503** with the titles in the detail. A list is sent only for as
+long as nothing newer comes: another play or a change of output ends it.
 
 **When a streaming service cannot provide the first tracks of a play on MPD** — Qobuz,
 Tidal or HIGHRESAUDIO giving no address for a track (which happens even on a subscribed
@@ -381,12 +381,7 @@ anything is pushed. The item then appears in
 `can_seek` is true as soon as a length is known, and title, artist and cover follow the
 track through an album (they are read from the list AG pushed, indexed by HQPlayer's own
 track number; a playlist changed from HQPlayer's remote drops back to `origin: "external"`
-with no title). **An `add` is the one exception, and it lasts seconds**: HQPlayer
-acknowledges a longer playlist only on a timer of its own — about 5 s, measured on
-Embedded 6.0.2 — so until it does, its answers still describe the playlist as it was.
-The tracks keep their titles across that gap instead of dropping to `external` and back.
-Only that one count is excused, only until the acknowledgement is overdue, and only after
-an `add`: a `play` refreshes it in 0.19 s.
+with no title).
 
 Tidal answers **501** when the stream it would serve is AAC — either the account's quality
 is a lossy tier, or that album is not available in lossless. The check reads the format
@@ -477,9 +472,13 @@ an error. **`?limit=<n>`** returns the current track plus up to `n` following it
 **When the music goes out elsewhere** — HQPlayer as the output, or a network renderer
 selected — the same request (with any of those `source_id`, or `src_hqplayer`) returns
 **the list AG sent there** instead. **`output`** is then `hqplayer` or `renderer`, and
-**`output_name`** what to call it on screen. Its items carry no `queue_id` (`id` is
-`<output>:<position>`), so they cannot be moved or removed; one is played by its
-`position` (*Playing a track of the queue*, below); the track playing is `is_current`. **`known: false`** means AG follows no list
+**`output_name`** what to call it on screen. Its items carry no `queue_id`, so they cannot be
+moved or removed; one is played by its `position` and its `id` (*Playing a track of the queue*,
+below); the track playing is `is_current`. HQPlayer's list holds the tracks still on their way to
+it from the start; one it could not open leaves it, and those after it move up — read the queue
+again at the [`hqplayer_queue`](#sse-events) event. There an `id` names its track for as long as it
+is in the list, whatever leaves it before; on a speaker's list, which only grows, it says the
+place. **`known: false`** means AG follows no list
 there — it sent none since it started, it let go of the one it sent, or another app changed
 it: the empty `items` then mean "cannot tell", not "nothing queued", and must not read
 "Queue is empty". `output` is `null`, and `known` `true`, for the box's own queue and for
@@ -524,9 +523,12 @@ is not in the queue) or is unreachable, or when the music is still on its way to
 output after 10 s; **400** for a `source_id` with no MPD engine.
 
 While the music goes out through HQPlayer or a network speaker, a track of the list AG sent
-there is played with `POST /library/queue/output/{position}/play?source_id=…&output=…`:
-**`position`** is the item's, **`output`** the queue's (`hqplayer` or `renderer`) — the
-output the list was read from. The tracks before it stay in the list, behind it. Answers
+there is played with
+`POST /library/queue/output/{position}/play?source_id=…&output=…&item=…`: **`position`** is the
+item's, **`output`** the queue's (`hqplayer` or `renderer`) — the output the list was read
+from —, and **`item`**, optional, the item's `id`: on HQPlayer's list the track is then found by
+it wherever it has moved to. The tracks before it stay in the list, behind it — but for a track
+still on its way to HQPlayer: the list starts again from it, and those before it leave it. Answers
 `{ success: true }`. Open to a guest, as next and previous are. On a Google Cast or AirPlay
 speaker a list that ended is still there, and plays again from that track. Refused with
 **409** when that list is no longer what plays — the music came back to the box or went to
@@ -672,10 +674,12 @@ queue and change while a source plays or sits paused, so read them from every `P
   before it, or may under repeat or random. `false` on a station played alone, where `prev`
   would only reconnect it.
 - Both are `false` while MPD is stopped: it refuses `next` and `prev` then.
-- On HQPlayer, from the entry it plays in its list: `can_next` before the last entry,
-  `can_prev` after the first — both `false` on a station played alone, where HQPlayer
-  answers either with an error and stops the music. Both `true` until HQPlayer has named an
-  entry.
+- On HQPlayer, from the entry it plays in its list, the tracks still on their way to it
+  included: `can_next` before the last entry, `can_prev` after the first — both `false` on a
+  station played alone. Just after a play the first entry counts as the one playing; for a list
+  AG did not send, both are `true` until HQPlayer has named an entry. A `next` or a `prev` that
+  leads nowhere is refused and the music goes on; a `next` waits up to 10 s for a track still on
+  its way.
 - `can_seek` — a length is known (`duration`). `false` on a live stream, and on AirPlay, whose
   receiver cannot move within a track. On Roon, Roon's own word for the zone — `false` when Roon
   gives none; a `seek` there succeeds only once Roon confirms it, and `elapsed` follows Roon's
@@ -841,7 +845,9 @@ on the LAN: `/library/signed/` for local files, and the service's own public pro
 Qobuz / Tidal / HIGHRESAUDIO. Those URLs carry **no session** by design (the same reason
 renderer-facing URLs do not), so they must stay in the public-path allow-list. Qobuz and HRA
 are pushed with `?mode=redirect`, which 302s HQPlayer to the CDN so the box relays nothing;
-Tidal has no CDN URL to give and is passed through.
+Tidal has no CDN URL to give and is passed through. A `HEAD` on those addresses — on Tidal's,
+HQPlayer's alone — answers the track's media type, with no length: told it, HQPlayer keeps the
+box's address and asks it again as each track starts, where the service's own would have expired.
 
 **`use-as-output`** is server-side and persisted, so every client agrees on where
 library playback goes. Enabling answers **503** when no HQPlayer is configured or its
@@ -1568,6 +1574,7 @@ The SSE stream at `/sse/dashboard` emits JSON events. Key event types:
 | `cast_renderer_status` | Google Cast speaker state — the same payload as `renderer_status` (`renderer_udn` holding the Cast id), plus `renderer_host`. A deselected speaker publishes one with `renderer_udn: null` |
 | `airplay_renderer_status` | AirPlay speaker state — the same payload as `cast_renderer_status`, `renderer_udn` holding the AirPlay id |
 | `usb_drive` | A USB drive plugged into the box or pulled out, as a message ready to show: `event` (`added` or `removed`), `level` (`success`, `info`, `warning` or `error`), `title`, `message`, `url` (the page a tapped notification opens) and `drive` (the drive's name). The same words go out as a push notification |
+| `hqplayer_queue` | The tracks missing from the list sent to HQPlayer, once everything is sent — those it could not open, those that were not sent and why —, as a message ready to show: `id`, `level` (`warning`), `title`, `message`. The tracks have left the queue: read it again if it is on screen. A client joining the stream receives the last one published, for as long as that list is the one HQPlayer holds: show each `id`, a string, once |
 
 ---
 
