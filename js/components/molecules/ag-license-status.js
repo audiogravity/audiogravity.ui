@@ -2,14 +2,15 @@
  * @module AgLicenseStatus
  * @description Molecule displaying the full license status panel with device ID and upload CTA.
  * Fetches GET /license/status on mount and exposes device_id for copy.
- * Provides .lic file upload to activate a lifetime license and deletion with password confirmation.
+ * Provides .lic file upload to activate a lifetime license, deletion with password confirmation,
+ * and the way back after it: the license tied to this box, asked of the license server.
  */
 
 import { LitElement, html, nothing } from 'lit';
-import { apiGet, apiCall, apiUpload } from '../../api.js';
+import { apiGet, apiCall, apiPost, apiUpload } from '../../api.js';
 import { showPasswordConfirm, showToast, copyToClipboard, getUserFriendlyError } from '../../ui-helpers.js';
 import '../atoms/ag-license-badge.js';
-import { iconTrash, iconCreditCard, iconExternalLink, iconDownload, iconUpload, iconCopy } from '../../ag-icons.js';
+import { iconTrash, iconCreditCard, iconExternalLink, iconDownload, iconUpload, iconCopy, iconHistory } from '../../ag-icons.js';
 import { fmtIsoDate, isPast, planLabel } from '../utils-lit.js';
 
 /**
@@ -26,7 +27,7 @@ const LICENSED_OR_ENDED = Object.freeze(['lifetime', 'expired', 'version_expired
 
 /**
  * License status panel molecule.
- * Shows badge, message, device ID (copyable), days remaining, upload and delete actions.
+ * Shows badge, message, device ID (copyable), days remaining, upload, restore and delete actions.
  *
  * @element ag-license-status
  *
@@ -40,6 +41,7 @@ export class AgLicenseStatus extends LitElement {
         _error:         { state: true },
         _copied:        { state: true },
         _uploading:     { state: true },
+        _restoring:     { state: true },
         _deleting:      { state: true },
         _onlineStatus:  { state: true },
         _paypalUrl:     { state: true },
@@ -56,6 +58,7 @@ export class AgLicenseStatus extends LitElement {
         this._error        = null;
         this._copied       = false;
         this._uploading    = false;
+        this._restoring    = false;
         this._deleting     = false;
         this._onlineStatus = null;
         this._paypalUrl    = '';
@@ -198,16 +201,7 @@ export class AgLicenseStatus extends LitElement {
             // own fetch call, so it sat outside the boundary that tags a transport failure —
             // and an iPad in front of a switched-off box read WebKit's raw "Load failed" here,
             // the very sentence the sign-in fix had just retired.
-            this._status = await apiUpload('/license/upload', file);
-            // What is locked changes with it: the tab bar reads the licence again, and with
-            // it every padlock — as after an activation or a removal.
-            window.dispatchEvent(new CustomEvent('ag:license-changed'));
-            // Wording follows what was actually installed. Hardcoded "lifetime", it told a
-            // customer renewing a one-year licence that he had just bought a perpetual one.
-            const ends = this._status?.expires_at;
-            showToast('success', 'License activated',
-                ends ? `Your license is active until ${fmtIsoDate(ends)}.`
-                     : 'Your lifetime license is now active.');
+            this._takeLicense(await apiUpload('/license/upload', file), 'License activated');
         } catch (err) {
             showToast('error', 'Activation failed', getUserFriendlyError(err));
         } finally {
@@ -217,17 +211,74 @@ export class AgLicenseStatus extends LitElement {
     }
 
     /**
+     * Bring back the license tied to this box, with neither its key nor its file: the
+     * license server knows it by the Device ID.
+     * @returns {Promise<void>}
+     */
+    async _handleRestore() {
+        this._restoring = true;
+        try {
+            this._takeLicense(await apiPost('/license/restore'), 'License restored');
+        } catch (err) {
+            // The core words each refusal for the reader. getUserFriendlyError answers every
+            // 403 and 404 with one line, which would hide the two that matter here: a license
+            // that has ended, and no license tied to this box.
+            showToast('error', 'License not restored', err?.detail || getUserFriendlyError(err));
+        } finally {
+            this._restoring = false;
+        }
+    }
+
+    /**
+     * Show the license the core has just installed, and say until when it runs.
+     * @param {Object} status - The license status the core answered with.
+     * @param {string} title - Heading of the toast.
+     * @returns {void}
+     */
+    _takeLicense(status, title) {
+        this._status = status;
+        // What is locked changes with it: the tab bar reads the licence again, and with
+        // it every padlock — as after an activation or a removal.
+        window.dispatchEvent(new CustomEvent('ag:license-changed'));
+        // Wording follows what was actually installed. Hardcoded "lifetime", it told a
+        // customer renewing a one-year licence that he had just bought a perpetual one.
+        const ends = status?.expires_at;
+        showToast('success', title,
+            ends ? `Your license is active until ${fmtIsoDate(ends)}.`
+                 : 'Your lifetime license is now active.');
+    }
+
+    /**
+     * What deleting the license does, for the window that asks for the password.
+     *
+     * It frees nothing: the license server keeps the key tied to this box, and only support
+     * moves it. The key is named because this is the last place that shows it — once the
+     * license is gone, the panel no longer does.
+     * @returns {import('lit').TemplateResult}
+     */
+    _deleteMessage() {
+        const { status, order_id } = this._status || {};
+        const id = html`<code style="white-space: nowrap;">${order_id}</code>`;
+        // An ended license does not come back: what is left to say is what renewing it takes.
+        const after = status === 'expired'
+            ? html`You need its Order ID ${id} to renew it.`
+            : html`Your key ${id} stays tied to this box unless support has moved or revoked it.
+                To bring Pro back, click <strong>Restore license</strong> on this page or enter
+                the key again. To use it on another machine, write to
+                ${this._contactEmail || 'support'}.`;
+        return html`
+            This removes the license from this box, which goes back to your trial if it is still
+            running, or to the Starter Edition.<br><br>${after}<br><br>Enter your password to confirm.`;
+    }
+
+    /**
      * Delete the active license after password confirmation.
-     * The system reverts to trial (or expired) mode.
+     * The box goes back to its trial if that is still running, to the Starter Edition otherwise.
      * @returns {Promise<void>}
      */
     async _handleDeleteLicense() {
         const password = await showPasswordConfirm(
-            'Delete License',
-            'This will remove the installed license. Audiogravity will run in Starter Edition. '
-            + 'Enter your password to confirm.',
-            { destructive: true }
-        );
+            'Delete License', this._deleteMessage(), { destructive: true });
         if (!password) return;
 
         this._deleting = true;
@@ -237,7 +288,9 @@ export class AgLicenseStatus extends LitElement {
                 body: JSON.stringify({ password }),
             });
             window.dispatchEvent(new CustomEvent('ag:license-changed'));
-            showToast('success', 'License removed', 'Audiogravity now runs in Starter Edition.');
+            showToast('success', 'License removed', this._status?.status === 'trial'
+                ? 'Your trial is running again.'
+                : 'Audiogravity now runs in Starter Edition.');
         } catch (err) {
             showToast('error', 'License not removed', getUserFriendlyError(err));
         } finally {
@@ -452,6 +505,12 @@ export class AgLicenseStatus extends LitElement {
                         <svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${iconCreditCard}</svg>
                         Pay with PayPal
                     </button>` : nothing}
+                    <button class="btn-action btn-action--ghost compact"
+                            ?disabled=${this._restoring}
+                            @click=${this._handleRestore}>
+                        <svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${iconHistory}</svg>
+                        ${this._restoring ? 'Restoring…' : 'Restore license'}
+                    </button>
                     <div style="margin-left: auto; display: flex; gap: var(--spacing-sm); flex-wrap: wrap;">
                         ${this._portalUrl ? html`
                         <a class="btn-action btn-action--ghost compact"

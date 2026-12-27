@@ -131,8 +131,9 @@ export class AgSupportReport extends LitElement {
                     <p class="support-report-intro">
                         A snapshot of this box: version, licence, services, audio stack and
                         configuration files. Passwords, API keys and access tokens are removed
-                        before the report is built. Nothing is sent anywhere — copy or download
-                        it and attach it to your message yourself.
+                        before the report is built, and your licence key is cut to its first
+                        characters. Nothing is sent anywhere — copy or download it and attach it
+                        to your message yourself.
                     </p>
                     ${this._loading ? html`
                         <div class="support-report-status collecting">

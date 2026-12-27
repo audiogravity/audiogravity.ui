@@ -204,6 +204,16 @@ export const planLabel = (plan, expiresAt, versionScope = '1') => {
 };
 
 /**
+ * What the two key windows (activation, verification) answer when the license server knows no
+ * such key for this box. The server never says which it is — a wrong key, or one tied to
+ * another box — so the sentence covers both, and names the way out of the second: only
+ * support moves a license. The manual quotes its first sentence.
+ * @type {string}
+ */
+export const KEY_NOT_FOUND = 'No license found for this key on this device. '
+    + 'If you activated it on another machine, write to support to move it here.';
+
+/**
  * Whether a bare ISO date (`YYYY-MM-DD`) is already past, compared in UTC.
  *
  * UTC because that is what the core compares against; a local comparison would disagree with

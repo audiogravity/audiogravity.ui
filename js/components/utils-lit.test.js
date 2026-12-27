@@ -3,7 +3,7 @@
  */
 import { describe, it, expect , vi, afterEach} from 'vitest';
 import {
-    safeToFixed, formatMemory, formatUptime, formatWindowSpan, formatCpuFrequency, slowedBySupply, formatRate, fmtDuration, getActivityLevelForCPU, getActivityLevelForMemory, getActivityLevelForRate, pickPrimaryCoverToken, formatTimestamp, loadConnection, reloadCards, svgIcon, catalogueErrorMessage, radioPlayErrorMessage, fmtIsoDate, isPast, planLabel, loadWithState, trackTitle, locationHost } from './utils-lit.js';
+    safeToFixed, formatMemory, formatUptime, formatWindowSpan, formatCpuFrequency, slowedBySupply, formatRate, fmtDuration, getActivityLevelForCPU, getActivityLevelForMemory, getActivityLevelForRate, pickPrimaryCoverToken, formatTimestamp, loadConnection, reloadCards, svgIcon, catalogueErrorMessage, radioPlayErrorMessage, fmtIsoDate, isPast, planLabel, loadWithState, trackTitle, locationHost, KEY_NOT_FOUND } from './utils-lit.js';
 
 /** A promise and the hands that settle it, for reads made to end in a chosen order. */
 function deferred() {
@@ -485,6 +485,13 @@ describe('isPast', () => {
     it('is false when there is no date at all', () => {
         expect(isPast(null)).toBe(false);
         expect(isPast('')).toBe(false);
+    });
+});
+
+describe('KEY_NOT_FOUND', () => {
+    it('keeps the sentence the manual quotes, then says who moves a licence', () => {
+        expect(KEY_NOT_FOUND).toMatch(/^No license found for this key on this device\. /);
+        expect(KEY_NOT_FOUND).toContain('write to support to move it here');
     });
 });
 

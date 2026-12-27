@@ -8,7 +8,7 @@
 
 import { LitElement, html, nothing } from 'lit';
 import { apiGet, apiPost } from '../../api.js';
-import { planLabel } from '../utils-lit.js';
+import { KEY_NOT_FOUND, planLabel } from '../utils-lit.js';
 
 const KEY_REGEX = /^AG-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/;
 
@@ -55,7 +55,7 @@ export class AgLicenseVerify extends LitElement {
         try {
             const data = await apiPost('/license/check', { key });
             if (!data.valid && data.status === 'not_found') {
-                this._error = 'No license found for this key on this device.';
+                this._error = KEY_NOT_FOUND;
                 return;
             }
             this._result = data;

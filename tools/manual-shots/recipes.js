@@ -229,7 +229,9 @@ const STEP_TRANSITION_MS = 600;
  * Stage the licence figures: this box reports `licence` — the trial by default, or the
  * Starter Edition — with its synthetic Device ID and, when `check` is given, the licence
  * server's answer to a key check is that — the example key matches no order. The fields
- * are those the core's CheckKeyResponse carries.
+ * are those the core's CheckKeyResponse carries. Neither has a licence for the server to
+ * check, and the badge beside it says so: the dev core's own verdict is about the licence
+ * it really holds.
  *
  * @param {import('playwright').Page} page - Any tab: every component reads the licence the
  *   tab bar reads.
@@ -239,6 +241,9 @@ const STEP_TRANSITION_MS = 600;
  */
 async function stageLicence(page, check = null, licence = TRIAL_LICENCE) {
     await page.route(/\/license\/status(\?|$)/, (route) => route.fulfill({ json: licence }));
+    await page.route(/\/license\/online-status(\?|$)/, (route) => route.fulfill({
+        json: { checked: true, valid: null, status: 'no_license', announcements: [], update: { available: false } },
+    }));
     if (!check) return;
     await page.route(/\/license\/check(\?|$)/, (route) => route.fulfill({
         json: { valid: true, key: EXAMPLE_KEY, plan: 'lifetime', expires_at: null, ...check },

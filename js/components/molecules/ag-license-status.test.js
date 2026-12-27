@@ -14,8 +14,11 @@
  * 4. rendered: the sentence survives a missing price, and states it only once
  * 5. rendered: the trial tile states the day count once, not three times
  * 6. rendered: a portal address that is not http(s) never becomes a link
+ * 7. deleting the licence: what the password window says, and what is said afterwards
+ * 8. restoring the licence tied to this box: where the button is offered, and what it says
  */
 import { describe, it, expect, vi } from 'vitest';
+import { render } from 'lit';
 
 // --- Pure logic extracted from ag-license-status.js for isolated testing ---
 
@@ -111,7 +114,13 @@ describe('the purchase sentence — price as text node', () => {
 // ---------------------------------------------------------------------------
 
 /** Responses the mocked API hands back; each test sets them before rendering. */
-const api = vi.hoisted(() => ({ status: null, config: {}, upload: null }));
+const api = vi.hoisted(() => ({
+    status: null, config: {}, upload: null,
+    // Deleting: the core's answer, the password typed (null: cancelled), what was asked and said.
+    remove: null, password: null, question: null, toasts: [],
+    // Restoring: the core's answer.
+    restore: null,
+}));
 
 vi.mock('../../api.js', () => ({
     apiGet: (path) => {
@@ -119,13 +128,17 @@ vi.mock('../../api.js', () => ({
         if (path === '/license/public-config')  return Promise.resolve(api.config);
         return Promise.reject(new Error(`unmocked: ${path}`));
     },
-    apiCall: () => Promise.reject(new Error('unmocked')),
+    apiCall: (path, options) => (api.remove ? api.remove(path, options) : Promise.reject(new Error('unmocked'))),
+    apiPost: (...args) => (api.restore ? api.restore(...args) : Promise.reject(new Error('unmocked'))),
     apiUpload: (path, file) => (api.upload ? api.upload(path, file) : Promise.reject(new Error('unmocked'))),
 }));
 
 vi.mock('../../ui-helpers.js', () => ({
-    showPasswordConfirm: () => Promise.resolve(null),
-    showToast: () => {},
+    showPasswordConfirm: (title, message) => {
+        api.question = message;
+        return Promise.resolve(api.password);
+    },
+    showToast: (...args) => { api.toasts.push(args); },
     copyToClipboard: () => {},
     getUserFriendlyError: (err) => String(err?.message ?? err),
 }));
@@ -282,6 +295,87 @@ describe('the button that deletes the licence', () => {
 });
 
 /**
+ * The window that asks for the password says where deleting leaves its reader: the key stays
+ * tied to this box, and the trial may still be running.
+ */
+describe('deleting the licence', () => {
+    /**
+     * Delete the licence as the button does.
+     * @param {Object} before Licence status the panel shows.
+     * @param {Object} [options]
+     * @param {Object} [options.after] Licence status the core answers with.
+     * @param {string|null} [options.password] What is typed; null when the window is cancelled.
+     * @param {string} [options.contactEmail] Support address the licence server gave.
+     * @returns {Promise<{question: string, toast: Array|undefined, request: Function}>}
+     */
+    async function deleteLicence(before, { after, password = 'secret', contactEmail = '' } = {}) {
+        api.password = password;
+        api.toasts = [];
+        api.remove = vi.fn(() => Promise.resolve(after));
+        const request = api.remove;
+        try {
+            const el = document.createElement('ag-license-status');
+            el._status = before;
+            el._contactEmail = contactEmail;
+            await el._handleDeleteLicense();
+        } finally {
+            api.remove = null;
+        }
+        const box = document.createElement('div');
+        render(api.question, box);
+        return { question: box.textContent.replace(/\s+/g, ' ').trim(), toast: api.toasts[0], request };
+    }
+
+    const lifetime = { status: 'lifetime', device_id: 'abc', order_id: 'AG-1234-5678-9ABC-DEF0' };
+
+    it('names the key tied to this box, then the ways back and who moves it', async () => {
+        const { question } = await deleteLicence(lifetime, {
+            after: { status: 'starter' }, contactEmail: 'support@example.com' });
+        // The key itself: not every key came in a purchase email one could look it up in.
+        // "unless": it brings nothing back here once support moved it to another machine.
+        expect(question).toContain('Your key AG-1234-5678-9ABC-DEF0 stays tied to this box '
+            + 'unless support has moved or revoked it.');
+        expect(question).toContain(
+            'To bring Pro back, click Restore license on this page or enter the key again.');
+        expect(question).toContain('To use it on another machine, write to support@example.com.');
+    });
+
+    it('keeps a whole sentence for a licence the core gives no order id for', async () => {
+        const { question } = await deleteLicence(
+            { ...lifetime, order_id: null }, { after: { status: 'starter' } });
+        expect(question).toContain('Your key stays tied to this box unless');
+    });
+
+    it('names support without an address when the licence server gave none', async () => {
+        const { question } = await deleteLicence(lifetime, { after: { status: 'starter' } });
+        expect(question).toContain('write to support.');
+    });
+
+    it('does not promise that an ended licence comes back', async () => {
+        const { question } = await deleteLicence(
+            { ...lifetime, status: 'expired', expires_at: '2026-01-01' },
+            { after: { status: 'starter' } });
+        expect(question).not.toContain('bring Pro back');
+        expect(question).toContain('You need its Order ID AG-1234-5678-9ABC-DEF0 to renew it.');
+    });
+
+    it.each([
+        ['trial', 'Your trial is running again.'],
+        ['starter', 'Audiogravity now runs in Starter Edition.'],
+    ])('says what the box became: %s', async (status, message) => {
+        const { question, toast } = await deleteLicence(lifetime, { after: { status } });
+        expect(question).toContain('back to your trial if it is still running, or to the Starter Edition');
+        expect(toast).toEqual(['success', 'License removed', message]);
+    });
+
+    it('asks nothing of the core when the window is cancelled', async () => {
+        const { request, toast } = await deleteLicence(lifetime, { password: null });
+        expect(request).not.toHaveBeenCalled();
+        expect(toast).toBeUndefined();
+    });
+});
+
+/**
  * The trial tile used to say the same number three times — the badge, a sentence
  * relayed from the core, and the bar's caption — and the sentence was built from a
  * template, so it read "27 day(s) remaining".
@@ -365,5 +459,131 @@ describe('importing a licence file', () => {
             window.removeEventListener('ag:license-changed', heard);
             api.upload = null;
         }
+    });
+});
+
+/**
+ * The way back to a licence deleted on this box, with neither its key nor its file: the
+ * licence server knows it by the Device ID.
+ */
+describe('restoring the licence tied to this box', () => {
+    const trial = { status: 'trial', days_remaining: 2, trial_days_total: 30, device_id: 'abc' };
+    const starter = { status: 'starter', days_remaining: 0, trial_days_total: 30, device_id: 'abc' };
+
+    /** Let the component's pending requests land, then its render. */
+    async function settle(el) {
+        await new Promise(r => setTimeout(r, 0));
+        await el.updateComplete;
+    }
+
+    /**
+     * Mount the panel on a licence status; the caller removes it.
+     * @param {Object} status Licence status the core would report.
+     * @returns {Promise<HTMLElement>}
+     */
+    async function mountPanel(status) {
+        api.status = status;
+        api.config = {};
+        const el = document.createElement('ag-license-status');
+        document.body.appendChild(el);
+        await settle(el);
+        return el;
+    }
+
+    /** The button, whichever of its two labels it wears. */
+    const restoreButton = (el) => [...el.querySelectorAll('button')]
+        .find(b => /Restore license|Restoring…/.test(b.textContent));
+
+    /**
+     * Click the button on a Starter box, and collect what is said and announced.
+     * @param {Function} answer Stands for the core's route.
+     * @returns {Promise<{el: HTMLElement, toasts: Array, heard: Function}>}
+     */
+    async function restoreWith(answer) {
+        const heard = vi.fn();
+        const el = await mountPanel(starter);
+        api.toasts = [];
+        api.restore = vi.fn(answer);
+        window.addEventListener('ag:license-changed', heard);
+        try {
+            restoreButton(el).click();
+            await settle(el);
+        } finally {
+            window.removeEventListener('ag:license-changed', heard);
+            el.remove();
+        }
+        return { el, toasts: api.toasts, heard };
+    }
+
+    /** An error as the app's API client throws it: the core's sentence apart, under `detail`. */
+    const refusal = (status, detail) =>
+        Object.assign(new Error(`HTTP ${status}: ${detail}`), { status, detail });
+
+    it.each([
+        ['a running trial', trial],
+        ['Starter', starter],
+        ['a trial file that was altered', { status: 'tampered', device_id: 'abc' }],
+    ])('is offered on %s', async (_, status) => {
+        const el = await mountPanel(status);
+        expect(restoreButton(el)).toBeDefined();
+        el.remove();
+    });
+
+    it.each(['lifetime', 'expired', 'version_expired'])('is not offered over a licence: %s', async (status) => {
+        const el = await mountPanel({ status, device_id: 'abc', expires_at: '2026-01-01' });
+        expect(restoreButton(el)).toBeUndefined();
+        el.remove();
+    });
+
+    it('asks the core, shows the licence that came back and tells the app', async () => {
+        const licence = { status: 'lifetime', device_id: 'abc', order_id: 'AG-1234-5678-9ABC-DEF0' };
+        const { el, toasts, heard } = await restoreWith(() => {
+            api.status = licence;   // what the panel reads again once told the licence changed
+            return Promise.resolve(licence);
+        });
+        expect(api.restore.mock.calls).toEqual([['/license/restore']]);
+        expect(toasts).toEqual([['success', 'License restored', 'Your lifetime license is now active.']]);
+        expect(heard).toHaveBeenCalledOnce();
+        expect(el.textContent).toContain('AG-1234-5678-9ABC-DEF0');
+        expect(restoreButton(el)).toBeUndefined();
+    });
+
+    it('says until when a licence with a term runs', async () => {
+        const { toasts } = await restoreWith(() => Promise.resolve(
+            { status: 'lifetime', device_id: 'abc', expires_at: '2027-05-01' }));
+        expect(toasts[0][2]).toMatch(/^Your license is active until .*2027.*\.$/);
+    });
+
+    it.each([
+        [404, 'No license is tied to this box. If you have a license key, enter it with LICENSE KEY.'],
+        [403, 'This license ended on 2026-05-01. Please renew it, or contact support.'],
+        [503, 'License server unreachable.'],
+    ])('shows the core\'s own words for a refusal: %i', async (status, detail) => {
+        const { el, toasts, heard } = await restoreWith(() => Promise.reject(refusal(status, detail)));
+        expect(toasts).toEqual([['error', 'License not restored', detail]]);
+        expect(heard).not.toHaveBeenCalled();
+        expect(restoreButton(el).disabled).toBe(false);
+    });
+
+    it('uses the app\'s own line when nothing answered', async () => {
+        const { toasts } = await restoreWith(() => Promise.reject(new Error('the app\'s own line')));
+        expect(toasts).toEqual([['error', 'License not restored', 'the app\'s own line']]);
+    });
+
+    it('cannot be clicked twice while the answer is on its way', async () => {
+        let answer;
+        api.restore = vi.fn(() => new Promise((resolve) => { answer = resolve; }));
+        const el = await mountPanel(starter);
+        restoreButton(el).click();
+        await settle(el);
+        expect(restoreButton(el).disabled).toBe(true);
+        expect(restoreButton(el).textContent).toContain('Restoring…');
+        restoreButton(el).click();
+        expect(api.restore).toHaveBeenCalledOnce();
+        answer({ status: 'starter', device_id: 'abc' });
+        await settle(el);
+        expect(restoreButton(el).disabled).toBe(false);
+        el.remove();
+        api.restore = null;
     });
 });

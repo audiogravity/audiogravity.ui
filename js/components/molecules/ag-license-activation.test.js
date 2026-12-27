@@ -22,6 +22,7 @@ vi.mock('../atoms/ag-status-indicator.js', () => ({}));
 
 import { asNetworkError } from '../../net-errors.js';
 import { flat, readStylesheet, cssRuleBody } from '../../test-utils.js';
+import { KEY_NOT_FOUND } from '../utils-lit.js';
 import { AgLicenseActivation } from './ag-license-activation.js';
 
 const STORAGE_KEY = 'ag_pending_license_key';
@@ -80,6 +81,7 @@ describe('the pending key survives a transient licence-server failure', () => {
 
         expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
         expect(el._activateError).toContain('already activated');
+        expect(el._activateError).toContain('Write to support');
     });
 
     it('clears the key once the activation succeeds', async () => {
@@ -103,6 +105,17 @@ describe('step 1 says what the licence server said', () => {
         await AgLicenseActivation.prototype._handleCheck.call(el);
 
         expect(el._checkError).toBe('License server error.');
+    });
+
+    it('says who moves a key tied to another box', async () => {
+        // The ordinary answer on the box one moves to: deleting the licence on the old one
+        // does not free its key.
+        apiPost.mockResolvedValue({ valid: false, status: 'not_found' });
+
+        const el = makeEl();
+        await AgLicenseActivation.prototype._handleCheck.call(el);
+
+        expect(el._checkError).toBe(KEY_NOT_FOUND);
     });
 
     it('still says "could not reach" when nothing answered', async () => {
