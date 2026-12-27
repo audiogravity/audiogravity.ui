@@ -1,5 +1,5 @@
 /**
- * Unit tests for library-store.js — subscribeRendererStatus.
+ * Unit tests for library-store.js.
  *
  * Covers Fix 5 (DRY SSE): all 3 components previously subscribed independently
  * to window 'renderer-status-update'. The store now owns the single window
@@ -293,6 +293,61 @@ describe('getSnapshot', () => {
         const fresh = await getSnapshot({ force: true });
         expect(_apiGet).toHaveBeenCalledTimes(1);
         expect(fresh.sources.map(s => s.source_id)).toContain('src_highresaudio');
+    });
+});
+
+// ---------------------------------------------------------------------------
+// Roon's zones — read as a list opens, and sent by the box each time one changes
+// ---------------------------------------------------------------------------
+
+import { getRoonZones, subscribeRoonZones } from './library-store.js';
+
+describe('the Roon zones the box sends', () => {
+    const den = (state) => [{ zone_id: 'z1', display_name: 'Den', state }];
+    const send = (zones) => window.dispatchEvent(new CustomEvent('roon-zones-update', { detail: { zones } }));
+
+    beforeEach(() => { _apiGet.mockReset(); });
+    afterEach(() => { vi.useRealTimers(); });
+
+    it('reach whoever follows them, until they leave', () => {
+        const cb = vi.fn();
+        const unsub = subscribeRoonZones(cb);
+        send(den('playing'));
+        unsub();
+        send(den('paused'));
+        expect(cb.mock.calls).toEqual([[{ zones: den('playing') }]]);
+    });
+
+    it('take the place of those read before', async () => {
+        _apiGet.mockResolvedValue(den('paused'));
+        await getRoonZones({ force: true });
+        send(den('playing'));
+        expect(await getRoonZones()).toEqual(den('playing'));
+        expect(_apiGet).toHaveBeenCalledTimes(1);
+    });
+
+    it('are not undone by an answer written before them', async () => {
+        // The list opens as a zone starts: the box answers "paused", then sends "playing",
+        // and the two may come in the other order.
+        let answer;
+        _apiGet.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+        const asked = getRoonZones({ force: true });
+        send(den('playing'));
+        answer(den('paused'));
+        expect(await asked).toEqual(den('playing'));
+        _apiGet.mockResolvedValue(den('stopped'));
+        expect(await getRoonZones({ force: true })).toEqual(den('stopped'));   // asked after: it holds
+    });
+
+    it('do not stand for a reading: a list that opens later asks', async () => {
+        // The stream of a phone put away is cut: what the box sent meanwhile never came.
+        vi.useFakeTimers();
+        _apiGet.mockResolvedValue(den('paused'));
+        await getRoonZones({ force: true });
+        vi.advanceTimersByTime(61_000);
+        send(den('playing'));
+        await getRoonZones();
+        expect(_apiGet).toHaveBeenCalledTimes(2);
     });
 });
 

@@ -301,10 +301,9 @@ ag-now-playing {
     overflow: hidden;
 }
 
-/* Allow the source badge to shrink below its natural content width when a
-   renderer badge is present, so the renderer name is never truncated.
-   Its look is not set here: it is drawn as the twin of the output badge beside
-   it, in components/connector-badge.css. */
+/* The source badge may shrink below its natural content width, its label cut with an
+   ellipsis, rather than run past the row. Its look is not set here: it is drawn as the
+   twin of the output badge beside it, in components/connector-badge.css. */
 .np-source-row .ag-source-badge {
     min-width: 0;
     flex-shrink: 1;
@@ -514,6 +513,30 @@ ag-now-playing {
     .np-track .ag-tm-title,
     .np-track .ag-tm-artist {
         text-overflow: ellipsis;
+    }
+
+    /* The row above the title has room for one name there, and it is the output's: a card
+       that names an output outside the box — a network speaker, a Roon zone of another
+       room — shows its source by the logo alone. Both written out, on a 375px iPhone the
+       output read "→ Goo…" beside ROON, and was not there at all beside LOCAL LIBRARY or
+       MINIMSERVER (measured, 2026-12-26). */
+    .np-source-row:has(.np-renderer-badge) .ag-source-badge {
+        flex-shrink: 0;
+    }
+
+    .np-source-row:has(.np-renderer-badge) .ag-source-badge__label {
+        display: none;
+    }
+
+    /* HIGHRESAUDIO's logo, left out beside its name (above), is all there is to show here:
+       at the size of the others. */
+    .np-source-row:has(.np-renderer-badge) .ag-source-badge__icon:has(.lib-src-logo-hra) {
+        display: inline-flex;
+    }
+
+    .np-source-row:has(.np-renderer-badge) .lib-src-logo-hra {
+        width: 1.4em;
+        height: 1.4em;
     }
 }
 

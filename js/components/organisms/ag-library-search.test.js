@@ -511,12 +511,12 @@ describe('ag-library-search — another source is picked elsewhere', () => {
         expect([host._query, host._results]).toEqual(['blue', BLUE]);
     });
 
-    it('asks again through a zone picked under Roon\'s other name, rather than emptying', () => {
+    it('keeps the search for a zone picked under Roon\'s other name, rather than emptying', () => {
         const host = el({ sourceId: 'src_roon', zoneId: 'z-box', _query: 'queen', _results: BLUE });
         host._search = vi.fn();
         pick(host, 'src_mono-sgen', { zoneId: 'z-kitchen' });
-        expect(host._query).toBe('queen');
-        expect(host._search).toHaveBeenCalledTimes(1);
+        expect([host._query, host._results]).toEqual(['queen', BLUE]);
+        expect(host._search).not.toHaveBeenCalled();
     });
 
     it('asks nothing of Roon for a search made on another source', () => {
@@ -610,6 +610,32 @@ describe('ag-library-search — Roon is searched through a zone', () => {
         host.updated(new Map([['zoneId', '']]));
 
         expect(host._search).toHaveBeenCalledTimes(1);
+    });
+
+    it('what was found stays for another zone, which a play then goes to', () => {
+        // The zone may have been chosen on another screen: the list the reader was in went
+        // away, and came back from its top.
+        const host = el({ sourceId: 'src_roon', zoneId: 'z-salon', _query: 'queen',
+                          _results: { query: 'queen', artists: [{ id: '3d:Queen' }] } });
+        host._search = vi.fn();
+
+        host.updated(new Map([['zoneId', 'z-box']]));
+
+        expect(host._search).not.toHaveBeenCalled();
+        expect(host._itemOpts('57:1', 'album', 'Queen', 'Jazz', 'play')).toMatchObject({ zoneId: 'z-salon' });
+    });
+
+    it('typing over what was found is still asked, once', () => {
+        vi.useFakeTimers();
+        const host = el({ sourceId: 'src_mono-sgen', zoneId: 'z-box', _query: 'queen', _results: { query: 'quee' } });
+        host._search = vi.fn();
+        host._onInput({ target: { value: 'queen' } });
+
+        host.updated(new Map([['zoneId', 'z-salon']]));
+        vi.runAllTimers();
+
+        expect(host._search).toHaveBeenCalledTimes(1);
+        vi.useRealTimers();
     });
 
     it('a zone change disarms the typing still pending: the search is asked once', () => {

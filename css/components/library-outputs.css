@@ -131,19 +131,15 @@
 
 /**
  * @component .lib-zone-list
- * @description Roon's zones, a row each, in one frame. The rows are buttons, so they are
- * stretched to the frame's width; they used to unfold under the Roon card of Sources,
- * with the same values.
+ * @description Roon's zones, a row each, in one frame. A row is the button that chooses the
+ * zone, over all the room it has, and "Move here" at its end while there is music to move.
+ * They used to unfold under the Roon card of Sources, with the same values.
  */
 .lib-zone-list { border: 1px solid var(--border-color); }
 
 .lib-zone-row {
     display: flex;
     align-items: center;
-    gap: 10px;
-    width: 100%;
-    padding: 11px 14px;
-    cursor: pointer;
     border-bottom: 1px solid var(--border-color);
     font-size: var(--font-size-sm);
 }
@@ -156,6 +152,20 @@
 
 .lib-zone-row.active { background: var(--bg-tertiary); }
 
+.lib-zone-choose,
+.lib-zone-row.loading {
+    padding: 11px 14px;
+}
+
+.lib-zone-choose {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    cursor: pointer;
+}
+
 .lib-zone-row.loading {
     color: var(--text-tertiary);
     font-size: var(--font-size-xs);
@@ -164,7 +174,29 @@
 
 .lib-zone-name {
     flex: 1;
+    min-width: 0;
     font-weight: 500;
+    overflow-wrap: anywhere;
+}
+
+/* Drawn compact, it takes the finger over the height of its row, to the row's edge: beside
+   it, a tap chooses the zone instead. */
+.lib-zone-move {
+    position: relative;
+    flex-shrink: 0;
+    margin-right: 14px;
+}
+
+.lib-zone-move::before {
+    content: '';
+    position: absolute;
+    inset: -9px -14px -9px 0;
+}
+
+/* The move under way is news to read, not a button out of reach as the others are then. */
+.lib-zone-move.moving[aria-disabled="true"] {
+    opacity: 1;
+    cursor: progress;
 }
 
 .lib-zone-state {

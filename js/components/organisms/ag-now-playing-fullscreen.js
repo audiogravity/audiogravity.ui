@@ -34,7 +34,7 @@ import '../atoms/ag-library-playlist-btn.js';
 import { requestPlaylistAdd } from '../molecules/ag-playlist-picker.js';
 import { subscribePlayerState } from '../../library-store.js';
 import { coverUrl, fmtDuration, pickPrimaryCoverToken } from '../utils-lit.js';
-import { extractDominantColor, inTransition, showsVolumeControl, showsDsdLock, activeOutput, outputLabel, outputHeading, isOutputStopped, isOutputUnreachable, activeOutputError, outputErrorLabel, applySeekGuard, applyVolumeGuard, seekRefusalRollback, toggleRefusalRollback, playPauseIntent, isLiveStream, hiResLabel, isNetworkSpeakerOutput, HQPLAYER_SOURCE_ID } from '../../player-utils.js';
+import { extractDominantColor, inTransition, showsVolumeControl, showsDsdLock, shownOutput, outputLabel, outputHeading, isOutputStopped, isOutputUnreachable, outputErrorLabel, applySeekGuard, applyVolumeGuard, seekRefusalRollback, toggleRefusalRollback, playPauseIntent, isLiveStream, hiResLabel, isNetworkSpeakerOutput, HQPLAYER_SOURCE_ID } from '../../player-utils.js';
 import { getSleepTimer, setSleepTimer, cancelSleepTimer } from '../../player-api.js';
 import { iconChevronDoubleDown, iconQueuePlay, iconOutput, iconMusicNote, iconGauge, iconNetwork } from '../../ag-icons.js';
 import { canAddToPlaylist, originBadge, originBadgeName } from '../library-constants.js';
@@ -212,6 +212,10 @@ export class AgNowPlayingFullscreen extends LitElement {
             // first frame, before the live state confirms it.
             pro:              item.pro ?? false,
             played_on:        item.played_on ?? null,
+            // Roon in another room: the output named is that zone (shownOutput), from the
+            // first frame.
+            zone_elsewhere:   item.zone_elsewhere ?? false,
+            zone_display_name: item.zone_display_name ?? null,
             format:           null,
             signal_path:      null,
             output_label:     null,
@@ -848,17 +852,18 @@ export class AgNowPlayingFullscreen extends LitElement {
 
     /** @returns {object|null} The active network speaker's output entry (UPnP or Cast) from PlayerState. */
     get _rendererOut() {
-        const out = activeOutput(this._state);
+        const out = shownOutput(this._state);
         return isNetworkSpeakerOutput(out) ? out : null;
     }
 
     /**
-     * Raw failure reported by the active output's engine, when it explains the
-     * silence (e.g. the exclusive DAC held by another local service).
+     * Raw failure reported by the engine of the output shown, when it explains the
+     * silence (e.g. the exclusive DAC held by another local service). None over a Roon
+     * zone of another room: what the box's output reports is not said of that zone.
      * @returns {string|null}
      */
     get _outputError() {
-        return activeOutputError(this._state);
+        return shownOutput(this._state)?.error ?? null;
     }
 
     /**
@@ -1151,7 +1156,8 @@ export class AgNowPlayingFullscreen extends LitElement {
     _renderOutputBar(s) {
         // Name and state both come from outputs[] (spec §4): the flat
         // output_label says nothing about whether that output is running, so a
-        // speaker selected but stopped looked exactly like one playing.
+        // speaker selected but stopped looked exactly like one playing. Roon in
+        // another room is the exception: its zone is none of them (shownOutput).
         const label = outputLabel(s);
         const idle = isOutputStopped(s);
         const unreachable = isOutputUnreachable(s);

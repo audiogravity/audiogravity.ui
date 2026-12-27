@@ -103,6 +103,10 @@ export class AgChainLine extends LitElement {
             state?.active_output_id ?? null,
             (state?.outputs ?? []).map(o => [o.id, o.name, !!o.active, o.reachable]),
             state?.output_label ?? null,
+            // What names the output of the thing shown, beside `outputs` (shownOutput): the
+            // one it plays on, and a Roon zone of another room.
+            state?.played_on ?? null,
+            state?.zone_elsewhere ? state.zone_display_name ?? '' : null,
         ]);
     }
 

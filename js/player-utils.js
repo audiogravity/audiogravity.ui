@@ -136,6 +136,56 @@ export function activeOutput(state) {
 }
 
 /**
+ * The type of {@link shownOutput}'s entry for a Roon zone of another room. Not one of
+ * `outputs[]`, which lists what this box plays through.
+ * @type {string}
+ */
+const ROON_ZONE_TYPE = 'roon_zone';
+
+/**
+ * `outputs[].id` of the box's own output, its DAC.
+ * @type {string}
+ */
+const BOX_OUTPUT_ID = 'local';
+
+/**
+ * Whether something is in the player, playing or paused, rather than nothing.
+ * @param {object|null} state - PlayerState-like object, or one of its `sources[]`.
+ * @returns {boolean}
+ */
+function isInPlayer(state) {
+    return state?.playback_status === 'Playing' || state?.playback_status === 'Paused';
+}
+
+/**
+ * The output a player names for what it shows: the one its sound comes out of.
+ *
+ * Not {@link activeOutput}, which is one for the whole box while several things can be in
+ * the player at once, each on its own output: AirPlay on the DAC, Roon in another room,
+ * the queue paused on a speaker. Read there, the full-screen player named the speaker
+ * over music the DAC played, and the DAC over a Roon zone across the house — with what
+ * was only true of that other output: stopped, asleep, in error.
+ *
+ * - Roon in another room (`zone_elsewhere`): the zone, which `outputs[]` does not list.
+ * - In the player: the output the item says it plays on (`played_on`), the box's own when
+ *   it says none — a Roon zone of this box.
+ * - Nothing in the player: the active output, where the queue would play.
+ *
+ * @param {object|null} state - PlayerState-like object, or one of its `sources[]` given
+ *   the state's `outputs`.
+ * @returns {{type?: string, name?: string}|null} An `outputs[]` entry, or the zone's: its
+ *   type and its name, and nothing of a state AG is not told. Null when there is none.
+ */
+export function shownOutput(state) {
+    if (state?.zone_elsewhere) {
+        return { type: ROON_ZONE_TYPE, name: state.zone_display_name || state.output_label || 'Roon zone' };
+    }
+    if (!isInPlayer(state)) return activeOutput(state);
+    const id = state.played_on ?? BOX_OUTPUT_ID;
+    return (state.outputs ?? []).find(o => o.id === id) ?? null;
+}
+
+/**
  * Name of the output the audio goes to, for the output bar.
  *
  * Derived from `outputs[]` (spec §4) rather than the flat `output_label`: the
@@ -146,22 +196,24 @@ export function activeOutput(state) {
  * @returns {string} The output name, or a placeholder when nothing is selected.
  */
 export function outputLabel(state) {
-    return activeOutput(state)?.name ?? state?.output_label ?? 'No output selected';
+    return shownOutput(state)?.name ?? state?.output_label ?? 'No output selected';
 }
 
 /**
  * Heading of the output bar, over the output's name.
  *
  * "Output → DAC" is only true of the box's own converter. A network speaker
- * (UPnP renderer, Google Cast or AirPlay speaker) is no DAC of the box, and the
- * name under the heading already says which speaker it is: the heading then
- * reads "Output" alone, short enough for a phone held sideways.
+ * (UPnP renderer, Google Cast or AirPlay speaker) or a Roon zone of another room
+ * is no DAC of the box, and the name under the heading already says which it is:
+ * the heading then reads "Output" alone, short enough for a phone held sideways.
  *
  * @param {object|null} state - PlayerState-like object.
  * @returns {string} The heading to show over the output's name.
  */
 export function outputHeading(state) {
-    return isNetworkSpeakerOutput(activeOutput(state)) ? 'Output' : 'Output → DAC';
+    const output = shownOutput(state);
+    return isNetworkSpeakerOutput(output) || output?.type === ROON_ZONE_TYPE
+        ? 'Output' : 'Output → DAC';
 }
 
 /**
@@ -174,7 +226,7 @@ export function outputHeading(state) {
  * @returns {boolean}
  */
 export function isOutputStopped(state) {
-    return activeOutput(state)?.transport_state === 'STOPPED';
+    return shownOutput(state)?.transport_state === 'STOPPED';
 }
 
 /**
@@ -187,7 +239,7 @@ export function isOutputStopped(state) {
  * @returns {boolean}
  */
 export function isOutputUnreachable(state) {
-    return activeOutput(state)?.reachable === false;
+    return shownOutput(state)?.reachable === false;
 }
 
 /**
@@ -575,9 +627,10 @@ const HQPLAYER_LABEL = /hqplayer/i;
  * rest. With something in the player and no path, the source the player names, in its
  * state.
  *
- * "Unreachable" is said of the output the box reports on only: at rest with a Roon zone
- * named in its place, the box's outputs say nothing of that zone — the queue's speaker
- * asleep made the line say "Roon → Living room · Unreachable" of a zone that answers.
+ * "Unreachable" is said of the output the box reports on only: the box's outputs say
+ * nothing of a Roon zone, named in their place at rest or playing in another room — the
+ * queue's speaker asleep made the line say "Roon → Living room · Unreachable" of a zone
+ * that answers.
  *
  * @param {object|null} state - PlayerState-like object.
  * @param {object} [rest] - What to name when nothing is in the player.
@@ -591,10 +644,13 @@ const HQPLAYER_LABEL = /hqplayer/i;
  */
 export function chainLine(state, { source = '', output = '' } = {}) {
     const status = state?.playback_status;
-    const inPlayer = status === 'Playing' || status === 'Paused';
+    const inPlayer = isInPlayer(state);
+    // At rest, where the queue would play: a Roon zone the state names then, chosen in AG
+    // and stopped, is where Roon would — the page names it when Roon is the source chosen.
+    const shown = inPlayer ? shownOutput(state) : activeOutput(state);
     // The output the box reports on is the one named, unless the page names another.
     const ownOutput = inPlayer || !output;
-    const word = ownOutput && isOutputUnreachable(state) ? 'unreachable'
+    const word = ownOutput && shown?.reachable === false ? 'unreachable'
         : !inPlayer ? 'stopped' : status === 'Paused' ? 'paused' : 'playing';
     const path = (state?.signal_path ?? []).map(step => step?.label).filter(Boolean);
     if (inPlayer && path.length > 0) {
@@ -608,7 +664,7 @@ export function chainLine(state, { source = '', output = '' } = {}) {
     // Something in the player and no path to draw — a core that builds none — names the
     // source the player says, not the one chosen, and where the player plays it.
     const from = (inPlayer && state?.source_name) || source;
-    const end = (!inPlayer && output) || activeOutput(state)?.name || state?.output_label || '';
+    const end = (!inPlayer && output) || shown?.name || state?.output_label || '';
     const steps = [from, end].filter(Boolean);
     if (steps.length === 0) return null;
     return { steps, status: word, format: inPlayer ? formatLabel(state?.format) : '', rest: !inPlayer };

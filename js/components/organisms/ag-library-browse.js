@@ -576,11 +576,13 @@ export class AgLibraryBrowse extends LitElement {
 
     updated(changed) {
         // Reload on a source switch or when entering/leaving/changing artist mode — and
-        // on another Roon zone: Roon's albums are asked through a zone, and picking one
-        // in the sources reloaded nothing, so a grid refused for want of a zone stayed
-        // refused ("zone_id required for Roon") whatever zone was picked afterwards.
-        const zoneChanged = changed.has('zoneId') && this._isRoon;
-        if ((changed.has('sourceId') || changed.has('artistId') || zoneChanged) && this.sourceId) {
+        // on another Roon zone while no album is listed: Roon's albums are asked through a
+        // zone, and a grid refused for want of one stayed refused ("zone_id required for
+        // Roon") whatever zone was picked afterwards. Listed, they are the same through every
+        // zone (a real Roon, 2026-12-27): the grid keeps the reader's place — the zone may
+        // have been chosen on another screen —, and what is asked next names the new one.
+        const askedInVain = changed.has('zoneId') && this._isRoon && !this._albums.length;
+        if ((changed.has('sourceId') || changed.has('artistId') || askedInVain) && this.sourceId) {
             // For HRA the landing pill depends on the account; the last known
             // subscription state decides here, and _load() re-decides once the
             // connection has answered — same expression both times, so the bar and

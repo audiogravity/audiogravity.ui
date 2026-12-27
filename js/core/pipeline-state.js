@@ -20,6 +20,9 @@
  * is loaded at startup (main.js) for that one: imported only by the components, which
  * load with the Pipeline tab, it was not there yet to hear it (measured in Chromium,
  * 2026-10-05).
+ *
+ * It tells, too, when an output is switched (onOutputsMoved): the steering has no event of
+ * its own, and whoever shows where the box plays read it as it opened, and not again.
  */
 import { apiGet } from '../api.js';
 
@@ -70,13 +73,49 @@ export function isNewerPipeline(candidate, held) {
 }
 
 /**
- * Hold a pipeline if it is the newest yet.
+ * Where each service of the pipeline is set to play: changes when an output is switched,
+ * from this page, from another device or another app. The port and the device: a box may
+ * have outputs its audio chain does not describe, which no port names.
+ *
+ * @param {{nodes?: object[]}|null} pipeline - A pipeline from the core.
+ * @returns {string} Each device's services and their output, in a stable order.
+ */
+export function outputsSignature(pipeline) {
+    const parts = [];
+    for (const node of pipeline?.nodes ?? []) {
+        for (const svc of node.internal_services ?? []) {
+            parts.push(`${node.id}/${svc.id}=${svc.current_output ?? ''}@${svc.current_device ?? ''}`);
+        }
+    }
+    return parts.sort().join('|');
+}
+
+/** Told each time an output was switched (onOutputsMoved). */
+const movedListeners = new Set();
+
+/**
+ * Be told each time a service of the box was moved to another output, whoever did it: the
+ * core publishes the pipeline at every switch, and nothing is asked while nothing changes.
+ *
+ * @param {() => void} listener - Called once the pipeline that says so is held.
+ * @returns {() => void} Stop being told.
+ */
+export function onOutputsMoved(listener) {
+    movedListeners.add(listener);
+    return () => movedListeners.delete(listener);
+}
+
+/**
+ * Hold a pipeline if it is the newest yet, and say so when it moved an output.
  *
  * @param {object|null} pipeline - A pipeline from the core.
  * @returns {object|null} The pipeline held now.
  */
 function keep(pipeline) {
-    if (isNewerPipeline(pipeline, latest)) latest = pipeline;
+    if (!isNewerPipeline(pipeline, latest)) return latest;
+    const moved = latest !== null && outputsSignature(pipeline) !== outputsSignature(latest);
+    latest = pipeline;
+    if (moved) movedListeners.forEach((listener) => listener());
     return latest;
 }
 

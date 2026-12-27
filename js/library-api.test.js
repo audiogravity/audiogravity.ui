@@ -16,7 +16,7 @@ import {
     queueItem, upnpPlay, playWithFeedback, queueWithFeedback, tellTracksLeftBehind,
     PLAYLISTS_CHANGED_EVENT, failureReason, fetchPlaylistTracks, createPlaylist,
     addToPlaylist, removeFromPlaylist, renamePlaylist, deletePlaylist, moveQueueItem, playQueueItem,
-    playOutputQueueItem,
+    playOutputQueueItem, moveRoonMusic,
 } from './library-api.js';
 import { apiGet, apiPost, apiPut, apiDelete } from './api.js';
 import { showToast } from './ui-helpers.js';
@@ -607,5 +607,14 @@ describe('playOutputQueueItem', () => {
         await playOutputQueueItem('src a&b', 'renderer', 0, 'renderer:0');
         expect(apiPost.mock.calls[0][0]).toBe(
             '/library/queue/output/0/play?source_id=src%20a%26b&output=renderer&item=renderer%3A0');
+    });
+});
+
+describe('moveRoonMusic', () => {
+    it('names the zone the music leaves and the one it goes to, and is never sent again by itself', async () => {
+        apiPost.mockClear();
+        await moveRoonMusic('z-living', 'z-den');
+        expect(apiPost.mock.calls).toEqual([
+            ['/library/roon-transfer', { from_zone_id: 'z-living', to_zone_id: 'z-den' }, false]]);
     });
 });

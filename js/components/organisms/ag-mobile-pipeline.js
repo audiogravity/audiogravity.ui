@@ -1,8 +1,9 @@
 import { LitElement, html } from 'lit';
 import { apiGet, apiPost } from '../../api.js';
-import { currentPipeline, isNewerPipeline } from '../../core/pipeline-state.js';
+import { currentPipeline, isNewerPipeline, onOutputsMoved } from '../../core/pipeline-state.js';
 import { subscribePlayerState } from '../../library-store.js';
 import { tellTracksLeftBehind } from '../../library-api.js';
+import { NETWORK_SPEAKER_TYPES } from '../../player-utils.js';
 import { ROON_IDS, STEERING_ALIASES, originBadge, originBadgeName } from '../library-constants.js';
 import { iconSmartphone, iconServer, iconCpu, iconAudioWaveform, iconAudioLines, iconVolume, iconMusicNote as iconFileMusic, iconDatabase, iconConnection } from '../../ag-icons.js';
 import '../atoms/ag-source-badge.js';
@@ -23,20 +24,30 @@ const PLAYER_SOURCE_ALIAS = {
 };
 
 /**
- * Where each service of the pipeline is set to play: changes when an output is switched,
- * from this list, from the diagram, from another device or another app.
- *
- * @param {{nodes?: object[]}|null} pipeline - A pipeline from the core.
- * @returns {string} Each device's services and their output, in a stable order.
+ * What receives Roon on the box, as the streamer names it: Roon's own node bears the name
+ * of the process that plays (`src_mono-sgen`, "Roon"). One of the two runs at a time.
  */
-export function outputsSignature(pipeline) {
-    const parts = [];
-    for (const node of pipeline?.nodes ?? []) {
-        for (const svc of node.internal_services ?? []) {
-            parts.push(`${node.id}/${svc.id}=${svc.current_output ?? ''}`);
-        }
-    }
-    return parts.sort().join('|');
+const ROON_RECEIVERS = ['roonserver', 'roonbridge'];
+
+/**
+ * The service of the box a stream goes through, by its name there: its id without `src_`.
+ * Roon's is one for its two streams, the zone chosen in AG and what this box plays beside it
+ * (`src_roon`).
+ *
+ * @param {string} id - A stream's id.
+ * @returns {string}
+ */
+const serviceKey = (id) => (ROON_IDS.has(id) ? 'mono-sgen' : id.replace(/^src_/, ''));
+
+/**
+ * The track of a service as its own node tells it — the one the player shows.
+ *
+ * @param {object} svc - A service node.
+ * @returns {object|null} Shaped as an entry of the streamer's `service_now_playing`.
+ */
+function ownTrack(svc) {
+    const { title, artist, album, playback_status: status } = svc.metadata ?? {};
+    return title ? { title, artist, album, state: status?.toLowerCase(), volume: svc.volume } : null;
 }
 
 /**
@@ -174,11 +185,10 @@ ag-mobile-pipeline .amp-output-pill.active .amp-pill-dot { background: var(--col
         this._loading = true;
         this._steering = null;
         this._switching = false;
-        /** Where the services were set to play in the last pipeline (outputsSignature). */
-        this._outputs = null;
         /** @type {Object<string, {origin: string, name: string}>} source id → badge input */
         this._origins = {};
         this._unsubscribeState = null;
+        this._unsubscribeOutputs = null;
 
         // No throttle here, unlike ag-audio-pipeline: that one guards a heavy SVG
         // redraw, this one renders a short list.
@@ -202,7 +212,14 @@ ag-mobile-pipeline .amp-output-pill.active .amp-pill-dot { background: var(--col
         // changed or not.
         window.addEventListener('audio-pipeline-update', this._onPipelineUpdate);
         this._fetch();          // initial state, once
-        this._fetchSteering();  // then again when the pipeline's outputs change
+
+        // The steering has no event of its own on the dashboard channel, and was polled
+        // every 15 s — on a computer too once this list sat beside the diagram, 240 requests
+        // an hour to the box for an open tab, hidden or not. Read once, then again when an
+        // output was switched — from this list, the diagram, another device: the pills
+        // follow at once.
+        this._fetchSteering();
+        this._unsubscribeOutputs = onOutputsMoved(() => this._fetchSteering());
 
         // Where the audio COMES FROM is not in the pipeline payload: its
         // now-playing block carries the track and the format, and the card could
@@ -220,6 +237,8 @@ ag-mobile-pipeline .amp-output-pill.active .amp-pill-dot { background: var(--col
     disconnectedCallback() {
         super.disconnectedCallback();
         window.removeEventListener('audio-pipeline-update', this._onPipelineUpdate);
+        this._unsubscribeOutputs?.();
+        this._unsubscribeOutputs = null;
         if (this._unsubscribeState) {
             this._unsubscribeState();
             this._unsubscribeState = null;
@@ -250,24 +269,12 @@ ag-mobile-pipeline .amp-output-pill.active .amp-pill-dot { background: var(--col
     }
 
     /**
-     * Show a pipeline, unless it is older than the one shown (pipeline-state.js), and
-     * read the steering again when it moved a service to another output.
-     *
-     * Steering has no event of its own on the dashboard channel, and was polled every
-     * 15 s — on a computer too once this list sat beside the diagram, 240 requests an
-     * hour to the box for an open tab, hidden or not. But a switch of output changes
-     * the pipeline, which the core then publishes: whoever made it — this list, the
-     * diagram, another device — the pills follow at once, and nothing is asked while
-     * nothing changes.
+     * Show a pipeline, unless it is older than the one shown (pipeline-state.js).
      *
      * @param {object|null} pipeline - A pipeline from the core.
      */
     _takePipeline(pipeline) {
-        if (!isNewerPipeline(pipeline, this._pipeline)) return;
-        this._pipeline = pipeline;
-        const outputs = outputsSignature(pipeline);
-        if (this._outputs !== null && outputs !== this._outputs) this._fetchSteering();
-        this._outputs = outputs;
+        if (isNewerPipeline(pipeline, this._pipeline)) this._pipeline = pipeline;
     }
 
     async _fetch() {
@@ -292,7 +299,10 @@ ag-mobile-pipeline .amp-output-pill.active .amp-pill-dot { background: var(--col
 
     // Map a stream's svcKey to its steering service id(s)
     _steerSvcForStream(stream) {
-        const svcKey = stream.id.replace(/^src_/, '').toLowerCase();
+        // Roon in another room: the outputs to choose from are the box's, where it does
+        // not play.
+        if (stream.elsewhere) return null;
+        const svcKey = serviceKey(stream.id).toLowerCase();
         const steerability = this._steering?.steerability || {};
         // Direct match first
         if (steerability[svcKey] !== undefined) return steerability[svcKey] ? svcKey : null;
@@ -347,12 +357,11 @@ ag-mobile-pipeline .amp-output-pill.active .amp-pill-dot { background: var(--col
     _colorKey(svcId) {
         if (!svcId) return 'default';
         const s = svcId.toLowerCase();
-        // The AirPlay speaker AG sends to is not the box's own AirPlay receiver
-        // (Shairport Sync), whose word it carries: read as one, it would take that
-        // receiver's colour and, through it, its output pills (_steerSvcForStream) —
-        // outputs of the box, where this stream plays on the speaker. Coloured as the
-        // Google Cast speaker is.
-        if (s === 'airplay_renderer') return 'default';
+        // A network speaker AG sends to is not the box's own receiver whose word it carries
+        // — Shairport Sync for AirPlay, upmpdcli and its MPD for UPnP: read as one, it would
+        // take that receiver's colour and, through it, its output pills (_steerSvcForStream)
+        // — outputs of the box, where this stream plays on the speaker.
+        if (NETWORK_SPEAKER_TYPES.has(s)) return 'default';
         if (s.includes('roon')) return 'roon';
         if (s.includes('airplay') || s.includes('shairport') || s.includes('apple') || s.includes('tidal_app') || s.includes('qobuz_app')) return 'airplay';
         if (s.includes('mpd') || s.includes('upnp') || s.includes('jplay')) return 'mpd';
@@ -376,7 +385,8 @@ ag-mobile-pipeline .amp-output-pill.active .amp-pill-dot { background: var(--col
 
     // Extract active streams: one card per active service node (src_*).
     // now_playing lives in metadata.service_now_playing on the streamer device node,
-    // keyed by the internal service id (e.g. "shairport-sync", "mpd").
+    // keyed by the internal service id (e.g. "shairport-sync", "mpd") — or, for a service
+    // the streamer names no track of (Roon), on the service's own node.
     _getActiveStreams() {
         if (!this._pipeline) return [];
         const nodes = this._pipeline.nodes || [];
@@ -389,28 +399,22 @@ ag-mobile-pipeline .amp-output-pill.active .amp-pill-dot { background: var(--col
             }
         }
 
-        // Server-level now_playing (Roon): associate to Roon Bridge on the streamer.
-        // The server has "roon_server" active, which streams to "roonbridge" on the streamer.
-        const serverNode = nodes.find(n => n.type === 'device' && n.device_type === 'server');
-        const serverNp = serverNode?.metadata?.now_playing || null;
-        if (serverNp) {
-            serviceNowPlaying['roonbridge'] = serverNp;
-        }
-
         const activeServices = nodes.filter(n => n.type === 'service' && n.status === 'active');
 
         return activeServices.map(svc => {
             // Service id is "src_shairport-sync" → internal key is "shairport-sync"
             // or "src_mono-sgen" for Roon Bridge — match via service name on the streamer
-            const svcKey = svc.id.replace(/^src_/, '');
+            const svcKey = serviceKey(svc.id);
             // Also try to match by service name against internal_services of streamer
             const streamerNode = nodes.find(n => n.type === 'device' && n.device_type === 'streamer');
             const matchedSvc = (streamerNode?.internal_services || []).find(
                 s => svc.name && s.label === svc.name
             );
-            const np = serviceNowPlaying[svcKey]
+            // Roon's own node first: the streamer names one track for its two streams.
+            const np = (ROON_IDS.has(svc.id) && ownTrack(svc))
+                || serviceNowPlaying[svcKey]
                 || (matchedSvc ? serviceNowPlaying[matchedSvc.id] : null)
-                || null;
+                || ownTrack(svc);
 
             // MPD's line comes composed by the core, the one the player shows: the codec,
             // then the bit depth — or the bitrate of a lossy codec, which has none — and
@@ -449,12 +453,16 @@ ag-mobile-pipeline .amp-output-pill.active .amp-pill-dot { background: var(--col
                 volume: np?.volume != null ? np.volume : null,
                 origin:     origin?.origin ?? null,
                 originName: origin?.name   || null,
+                // Roon in another room: nothing of it comes out of the box.
+                elsewhere: Boolean(svc.metadata?.zone_elsewhere),
             };
         });
     }
 
     // Build the signal chain for a specific stream.
-    // Each stream gets its own chain: source → streamer → DAC → amp → speakers.
+    // Each stream gets its own chain: source → streamer → DAC → amp → speakers — or, for
+    // one that plays outside the box (`source_id` on a device: the network speaker, the
+    // Roon zone of another room), what sends it there → that device.
     // On the streamer, only the badge for this stream's service is shown.
     _getChainForStream(stream) {
         if (!this._pipeline) return [];
@@ -462,13 +470,16 @@ ag-mobile-pipeline .amp-output-pill.active .amp-pill-dot { background: var(--col
         const links = this._pipeline.links || [];
 
         // svcKey: "roonbridge", "shairport-sync", "mpd", etc.
-        const svcKey = stream.id.replace(/^src_/, '');
+        const svcKey = serviceKey(stream.id);
 
         // Map svcKey → internal service id on the streamer
         const streamerNode = nodes.find(n => n.type === 'device' && n.device_type === 'streamer');
-        const matchedInternalSvc = (streamerNode?.internal_services || []).find(
+        const internalSvcs = streamerNode?.internal_services || [];
+        const matchedInternalSvc = internalSvcs.find(
             s => s.id === svcKey || s.label === stream.label
-        );
+        ) ?? (ROON_IDS.has(stream.id)
+            ? internalSvcs.find(s => ROON_RECEIVERS.includes(s.id) && s.status === 'active')
+            : undefined);
         const internalSvcId = matchedInternalSvc?.id || svcKey;
 
         // Device type display order — exclude controller for non-control streams
@@ -477,8 +488,18 @@ ag-mobile-pipeline .amp-output-pill.active .amp-pill-dot { background: var(--col
         // Include server only for Roon stream
         const isRoon = stream.color === 'roon';
 
+        // The device this stream alone plays on, outside the box, and what sends it the
+        // music: a link to it names the service (`service_name`). None for a speaker that
+        // fetches its track itself.
+        const own = nodes.find(n => n.metadata?.source_id === stream.id);
+        const senders = new Set(links
+            .filter(l => own && l.target_id === own.id && l.service_name)
+            .map(l => l.source_id));
+
         const devices = nodes
             .filter(n => {
+                if (own) return n === own || senders.has(n.id);
+                if (n.metadata?.source_id) return false;    // another stream's
                 if (n.type !== 'device' || n.status !== 'active') return false;
                 if (n.device_type === 'server') return isRoon;
                 if (n.device_type === 'controller') return false;

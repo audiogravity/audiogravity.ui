@@ -111,6 +111,18 @@ describe('network speaker status routing', () => {
     });
 });
 
+describe('Roon\'s zones routing', () => {
+    it('reach the page with every zone, none included', () => {
+        const heard = vi.fn();
+        window.addEventListener('roon-zones-update', heard);
+        const zones = [{ zone_id: 'z1', display_name: 'Den', state: 'playing' }];
+        handleWorkerMessage({ data: { type: 'roon_zones', data: { zones } } });
+        handleWorkerMessage({ data: { type: 'roon_zones', data: { zones: [] } } });
+        window.removeEventListener('roon-zones-update', heard);
+        expect(heard.mock.calls.map(([e]) => e.detail)).toEqual([{ zones }, { zones: [] }]);
+    });
+});
+
 describe('services_metrics routing', () => {
     it('emits the whole event, envelope included', () => {
         handleWorkerMessage(metricsEvent());

@@ -27,14 +27,16 @@
  *
  * @attr {string} source-id - The source whose outputs are chosen: what plays on arrival,
  *   the reader's pick after it (ag-library-page, `_outputsSourceId`).
- * @attr {string} zone-id - The Roon zone the player shows: checked among Roon's zones.
+ * @attr {string} zone-id - The Roon zone chosen: checked among Roon's zones.
  * @attr {boolean} locked - The source is a Pro one (Roon, HQPlayer) on a Starter box: its
  *   outputs are Pro too — the core refuses the switch — so each connector not chosen
  *   carries a padlock, and a tap leads to the licence panel.
- * @attr {boolean} visible - Whether the tab is on screen. Shown again, it reads the
- *   connectors again — an engine's output may have been moved from elsewhere (the
- *   signal path's pills, another phone) — and has its cards read their state again: a
- *   speaker forgotten, an HQPlayer chosen from another device reach them by no event.
+ * @attr {boolean} visible - Whether the tab is on screen. While it is, it reads the
+ *   connectors again each time an engine's output is moved, from another device or app too
+ *   (onOutputsMoved): read only as the tab came up, the frame stayed on the output left for
+ *   as long as the tab was open. Shown again, it reads them again, and has its cards read
+ *   their state again: a speaker forgotten, an HQPlayer chosen from another device reach
+ *   them by no event.
  * @prop {Array<object>} sources - `sources[]` of the player state: the kind of each source,
  *   and what each engine is doing (the chosen connector's PLAYING / PAUSED). The page
  *   passes it anew with every state.
@@ -57,6 +59,7 @@ import { showToast, showConfirm } from '../../ui-helpers.js';
 import { tellTracksLeftBehind } from '../../library-api.js';
 import { openLicensePanel, proState } from '../../license-tiers.js';
 import { LicenseController } from '../../core/LicenseController.js';
+import { onOutputsMoved } from '../../core/pipeline-state.js';
 import { subscribePlayerState } from '../../library-store.js';
 import {
     activeOutput, isNetworkSpeakerOutput, sourceDiffusion, HQPLAYER_SOURCE_ID, MPD_SOURCE_ID,
@@ -174,6 +177,7 @@ export class AgLibraryOutputs extends LitElement {
         /** Keeps `_license`: HQPlayer's card is Pro (LicenseController). */
         this._licenseCtl = new LicenseController(this);
         this._unsubscribeState = null;
+        this._unsubscribeOutputs = null;
     }
 
     connectedCallback() {
@@ -184,12 +188,19 @@ export class AgLibraryOutputs extends LitElement {
         this._unsubscribeState = subscribePlayerState((state) => {
             this._speakerPlays = isNetworkSpeakerOutput(activeOutput(state));
         });
+        // A switch asked for here reads them once it is over (_activate); hidden, the tab
+        // does as it is shown again.
+        this._unsubscribeOutputs = onOutputsMoved(() => {
+            if (this.visible && !this._switching) this._load();
+        });
     }
 
     disconnectedCallback() {
         super.disconnectedCallback();
         this._unsubscribeState?.();
         this._unsubscribeState = null;
+        this._unsubscribeOutputs?.();
+        this._unsubscribeOutputs = null;
     }
 
     /**
@@ -207,10 +218,11 @@ export class AgLibraryOutputs extends LitElement {
         }
     }
 
-    /** Read the connectors, and where each engine plays (one request). */
+    /** Read the connectors, and where each engine plays (one request); the last asked wins. */
     async _load() {
-        await loadWithState(this, async () => {
+        await loadWithState(this, async (isLatest) => {
             const status = await apiGet('/steering/status');
+            if (!isLatest()) return;
             this._outputs = status?.available_outputs ?? [];
             this._currentDevices = status?.current_devices ?? {};
         });

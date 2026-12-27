@@ -56,7 +56,7 @@ import { showToast } from '../../ui-helpers.js';
 import { currentPipeline } from '../../core/pipeline-state.js';
 import { flat } from '../../test-utils.js';
 import { subscribePlayerState } from '../../library-store.js';
-import { AgMobilePipeline, outputsSignature } from './ag-mobile-pipeline.js';
+import { AgMobilePipeline } from './ag-mobile-pipeline.js';
 
 const PIPELINE = '/audio_pipeline/current';
 const STEERING = '/steering/status';
@@ -145,11 +145,11 @@ describe('ag-mobile-pipeline data acquisition', () => {
             nodes: [{ id: 'streamer_01', type: 'device',
                 internal_services: [{ id: 'mpd', current_output: output }] }],
         });
-        apiGet.mockImplementation(async (path) => (path === PIPELINE ? at('39:58', 'usb') : {}));
+        const send = (pipeline) => window.dispatchEvent(new CustomEvent('audio-pipeline-update', { detail: pipeline }));
+        send(at('39:58', 'usb'));          // what the page holds as the list opens
         const el = makeEl();
         el.connectedCallback();
         await vi.advanceTimersByTimeAsync(0);
-        const send = (pipeline) => window.dispatchEvent(new CustomEvent('audio-pipeline-update', { detail: pipeline }));
 
         send(at('40:01', 'usb'));
         send(at('40:31', 'usb'));          // published again, nothing moved (a command)
@@ -396,13 +396,18 @@ describe('a card names where the audio comes from, not just what carries it', ()
         expect(stream.origin).toBe('library');
     });
 
-    it('draws the AirPlay speaker AG sends to apart from the box\'s AirPlay receiver', () => {
-        // Both carry the word "airplay"; only the receiver plays on the box's outputs.
-        const el = view(pipelineWith('src_airplay_renderer', 'AirPlay speaker', 'airplay_renderer'), [
-            { source_id: 'airplay_renderer', playing: true, origin: 'library', protocol: 'airplay' },
+    it.each([
+        ['src_airplay_renderer', 'AirPlay speaker', 'airplay_renderer', 'shairport-sync', 'airplay'],
+        ['src_upnp_renderer', 'UPnP speaker', 'upnp_renderer', 'upmpdcli', 'upmpdcli'],
+        ['src_cast_renderer', 'Google Cast', 'cast_renderer', null, null],
+    ])('draws a speaker AG sends to apart from the box\'s own receiver (%s)', (nodeId, label, handle, receiver, steered) => {
+        // "airplay", "upnp": the speaker carries the receiver's word, and only the receiver
+        // plays on the box's outputs. The UPnP speaker was offered them all (2026-12-26).
+        const el = view(pipelineWith(nodeId, label, handle), [
+            { source_id: handle, playing: true, origin: 'library', protocol: 'airplay' },
         ]);
         el._steering = {
-            steerability: { airplay: true, mpd: true },
+            steerability: { airplay: true, mpd: true, upmpdcli: true },
             available_outputs: [{ id: 'usb', label: 'USB', active: true }],
             current_devices: {},
         };
@@ -412,8 +417,9 @@ describe('a card names where the audio comes from, not just what carries it', ()
         expect(el._steerSvcForStream(stream)).toBeNull();
         expect(el._renderStreamOutputPills(stream)).toBe('');
         // The receiver keeps its colour and its pills.
-        expect(el._colorKey('shairport-sync')).toBe('airplay');
-        expect(el._steerSvcForStream({ id: 'src_shairport-sync', color: 'airplay' })).toBe('airplay');
+        if (receiver) {
+            expect(el._steerSvcForStream({ id: `src_${receiver}`, color: el._colorKey(receiver) })).toBe(steered);
+        }
     });
 
     it('stays quiet when the provider would only repeat the transport', () => {
@@ -501,28 +507,6 @@ describe('reading the player stream costs the box nothing', () => {
         el.disconnectedCallback();
 
         expect(playerSubs.length).toBe(0);
-    });
-});
-
-describe('where the services play', () => {
-    it('changes with a service\'s output, on any device', () => {
-        const pipeline = (output) => ({ nodes: [
-            { id: 'streamer_01', internal_services: [{ id: 'mpd', current_output: output }, { id: 'airplay', current_output: 'usb' }] },
-            { id: 'dac_01' },
-        ] });
-        expect(outputsSignature(pipeline('usb'))).not.toBe(outputsSignature(pipeline('toslink')));
-        expect(outputsSignature(pipeline('usb'))).toBe(outputsSignature(pipeline('usb')));
-    });
-
-    it('does not depend on the order the core lists them in', () => {
-        const a = { id: 'streamer_01', internal_services: [{ id: 'mpd', current_output: 'usb' }] };
-        const b = { id: 'server_01', internal_services: [{ id: 'roon', current_output: 'net' }] };
-        expect(outputsSignature({ nodes: [a, b] })).toBe(outputsSignature({ nodes: [b, a] }));
-    });
-
-    it('is empty for a pipeline without services, or none', () => {
-        expect(outputsSignature({ nodes: [{ id: 'dac_01' }] })).toBe('');
-        expect(outputsSignature(null)).toBe('');
     });
 });
 
@@ -617,5 +601,161 @@ describe("a card writes the format Roon plays, the player's line", () => {
         expect(formatOf({ id: 'src_shairport-sync', name: 'AirPlay',
                           metadata: { service_id: 'shairport-sync',
                                       source_format: 'ALAC | 16bit | 44.1kHz' } })).toBeNull();
+    });
+});
+
+/**
+ * Pipelines as the core builds them (modules/audio_pipeline/roon_zone_node.py and
+ * network_speaker_node.py): the chain a box describes, and the device a stream plays on
+ * outside it. Seen on a Roon Server box (2026-12-26): Roon played on a Google speaker
+ * across the house, the list said "Stream active", and that its route could not be traced.
+ */
+describe('each stream has its own track and its own chain', () => {
+    const device = (id, device_type, name, extra = {}) => ({
+        id, type: 'device', device_type, name, status: 'active', metadata: {}, ...extra });
+    const service = (id, label, status = 'inactive') => ({ id, label, status });
+    const streamer = (extra = {}) => device('streamer_01', 'streamer', 'Music Streamer', {
+        internal_services: [service('mpd', 'MPD', 'active'), service('roonbridge', 'Roon Bridge'),
+            service('roonserver', 'Roon Server', 'active')], ...extra });
+    const HIFI = [device('dac_01', 'converter', 'Heed Abacus'), device('amp_01', 'amplifier', 'Naim Nait 2'),
+        device('speakers_01', 'output', 'Rogers LS3/5a')];
+    const AT_REST = HIFI.map(d => ({ ...d, status: 'inactive' }));
+    const HIFI_LINKS = [
+        { source_id: 'streamer_01', target_id: 'dac_01', link_type: 'physical', connector: 'usb-a', active: true },
+        { source_id: 'dac_01', target_id: 'amp_01', link_type: 'physical', connector: 'rca', active: true },
+        { source_id: 'amp_01', target_id: 'speakers_01', link_type: 'physical', connector: 'banana', active: true },
+    ];
+    const MPD = { id: 'src_mpd', type: 'service', name: 'MPD', status: 'active',
+        metadata: { service_id: 'mpd', title: 'So What' } };
+    const roon = (elsewhere, extra = {}) => ({
+        id: 'src_mono-sgen', type: 'service', name: 'Roon', status: 'active', volume: 20,
+        metadata: { service_id: 'mono-sgen', title: 'Porto-Vecchio', artist: 'Julien Doré',
+            album: 'Løve', playback_status: 'Playing', source_format: '44.1kHz',
+            zone_id: 'z1', zone_display_name: 'Google Next', zone_elsewhere: elsewhere, ...extra } });
+    const ZONE = device('roon_zone', 'output', 'Google Next', { model: 'Roon zone',
+        metadata: { topology_type: 'roon_zone', zone_id: 'z1', source_id: 'src_mono-sgen' } });
+    const toZone = (from) => ({ source_id: from, target_id: 'roon_zone', link_type: 'network',
+        connector: null, active: true, service_name: 'Roon' });
+    const SPEAKER = device('network_speaker', 'output', 'Nest Mini',
+        { metadata: { topology_type: 'network_speaker', source_id: 'src_cast_renderer' } });
+    const CAST = { id: 'src_cast_renderer', type: 'service', name: 'Google Cast', status: 'active', metadata: {} };
+
+    /** A list of this pipeline, on a box whose services can all change output. */
+    function list(nodes, links = []) {
+        const el = makeEl();
+        el.connectedCallback();
+        el._pipeline = { nodes, links };
+        el._loading = false;
+        el._steering = { steerability: { mpd: true, roonbridge: true },
+            available_outputs: [{ id: 'usb', label: 'USB', active: true }], current_devices: {} };
+        return el;
+    }
+
+    /** Each stream's chain: its devices, the services named on them, the connectors between. */
+    function chains(el) {
+        return Object.fromEntries(el._getActiveStreams().map(stream => [stream.id,
+            el._getChainForStream(stream).map(({ dev, streamSvcs, connectorLabel }) =>
+                [dev.name, ...streamSvcs.map(s => s.label), ...(connectorLabel ? [connectorLabel] : [])])]));
+    }
+
+    const words = (el) => flat(el.render()).replace(/\s+/g, ' ');
+
+    it('shows what Roon plays in another room, and its way there', () => {
+        const el = list([streamer(), ...AT_REST, ZONE, roon(true)], [toZone('streamer_01')]);
+        expect(chains(el)).toEqual({ 'src_mono-sgen': [
+            ['Music Streamer', 'Roon Server', 'NETWORK'], ['Google Next']] });
+        const drawn = words(el);
+        expect(drawn).toContain('Porto-Vecchio');
+        expect(drawn).toContain('Julien Doré');
+        expect(drawn).toContain('Løve');
+        expect(drawn).toContain('▶ PLAYING');
+        expect(drawn).not.toContain('Stream active');
+        expect(drawn).not.toContain('could not be traced');
+    });
+
+    it('offers none of the box\'s outputs for it: it plays on none', () => {
+        const el = list([streamer(), ...AT_REST, ZONE, roon(true)], [toZone('streamer_01')]);
+        const [stream] = el._getActiveStreams();
+        expect(el._renderStreamOutputPills(stream)).toBe('');
+        // On the box, they stay.
+        expect(el._steerSvcForStream({ ...stream, elsewhere: false })).toBe('roonbridge');
+    });
+
+    it('starts it from the server your chain describes, when Roon runs there', () => {
+        const server = device('music_server_01', 'server', 'Music Server', { status: 'inactive',
+            internal_services: [service('roon_server', 'Roon Server', 'active')] });
+        const el = list([server, streamer({ status: 'inactive' }), ...AT_REST, ZONE, roon(true)],
+            [toZone('music_server_01')]);
+        expect(chains(el)['src_mono-sgen']).toEqual([['Music Server', 'NETWORK'], ['Google Next']]);
+    });
+
+    it('shows the room alone when nothing says where Roon plays from', () => {
+        const el = list([streamer({ status: 'inactive' }), ...AT_REST, ZONE, roon(true)]);
+        expect(chains(el)['src_mono-sgen']).toEqual([['Google Next']]);
+        expect(words(el)).toContain('Google Next');
+        expect(words(el)).not.toContain('could not be traced');
+    });
+
+    it('keeps two streams apart: the box\'s hi-fi for one, the other room for the other', () => {
+        const el = list([streamer(), ...HIFI, ZONE, MPD, roon(true)], [...HIFI_LINKS, toZone('streamer_01')]);
+        expect(chains(el)).toEqual({
+            src_mpd: [['Music Streamer', 'MPD', 'USB-A'], ['Heed Abacus', 'RCA'],
+                ['Naim Nait 2', 'BANANA'], ['Rogers LS3/5a']],
+            'src_mono-sgen': [['Music Streamer', 'Roon Server', 'NETWORK'], ['Google Next']],
+        });
+    });
+
+    it('shows what Roon plays on the box, through the service that receives it there', () => {
+        // Roon Bridge: the server's own card names the zone too, and the list found neither.
+        const bridge = streamer({ internal_services: [service('mpd', 'MPD', 'active'),
+            service('roonbridge', 'Roon Bridge', 'active')] });
+        const el = list([bridge, ...HIFI, roon(false)], HIFI_LINKS);
+        expect(el._getActiveStreams()[0]).toMatchObject(
+            { title: 'Porto-Vecchio', artist: 'Julien Doré', state: 'playing', volume: 20 });
+        expect(chains(el)['src_mono-sgen'].map(([name, ...rest]) => [name, rest[0]])).toEqual([
+            ['Music Streamer', 'Roon Bridge'], ['Heed Abacus', 'RCA'], ['Naim Nait 2', 'BANANA'],
+            ['Rogers LS3/5a', undefined]]);
+    });
+
+    it('keeps Roon\'s two streams apart: the zone chosen, and what this box plays beside it', () => {
+        const here = { ...roon(false, { title: 'So What', artist: 'Miles Davis', zone_id: 'z2',
+            zone_display_name: 'digital', source_format: 'DSD | DSD64' }), id: 'src_roon', volume: 70 };
+        // The streamer names one track for Roon Server — found by its label when its owner
+        // calls it "Roon": the zone chosen's.
+        const box = streamer({
+            internal_services: [service('roonserver', 'Roon', 'active')],
+            metadata: { service_now_playing: { roonserver: { title: 'Porto-Vecchio', state: 'playing', volume: 20 } } } });
+        const el = list([box, ...HIFI, ZONE, roon(true), here], [...HIFI_LINKS, toZone('streamer_01')]);
+        expect(el._getActiveStreams().map(({ id, title, format, volume, color, elsewhere }) =>
+            [id, title, format, volume, color, elsewhere])).toEqual([
+            ['src_mono-sgen', 'Porto-Vecchio', '44.1kHz', 20, 'default', true],
+            ['src_roon', 'So What', 'DSD | DSD64', 70, 'default', false]]);
+        expect(chains(el)).toEqual({
+            'src_mono-sgen': [['Music Streamer', 'Roon', 'NETWORK'], ['Google Next']],
+            src_roon: [['Music Streamer', 'Roon', 'USB-A'], ['Heed Abacus', 'RCA'],
+                ['Naim Nait 2', 'BANANA'], ['Rogers LS3/5a']],
+        });
+        // The box's outputs are offered for what it plays, and for it alone.
+        expect(el._getActiveStreams().map(stream => el._steerSvcForStream(stream))).toEqual([null, 'roonbridge']);
+    });
+
+    it('gives a network speaker its own chain too, and not to what plays on the box', () => {
+        const el = list([streamer({ internal_services: [service('cast_renderer', 'Google Cast', 'active'),
+            service('roonserver', 'Roon Server', 'active')] }), ...HIFI, SPEAKER, CAST, roon(false)],
+        [...HIFI_LINKS, { source_id: 'streamer_01', target_id: 'network_speaker', link_type: 'network',
+            connector: 'cast', active: true, service_name: 'Google Cast' }]);
+        expect(chains(el)).toEqual({
+            src_cast_renderer: [['Music Streamer', 'Google Cast', 'CAST'], ['Nest Mini']],
+            'src_mono-sgen': [['Music Streamer', 'Roon Server', 'USB-A'], ['Heed Abacus', 'RCA'],
+                ['Naim Nait 2', 'BANANA'], ['Rogers LS3/5a']],
+        });
+    });
+
+    it('leaves the box out of the way of a speaker that fetches its track itself', () => {
+        // The core still links it to the streamer, with no service on the link.
+        const el = list([streamer(), ...HIFI, SPEAKER, CAST, MPD], [...HIFI_LINKS,
+            { source_id: 'streamer_01', target_id: 'network_speaker', link_type: 'network',
+                connector: 'cast', active: false, service_name: null }]);
+        expect(chains(el).src_cast_renderer).toEqual([['Nest Mini']]);
     });
 });

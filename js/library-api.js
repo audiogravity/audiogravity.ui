@@ -315,6 +315,23 @@ export function roonAction(zoneId, itemKey, session, level) {
 }
 
 /**
+ * Move the music of a Roon zone to another, where it goes on (Roon's "Transfer zone"); the
+ * player shows that zone from then on. Answered once the music is there.
+ *
+ * Never sent again by itself (`false`), its answer lost on the way back: the zone the music
+ * has left may still hold a queue, which would then take its place.
+ *
+ * @param {string} fromZoneId - The zone whose music moves.
+ * @param {string} toZoneId - The zone it goes to.
+ * @returns {Promise<{ok: boolean, chosen: boolean}>} `chosen`: whether the player goes to
+ *   that zone — not when another zone or source was chosen while the music was on its way.
+ *   Rejects with the core's reason when it did not move.
+ */
+export function moveRoonMusic(fromZoneId, toZoneId) {
+    return apiPost('/library/roon-transfer', { from_zone_id: fromZoneId, to_zone_id: toZoneId }, false);
+}
+
+/**
  * Wrap queueItem with success/error toast feedback.
  * Shared by ag-library-search and ag-library-browse to avoid duplicate toast logic.
  * When a network speaker left some of the tracks out, the toast says how many, and why.

@@ -1956,6 +1956,70 @@ describe('AgNowPlayingFullscreen — the output bar calls only a DAC the DAC', (
     });
 });
 
+describe('AgNowPlayingFullscreen — the output bar names the output of what it shows', () => {
+    // Roon in another room, seen on a Roon Server box (2026-12-26): "Output → DAC", "DAC",
+    // while the line above it said "Roon ⟶ Google Next".
+    const ELSEWHERE = {
+        source_id: 'src_mono-sgen', playing: true, playback_status: 'Playing', title: 'Porto-Vecchio',
+        zone_id: 'z1', zone_display_name: 'Google Next', zone_elsewhere: true,
+        signal_path: [{ label: 'Roon' }, { label: 'Google Next', link: 'network' }],
+        output_label: 'Google Next', output_connector: null,
+    };
+    const DAC = { id: 'local', type: 'local', name: 'DAC', active: false, transport_state: 'PLAYING' };
+
+    /** Render the whole player for a state and return what its output bar says, in one line. */
+    function bar(state) {
+        const el = Object.create(AgNowPlayingFullscreen.prototype);
+        for (const [name, value] of Object.entries({
+            _open: true, _state: state, _nextTrack: null, _sources: [],
+        })) {
+            Object.defineProperty(el, name, { value, writable: true, configurable: true });
+        }
+        const host = document.createElement('div');
+        litRender(el.render(), host);
+        return host.querySelector('.npfs-output-bar .npfs-out-col').textContent.replace(/\s+/g, ' ').trim();
+    }
+
+    it.each([
+        ['the box\'s DAC at rest', { id: 'local', type: 'local', name: 'DAC', transport_state: 'STOPPED' }],
+        ['the box\'s DAC, taken by another player',
+            { id: 'local', type: 'local', name: 'DAC', error: 'Device or resource busy' }],
+        ['a speaker chosen for the queue, asleep',
+            { id: 'uuid:m', type: 'upnp_renderer', name: 'Marantz', reachable: false }],
+    ])('names Roon\'s zone of another room, and says nothing of it that is true of %s', (_name, output) => {
+        expect(bar({ ...ELSEWHERE, outputs: [output], active_output_id: output.id }))
+            .toBe('Output Google Next');
+    });
+
+    it('names that zone from the first frame, opened from the mini player', () => {
+        const el = Object.create(AgNowPlayingFullscreen.prototype);
+        Object.defineProperty(el, '_state', { value: null, writable: true, configurable: true });
+        el._seedStateFromItem({ source_id: 'src_mono-sgen', title: 'Porto-Vecchio',
+            playback_status: 'Playing', zone_display_name: 'Google Next', zone_elsewhere: true });
+        expect(bar(el._state)).toBe('Output Google Next');
+    });
+
+    it('says what the box\'s output reports as soon as Roon plays on the box', () => {
+        const dac = { ...DAC, error: 'Device or resource busy' };
+        expect(bar({ ...ELSEWHERE, zone_elsewhere: false, output_label: 'DAC',
+            outputs: [dac], active_output_id: 'local' })).toMatch(/^Output → DAC DAC .*in use by another player/);
+    });
+
+    it.each([['upnp_renderer'], ['cast_renderer'], ['airplay_renderer']])(
+        'names the DAC for what plays on it while a %s holds a paused track, and the speaker for that track', (type) => {
+            // Two sources in the player, the dots leading from one to the other: the speaker
+            // is the box's active output, playing or paused, and was named for both.
+            const outputs = [DAC, { id: 'spk', type, name: 'Salon', active: true, reachable: true, transport_state: 'PAUSED' }];
+            const box = { outputs, active_output_id: 'spk' };
+            expect(bar({ ...box, source_id: 'src_shairport-sync', title: 'All I Need',
+                playing: true, playback_status: 'Playing', played_on: 'local', output_label: 'DAC' }))
+                .toBe('Output → DAC DAC');
+            expect(bar({ ...box, source_id: type, title: 'So What',
+                playing: false, playback_status: 'Paused', played_on: 'spk', output_label: 'Salon' }))
+                .toBe('Output Salon');
+        });
+});
+
 describe('AgNowPlayingFullscreen — the output bar says Unreachable in steady orange, Stopped in grey', () => {
     /** Render the whole player with this output selected and return the word beside its name. */
     function word(output) {
