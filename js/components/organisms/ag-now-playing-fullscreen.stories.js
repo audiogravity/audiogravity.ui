@@ -27,6 +27,7 @@ export default {
 const PLAYING_STATE = {
     source_id: 'src_mpd',
     playing: true,
+    playback_status: 'Playing',
     title: 'So What',
     artist: 'Miles Davis',
     album: 'Kind of Blue',
@@ -148,6 +149,53 @@ export const CastFromAMediaServer = {
     }),
 };
 
+/**
+ * Roon playing in another room, the zone chosen in AG while this box plays none of its
+ * own: the output named is that zone. The box's DAC, at rest, has no part in it.
+ */
+export const RoonInAnotherRoom = {
+    render: () => mount({
+        ...PLAYING_STATE,
+        source_id: 'src_mono-sgen',
+        origin: 'roon',
+        played_on: null,
+        zone_display_name: 'Kitchen',
+        zone_elsewhere: true,
+        format: { format: 'FLAC', sample_rate: '96 kHz' },
+        signal_path: [{ label: 'Roon' }, { label: 'Kitchen', link: 'network' }],
+        output_label: 'Kitchen',
+        output_connector: null,
+        outputs: [
+            { id: 'local', type: 'local', name: 'Abacus USB DAC', active: true, transport_state: 'STOPPED' },
+        ],
+        active_output_id: 'local',
+    }),
+};
+
+/**
+ * AirPlay on the box's DAC while a network speaker holds the queue, paused: the speaker is
+ * the box's active output, and this screen names the DAC, where what it shows comes out.
+ */
+export const BesideAPausedSpeaker = {
+    render: () => mount({
+        ...PLAYING_STATE,
+        source_id: 'src_shairport-sync',
+        origin: 'airplay',
+        played_on: 'local',
+        signal_path: [{ label: 'AirPlay' }, { label: 'USB' }, { label: 'Abacus USB DAC' }],
+        outputs: [
+            { id: 'local', type: 'local', name: 'Abacus USB DAC', active: false, transport_state: 'PLAYING' },
+            { id: 'uuid:marantz', type: 'upnp_renderer', name: 'Marantz SR8015', active: true, transport_state: 'PAUSED' },
+        ],
+        active_output_id: 'uuid:marantz',
+    }, {
+        sources: [
+            { source_id: 'src_shairport-sync', display_name: 'AirPlay', playing: true },
+            { source_id: 'upnp_renderer', display_name: 'Qobuz', playing: true },
+        ],
+    }),
+};
+
 /** A DSD128 track on a DAC that takes DSD as it is: the volume gives way to the padlock. */
 export const DsdPadlock = {
     render: () => mount({
@@ -187,6 +235,7 @@ export const OutputBusy = {
     render: () => mount({
         ...PLAYING_STATE,
         playing: false,
+        playback_status: 'Paused',
         elapsed: 0,
         outputs: [{
             id: 'local',

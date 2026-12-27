@@ -37,7 +37,7 @@ vi.mock('../../ag-icons.js', () => ({
 vi.mock('../atoms/ag-pipeline-node.js', () => ({ renderPipelineNode: () => '' }));
 vi.mock('../atoms/ag-pipeline-link.js', () => ({ renderPipelineLink: () => '' }));
 
-const { AgAudioPipeline, steerableServices, isNetworkSpeakerNode } = await import('./ag-audio-pipeline.js');
+const { AgAudioPipeline, steerableServices, isAddedOutputNode } = await import('./ag-audio-pipeline.js');
 const { apiPost } = await import('../../api.js');
 const { showToast } = await import('../../ui-helpers.js');
 
@@ -206,17 +206,16 @@ describe('the small buttons\' box reaches the diagram\'s buttons', () => {
     });
 });
 
-describe('a network speaker in the diagram', () => {
+describe('an output outside your chain in the diagram: a network speaker, a Roon zone', () => {
     const device = (id, device_type, extra = {}) => ({
         id, name: id, type: 'device', device_type, status: 'active', ...extra,
     });
-    const pipeline = (withSpeaker) => ({
+    const pipeline = (...added) => ({
         nodes: [
             device('streamer_01', 'streamer'),
             device('dac_01', 'converter'),
             device('speakers_01', 'output'),
-            ...(withSpeaker ? [device('network_speaker', 'output',
-                                      { metadata: { topology_type: 'network_speaker' } })] : []),
+            ...added.map(type => device(type, 'output', { metadata: { topology_type: type } })),
         ],
         links: [],
     });
@@ -228,20 +227,28 @@ describe('a network speaker in the diagram', () => {
     };
 
     it('is told apart by the mark the core puts on it', () => {
-        expect(isNetworkSpeakerNode({ metadata: { topology_type: 'network_speaker' } })).toBe(true);
-        expect(isNetworkSpeakerNode({ metadata: { topology_type: 'output' } })).toBe(false);
-        expect(isNetworkSpeakerNode(null)).toBe(false);
+        expect(isAddedOutputNode({ metadata: { topology_type: 'network_speaker' } })).toBe(true);
+        expect(isAddedOutputNode({ metadata: { topology_type: 'roon_zone' } })).toBe(true);
+        expect(isAddedOutputNode({ metadata: { topology_type: 'output' } })).toBe(false);
+        expect(isAddedOutputNode(null)).toBe(false);
     });
 
-    it('sits under the converters, apart from the chain you described', () => {
-        const without = positionsOf(pipeline(false));
-        const withIt = positionsOf(pipeline(true));
-        // Your speakers keep their place: the network speaker is not in their column.
-        expect(withIt.speakers_01).toEqual(without.speakers_01);
-        expect(withIt.dac_01).toEqual(without.dac_01);
-        // Under the converter, at the foot of the canvas: its link goes down from the
-        // streamer, not across the converter and the amplifier.
-        expect(withIt.network_speaker.x).toBe(withIt.dac_01.x);
-        expect(withIt.network_speaker.y).toBeGreaterThan(withIt.dac_01.y);
+    it.each(['network_speaker', 'roon_zone'])(
+        'sits under the converters, apart from the chain you described (%s)', (added) => {
+            const without = positionsOf(pipeline());
+            const withIt = positionsOf(pipeline(added));
+            // Your speakers keep their place: what is added is not in their column.
+            expect(withIt.speakers_01).toEqual(without.speakers_01);
+            expect(withIt.dac_01).toEqual(without.dac_01);
+            // Under the converter, at the foot of the canvas: its link goes down from the
+            // streamer, not across the converter and the amplifier.
+            expect(withIt[added].x).toBe(withIt.dac_01.x);
+            expect(withIt[added].y).toBeGreaterThan(withIt.dac_01.y);
+        });
+
+    it('leaves room for both: Roon in another room, a speaker chosen for the queue', () => {
+        const at = positionsOf(pipeline('network_speaker', 'roon_zone'));
+        // A device without services is 83 high (its header and one port).
+        expect(Math.abs(at.network_speaker.y - at.roon_zone.y)).toBeGreaterThan(83);
     });
 });

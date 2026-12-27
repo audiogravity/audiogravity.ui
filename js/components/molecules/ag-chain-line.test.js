@@ -182,6 +182,18 @@ describe('ag-chain-line', () => {
         expect(AgChainLine.stateKey({ playback_status: 'Playing', source_name: 'AirPlay' })).not.toBe(before);
     });
 
+    it('takes a change of the output the player plays on', () => {
+        const box = { playback_status: 'Playing', played_on: 'local' };
+        expect(AgChainLine.stateKey({ ...box, played_on: 'spk' })).not.toBe(AgChainLine.stateKey(box));
+    });
+
+    it('takes a Roon zone of another room, the output named in the box\'s place', () => {
+        const here = { ...QOBUZ_PLAYING, zone_display_name: 'Kitchen', zone_elsewhere: false };
+        const there = { ...here, zone_elsewhere: true };
+        expect(AgChainLine.stateKey(there)).not.toBe(AgChainLine.stateKey(here));
+        expect(AgChainLine.stateKey({ ...there, zone_display_name: 'Office' })).not.toBe(AgChainLine.stateKey(there));
+    });
+
     it('opens the full-screen player on what plays now, on a tap', async () => {
         const el = await mount();
         const line = await receive(el, QOBUZ_PLAYING);

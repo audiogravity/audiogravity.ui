@@ -2920,7 +2920,7 @@ describe('ag-library-browse — Roon goes through a zone', () => {
     // Seen on the box Roon Server: "ERROR: ZONE_ID REQUIRED FOR ROON" in the grid, and
     // picking a zone in the sources afterwards reloaded nothing.
     const stubbed = (over = {}) => {
-        const el = makeEl({ sourceId: 'src_mono-sgen', zoneId: 'z-box', ...over });
+        const el = makeEl({ sourceId: 'src_mono-sgen', zoneId: 'z-box', _albums: [], ...over });
         el._syncObserver = () => {};
         el._detachObserver = () => {};
         el._abandonRefresh = () => {};
@@ -2943,7 +2943,7 @@ describe('ag-library-browse — Roon goes through a zone', () => {
         expect(stubbed({ sourceId: 'src_qobuz' })._albumOpts(album, 'play')).not.toHaveProperty('itemTitle');
     });
 
-    it('another zone picked for Roon reloads the grid', async () => {
+    it('another zone is asked for the albums the one before did not give', async () => {
         const el = stubbed();
         el._load = vi.fn();
 
@@ -2951,6 +2951,23 @@ describe('ag-library-browse — Roon goes through a zone', () => {
         await Promise.resolve();
 
         expect(el._load).toHaveBeenCalledTimes(1);
+    });
+
+    it('albums listed stay, and the reader among them: they are the same through every zone', async () => {
+        // The zone may have been chosen on another screen, while this one was being read.
+        const listed = [{ id: '57:0' }, { id: '57:1' }];
+        const el = stubbed({ _albums: listed, _offset: 50, _hasMore: true, _filter: 'all' });
+        el._load = vi.fn();
+
+        el.updated(new Map([['zoneId', 'z-salon']]));
+        await Promise.resolve();
+
+        expect(el._load).not.toHaveBeenCalled();
+        expect([el._albums, el._offset, el._hasMore]).toEqual([listed, 50, true]);
+        expect(el._albumOpts(listed[0], 'play')).toMatchObject({ zoneId: 'z-box' });
+        await el._loadMore();
+        expect(apiGetMock.mock.calls.map(([url]) => url)).toEqual([
+            expect.stringMatching(/offset=50.*zone_id=z-box/)]);
     });
 
     it('a zone change on another source reloads nothing', async () => {

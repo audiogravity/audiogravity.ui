@@ -8,7 +8,8 @@
  * 1. **Dedup + TTL cache** for one-shot fetches:
  *    - `/player/state/snapshot` — pulled at library mount by 3 components,
  *      otherwise hit concurrently. TTL 30s.
- *    - `/library/roon-zones` — pulled by 2 components. TTL 60s.
+ *    - `/library/roon-zones` — pulled by 2 components. TTL 60s. The box also sends
+ *      them each time one changes ({@link subscribeRoonZones}).
  *    - `/library/roon-status` — where the Roon setup stands, polled by the
  *      status panel while a connection attempt runs. TTL 10s: the state changes
  *      because of something the owner does inside Roon, which the box only
@@ -66,7 +67,9 @@ const OFFLINE_SNAPSHOT_DEBOUNCE_MS = 5_000;
 let _offlineSnapshotTimer = null;
 
 const snapshot = { value: null, fetchedAt: 0, inFlight: null };
-const zones    = { value: null, fetchedAt: 0, inFlight: null };
+// `sent` counts the times the box sent them by itself: what it sent while a request was on
+// its way is newer than the answer (fetchInto).
+const zones    = { value: null, fetchedAt: 0, inFlight: null, sent: 0 };
 const roonState = { value: null, fetchedAt: 0, inFlight: null };
 const hraCategories = { value: null, fetchedAt: 0, inFlight: null };
 const hraGenres = { value: null, fetchedAt: 0, inFlight: null };
@@ -230,8 +233,11 @@ function isFresh(entry, ttl) {
 }
 
 async function fetchInto(entry, path) {
+    const sent = entry.sent;
     entry.inFlight = apiGet(path)
         .then(value => {
+            // Sent by the box since the question: this answer may date from before it.
+            if (entry.sent !== sent) return entry.value;
             entry.value     = value;
             entry.fetchedAt = Date.now();
             return value;
@@ -741,6 +747,24 @@ export const subscribeCastRendererStatus = windowEventSubscription('cast-rendere
  * @returns {() => void} Unsubscribe function.
  */
 export const subscribeAirPlayRendererStatus = windowEventSubscription('airplay-renderer-status-update');
+
+/**
+ * Subscribe to roon_zones SSE events dispatched by sse.js: every zone of Roon, as
+ * `GET /library/roon-zones` lists them, sent each time one starts, pauses, stops, appears,
+ * goes or changes name — none once Roon is gone.
+ *
+ * @param {(data: {zones: Array<{zone_id: string, display_name: string, state: string}>}) => void} cb -
+ *   Called on every roon_zones event.
+ * @returns {() => void} Unsubscribe function.
+ */
+export const subscribeRoonZones = windowEventSubscription('roon-zones-update');
+
+// The first to be told. Not a reading (`fetchedAt`): a list that opens asks as before, for a
+// screen whose stream was cut has missed what the box sent since.
+subscribeRoonZones((data) => {
+    zones.value = data.zones;
+    zones.sent += 1;
+});
 
 // ---------------------------------------------------------------------------
 // Streaming favorites (album ★) — per-source id cache for accurate star state

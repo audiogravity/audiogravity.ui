@@ -108,15 +108,18 @@ export function steerableServices(services) {
     return (services || []).filter(svc => svc.steerable !== false);
 }
 
+/** What the core adds where the music leaves the chain you described, by `topology_type`. */
+const ADDED_OUTPUTS = new Set(['network_speaker', 'roon_zone']);
+
 /**
- * Whether a pipeline node is the network speaker the box casts to — a UPnP renderer or
- * a Google Cast speaker the core adds at the end of the chain, outside the one you
- * described (`topology_type: "network_speaker"`).
+ * Whether a pipeline node is an output the core adds outside the chain you described: the
+ * network speaker the box plays to — UPnP, Google Cast or AirPlay —, or the Roon zone of
+ * another room.
  * @param {{metadata?: {topology_type?: string}}} node
  * @returns {boolean}
  */
-export function isNetworkSpeakerNode(node) {
-    return node?.metadata?.topology_type === 'network_speaker';
+export function isAddedOutputNode(node) {
+    return ADDED_OUTPUTS.has(node?.metadata?.topology_type);
 }
 
 export class AgAudioPipeline extends LitElement {
@@ -1610,7 +1613,7 @@ export class AgAudioPipeline extends LitElement {
         // never shipped and no longer declares. It can never reach this loop.
         const alsaOutputs = [];
         const devices = [];
-        const networkSpeakers = [];
+        const addedOutputs = [];
         const devicesByType = {
             controller: [], server: [], storage: [], streamer: [],
             source: [], converter: [], amplifier: [], output: [], endpoint: [],
@@ -1621,7 +1624,7 @@ export class AgAudioPipeline extends LitElement {
                 devices.push(n);
                 // Placed apart (below): in the speakers' column it moved the chain you
                 // described and its link crossed your converter and amplifier.
-                if (isNetworkSpeakerNode(n)) networkSpeakers.push(n);
+                if (isAddedOutputNode(n)) addedOutputs.push(n);
                 else if (n.device_type in devicesByType) devicesByType[n.device_type].push(n);
             }
         }
@@ -1682,11 +1685,11 @@ export class AgAudioPipeline extends LitElement {
             });
         });
 
-        // A network speaker the box casts to (UPnP or Google Cast) is not part of the
-        // chain you described: under the converters' column, at the foot of the canvas,
-        // its network link goes straight down from the streamer without crossing the
-        // converter and the amplifier — which it does not go through.
-        networkSpeakers.forEach((n, i) => {
+        // A network speaker the box plays to, or the Roon zone of another room, is not part
+        // of the chain you described: under the converters' column, at the foot of the
+        // canvas, its network link goes straight down from the streamer without crossing
+        // the converter and the amplifier — which it does not go through.
+        addedOutputs.forEach((n, i) => {
             const autoPos = { x: deviceColumnX.converter, y: canvasHeight - 60 - i * 140 };
             const manualPos = this.nodePositions[n.id];
             n.x = manualPos ? manualPos.x : autoPos.x;

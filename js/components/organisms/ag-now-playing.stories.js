@@ -77,6 +77,56 @@ export const MultiSource = {
     },
 };
 
+/**
+ * Two sources, each on an output of its own: Roon in another room, whose zone the card
+ * names, and Qobuz on a network speaker (the second dot). In a bar narrower than 480px —
+ * a phone — the source is shown by its logo alone, the output's name in full.
+ */
+export const EachOnItsOwnOutput = {
+    render: () => {
+        const el = document.createElement('ag-now-playing');
+        el._outputs = [
+            { id: 'local', type: 'local', name: 'Abacus USB DAC', active: false },
+            { id: 'uuid:marantz', type: 'upnp_renderer', name: 'Marantz SR8015', active: true },
+        ];
+        el._items = [
+            {
+                source_id: 'src_mono-sgen',
+                display_name: 'Roon',
+                protocol: 'roon',
+                origin: 'roon',
+                zone_display_name: 'Kitchen',
+                zone_elsewhere: true,
+                title: 'Clair de lune',
+                artist: 'Claude Debussy',
+                album: 'Suite bergamasque',
+                playback_status: 'Playing',
+                volume: 32,
+                cover_token: null,
+                can_next: true,
+                can_set_volume: true,
+            },
+            {
+                source_id: 'upnp_renderer',
+                display_name: 'Qobuz',
+                protocol: 'upnp',
+                origin: 'qobuz',
+                played_on: 'uuid:marantz',
+                title: 'Blue in Green',
+                artist: 'Miles Davis',
+                album: 'Kind of Blue',
+                playback_status: 'Paused',
+                volume: 40,
+                cover_token: null,
+                can_next: true,
+                can_set_volume: true,
+            },
+        ];
+        el._hasItems = true;
+        return el;
+    },
+};
+
 export const Collapsed = {
     render: () => {
         const el = document.createElement('ag-now-playing');

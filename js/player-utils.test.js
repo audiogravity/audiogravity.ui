@@ -186,7 +186,7 @@ describe('applySeekGuard', () => {
 // flat output_label carries a name and nothing else, so a speaker selected but
 // stopped was indistinguishable from one playing.
 
-import { activeOutput, outputLabel, outputHeading, isOutputStopped, isOutputUnreachable, activeOutputError } from './player-utils.js';
+import { activeOutput, shownOutput, outputLabel, outputHeading, isOutputStopped, isOutputUnreachable, activeOutputError, NETWORK_SPEAKER_TYPES } from './player-utils.js';
 
 describe('activeOutput', () => {
     const local = { id: 'local', type: 'local', name: 'Heed Abacus', active: false, transport_state: 'STOPPED' };
@@ -204,6 +204,85 @@ describe('activeOutput', () => {
     it('returns null when there are no outputs', () => {
         expect(activeOutput({ outputs: [] })).toBeNull();
         expect(activeOutput(null)).toBeNull();
+    });
+});
+
+describe('shownOutput', () => {
+    // The active output is one for the whole box, and a network speaker holds it even
+    // paused. Several things can be in the player at once: read for each, it named the
+    // speaker over the music the DAC played, as it named the DAC over Roon in another room.
+    const dac = { id: 'local', type: 'local', name: 'Heed Abacus', active: false,
+        transport_state: 'PLAYING', error: 'Device or resource busy' };
+    const speaker = (type) => ({ id: 'spk', type, name: 'Salon', active: true, reachable: true,
+        transport_state: 'PAUSED' });
+    const box = (type) => ({ outputs: [dac, speaker(type)], active_output_id: 'spk' });
+
+    it.each([...NETWORK_SPEAKER_TYPES])('is the output each plays on, beside a %s that holds a paused track', (type) => {
+        const onTheBox = { ...box(type), playback_status: 'Playing', played_on: 'local' };
+        expect(shownOutput(onTheBox)).toBe(dac);
+        expect([outputHeading(onTheBox), outputLabel(onTheBox)]).toEqual(['Output → DAC', 'Heed Abacus']);
+
+        const onTheSpeaker = { ...box(type), playback_status: 'Paused', played_on: 'spk' };
+        expect([outputHeading(onTheSpeaker), outputLabel(onTheSpeaker)]).toEqual(['Output', 'Salon']);
+    });
+
+    it('is the box\'s own for a player that does not say where it plays: a Roon zone of this box', () => {
+        const roon = { ...box('airplay_renderer'), playback_status: 'Playing', played_on: null, zone_elsewhere: false };
+        expect(shownOutput(roon)).toBe(dac);
+    });
+
+    it('is the active output while nothing is in the player: where the queue would play', () => {
+        for (const playback_status of ['Stopped', null, undefined]) {
+            expect(shownOutput({ ...box('cast_renderer'), playback_status, played_on: null }).id).toBe('spk');
+        }
+    });
+
+    it('is none for an output the state does not list: the name the core gives is read', () => {
+        const gone = { ...box('cast_renderer'), playback_status: 'Paused', played_on: 'let-go', output_label: 'Cuisine' };
+        expect(shownOutput(gone)).toBeNull();
+        expect(outputLabel(gone)).toBe('Cuisine');
+        expect(shownOutput(null)).toBeNull();
+    });
+});
+
+describe('Roon in another room', () => {
+    // Seen on a Roon Server box (2026-12-26): Roon played on a Google speaker across the
+    // house, and the full-screen player said "Output → DAC", "DAC" — the box's own.
+    const dac = { id: 'local', type: 'local', name: 'Heed Abacus', active: true,
+        reachable: true, transport_state: 'STOPPED', error: 'Device or resource busy' };
+    const asleep = { id: 'uuid:m', type: 'upnp_renderer', name: 'Marantz', active: true,
+        reachable: false, transport_state: null };
+    const elsewhere = { playback_status: 'Playing', zone_elsewhere: true, zone_id: 'z1',
+        zone_display_name: 'Google Next', output_label: 'Google Next' };
+
+    it.each([
+        ['the box\'s DAC, idle and in error', { outputs: [dac], active_output_id: 'local' }],
+        ['a speaker chosen for the queue, asleep',
+            { outputs: [{ ...dac, active: false }, asleep], active_output_id: 'uuid:m' }],
+        ['no output yet', { outputs: null }],
+    ])('names its zone, and says nothing of it that is true of %s', (_name, box) => {
+        const state = { ...elsewhere, ...box };
+        expect(outputLabel(state)).toBe('Google Next');
+        expect(outputHeading(state)).toBe('Output');
+        expect(isOutputStopped(state)).toBe(false);
+        expect(isOutputUnreachable(state)).toBe(false);
+        expect(shownOutput(state).error).toBeUndefined();
+    });
+
+    it('is the box\'s own output as soon as Roon plays on the box', () => {
+        const state = { ...elsewhere, zone_elsewhere: false, outputs: [dac], active_output_id: 'local' };
+        expect(shownOutput(state)).toBe(dac);
+        expect(outputHeading(state)).toBe('Output → DAC');
+    });
+
+    it('leaves the box\'s own report to whoever asks for it: the toast of a blocked play', () => {
+        expect(activeOutput({ ...elsewhere, outputs: [dac] })).toBe(dac);
+        expect(activeOutputError({ ...elsewhere, outputs: [dac] })).toBe('Device or resource busy');
+    });
+
+    it('names a zone Roon gives no name to', () => {
+        expect(outputLabel({ zone_elsewhere: true, output_label: 'Kitchen' })).toBe('Kitchen');
+        expect(outputLabel({ zone_elsewhere: true, zone_display_name: '' })).toBe('Roon zone');
     });
 });
 
@@ -746,9 +825,9 @@ describe('chainLine', () => {
             .steps).toEqual(['Roon', 'Kitchen']);
     });
 
-    it('says "unreachable" while the output chosen cannot be reached, whatever plays', () => {
+    it('says "unreachable" while the output it plays on, or would, cannot be reached', () => {
         const state = {
-            playback_status: 'Playing', signal_path: path('Qobuz', 'audiogravity', 'Salon'),
+            playback_status: 'Playing', signal_path: path('Qobuz', 'audiogravity', 'Salon'), played_on: 'uuid:s',
             outputs: [{ id: 'uuid:s', type: 'cast_renderer', name: 'Salon', reachable: false, active: true }],
             active_output_id: 'uuid:s',
         };
@@ -769,6 +848,18 @@ describe('chainLine', () => {
             .toEqual({ steps: ['Roon', 'Living room'], status: 'stopped', format: '', rest: true });
     });
 
+    it('says nothing of the queue\'s output either while Roon plays in another room', () => {
+        const state = {
+            playback_status: 'Playing', signal_path: path('Roon', 'Kitchen'),
+            zone_elsewhere: true, zone_display_name: 'Kitchen',
+            outputs: [{ id: 'uuid:s', type: 'upnp_renderer', name: 'Salon', reachable: false, active: true }],
+            active_output_id: 'uuid:s',
+        };
+        expect(chainLine(state)).toEqual({ steps: ['Roon', 'Kitchen'], status: 'playing', format: '', rest: false });
+        // The same with no path to draw.
+        expect(chainLine({ ...state, signal_path: [], source_name: 'Roon' }).steps).toEqual(['Roon', 'Kitchen']);
+    });
+
     it('names where the player plays, not the page\'s Roon zone, while something is in it', () => {
         // No path to draw: the end is the player's output, the zone being what Sources
         // would play on at rest.
@@ -784,6 +875,19 @@ describe('chainLine', () => {
 
     it('takes the output the page knows better at rest: a Roon zone', () => {
         expect(chainLine(box(), { source: 'Roon', output: 'digital' }).steps).toEqual(['Roon', 'digital']);
+    });
+
+    it('names where the source chosen would play, not the Roon zone the state names at rest', () => {
+        // The zone chosen in AG and stopped: Roon would play there, Qobuz on the box's output.
+        const zone = { zone_elsewhere: true, zone_display_name: 'Kitchen', output_label: 'Kitchen' };
+        expect(chainLine(box(zone), { source: 'Qobuz' }))
+            .toEqual({ steps: ['Qobuz', 'Heed Abacus'], status: 'stopped', format: '', rest: true });
+        expect(chainLine(box(zone), { source: 'Roon', output: 'Kitchen' }).steps).toEqual(['Roon', 'Kitchen']);
+        // Nor does it hide that this output does not answer.
+        const asleep = { outputs: [{ id: 'uuid:s', type: 'upnp_renderer', name: 'Salon', reachable: false, active: true }],
+            active_output_id: 'uuid:s' };
+        expect(chainLine({ ...asleep, ...zone }, { source: 'Qobuz' })).toMatchObject(
+            { steps: ['Qobuz', 'Salon'], status: 'unreachable' });
     });
 
     it('falls back on the flat output label, then on the source alone', () => {

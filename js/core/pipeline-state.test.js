@@ -12,6 +12,7 @@
  *    update is held
  * 3. an older pipeline, from either side, never replaces a newer one
  * 4. a failed reading is not kept
+ * 5. an output switched, by whoever did it, is told — once, and from no older pipeline
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -150,5 +151,81 @@ describe('the pipeline now', () => {
         apiGet.mockResolvedValueOnce(AT('39:36'));
         expect(await currentPipeline()).toEqual(AT('39:36'));
         expect(apiGet).toHaveBeenCalledTimes(2);
+    });
+});
+
+describe('where the services play', () => {
+    it('changes with a service\'s output, on any device', async () => {
+        const { outputsSignature } = await fresh();
+        const pipeline = (output) => ({ nodes: [
+            { id: 'streamer_01', internal_services: [{ id: 'mpd', current_output: output }, { id: 'airplay', current_output: 'usb' }] },
+            { id: 'dac_01' },
+        ] });
+        expect(outputsSignature(pipeline('usb'))).not.toBe(outputsSignature(pipeline('toslink')));
+        expect(outputsSignature(pipeline('usb'))).toBe(outputsSignature(pipeline('usb')));
+    });
+
+    it('changes between two outputs the audio chain does not describe, which no port names', async () => {
+        const { outputsSignature } = await fresh();
+        const pipeline = (device) => ({ nodes: [
+            { id: 'streamer_01', internal_services: [{ id: 'mpd', current_output: null, current_device: device }] }] });
+        expect(outputsSignature(pipeline('hw:CARD=PCH,DEV=0')))
+            .not.toBe(outputsSignature(pipeline('hw:CARD=HDMI,DEV=3')));
+    });
+
+    it('does not depend on the order the core lists them in', async () => {
+        const { outputsSignature } = await fresh();
+        const a = { id: 'streamer_01', internal_services: [{ id: 'mpd', current_output: 'usb' }] };
+        const b = { id: 'server_01', internal_services: [{ id: 'roon', current_output: 'net' }] };
+        expect(outputsSignature({ nodes: [a, b] })).toBe(outputsSignature({ nodes: [b, a] }));
+    });
+
+    it('is empty for a pipeline without services, or none', async () => {
+        const { outputsSignature } = await fresh();
+        expect(outputsSignature({ nodes: [{ id: 'dac_01' }] })).toBe('');
+        expect(outputsSignature(null)).toBe('');
+    });
+});
+
+describe('an output switched', () => {
+    /** The pipeline of a moment, MPD set on an output. */
+    const mpdOn = (output, time) => ({
+        ...AT(time),
+        nodes: [{ id: 'streamer_01', internal_services: [{ id: 'mpd', current_output: output }] }],
+    });
+
+    it('is told, and nothing else is: not the first pipeline, nor one published again', async () => {
+        const { onOutputsMoved, currentPipeline } = await fresh();
+        const held = [];
+        onOutputsMoved(async () => held.push(await currentPipeline()));
+        live(mpdOn('usb', '40:01'));
+        live(mpdOn('usb', '40:31'));
+        await Promise.resolve();
+        expect(held).toEqual([]);
+
+        live(mpdOn('toslink', '40:35'));
+        await vi.waitFor(() => expect(held).toEqual([mpdOn('toslink', '40:35')]));
+    });
+
+    it('is not told from an older pipeline: the offline replay puts nothing back', async () => {
+        const { onOutputsMoved } = await fresh();
+        live(mpdOn('toslink', '40:35'));
+        const told = vi.fn();
+        onOutputsMoved(told);
+        live(mpdOn('usb', '40:31'));
+        live(mpdOn('toslink', '40:36'));
+        expect(told).not.toHaveBeenCalled();
+    });
+
+    it('is told to everyone who asked, until they ask no more', async () => {
+        const { onOutputsMoved } = await fresh();
+        live(mpdOn('usb', '40:01'));
+        const [list, tab] = [vi.fn(), vi.fn()];
+        const leave = onOutputsMoved(list);
+        onOutputsMoved(tab);
+        live(mpdOn('toslink', '40:35'));
+        leave();
+        live(mpdOn('usb', '40:41'));
+        expect([list.mock.calls.length, tab.mock.calls.length]).toEqual([1, 2]);
     });
 });

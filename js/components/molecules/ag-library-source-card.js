@@ -34,11 +34,11 @@
  * @attr {boolean} sign-in  - A streaming service not signed in yet: the box lists it only
  *                            once it is. The card says "Sign in" instead of a state, and a
  *                            tap opens Manage on its account. The padlock wins on Starter.
- * @attr {string}  zone-display-name - The Roon zone the player shows: the line under an
- *                            active Roon card names it.
+ * @attr {string}  zone-display-name - The Roon zone the library goes through: the line
+ *                            under an active Roon card names it.
  *
  * @fires source-select - Bubbles. detail: { sourceId: string, zoneId: string } — `zoneId`
- *   is always '': the page takes the zone the player shows (_adoptRoonZone).
+ *   is always '': the page says which zone it goes through (_adoptRoonZone).
  * @fires lib-manage - Bubbles, from a card to sign in: detail { section: <the source's id> }
  *   — the page opens Manage on that account (manage-link.js).
  */

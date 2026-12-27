@@ -122,11 +122,13 @@ export class AgLibrarySearch extends LitElement {
         // answers both from one cache. Read on every arrival at HRA: an account
         // change invalidates that cache, so coming back re-asks.
         if (changed.has('sourceId') && this._isHighresaudio) this._loadHraConnection();
-        // Roon is searched through a zone. A search standing when another zone is
-        // picked is asked again through it — the one refused for want of a zone first
+        // Roon is searched through a zone. A search with nothing to show when another zone
+        // is picked is asked again through it — the one refused for want of a zone first
         // among them, which otherwise kept saying so after a zone was picked. Typing
         // still pending is that same search: left armed it would ask the core twice.
-        if (changed.has('zoneId') && ROON_IDS.has(this.sourceId) && this._query.trim()) {
+        // What was found stays: it is the same through every zone (a real Roon,
+        // 2026-12-27), and the zone may have been chosen on another screen.
+        if (changed.has('zoneId') && ROON_IDS.has(this.sourceId) && this._query.trim() && !this._results) {
             clearTimeout(this._debounce);
             this._search();
         }

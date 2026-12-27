@@ -149,3 +149,42 @@ WithLegend.args = {
     showInactiveSources: true,
     showLegend: true
 };
+
+/**
+ * Roon in another room: the core adds the zone after the described chain, at rest, reached
+ * over the network from the machine Roon Server runs on — here, the box. The view places it
+ * under the converters, as it does a network speaker.
+ */
+export const RoonInAnotherRoom = Template.bind({});
+RoonInAnotherRoom.args = {
+    pipeline: {
+        nodes: [
+            ...mockPipeline.nodes.filter(n => n.type === 'device')
+                .map(n => (n.id === 'streamer_01' ? n : { ...n, status: 'inactive' })),
+            {
+                id: 'roon_zone',
+                name: 'Kitchen',
+                type: 'device',
+                device_type: 'output',
+                status: 'active',
+                model: 'Roon zone',
+                inputs: [{ id: 'network', label: 'Network', active: true }],
+                metadata: { topology_type: 'roon_zone', source_id: 'src_mono-sgen' }
+            }
+        ],
+        links: [
+            ...mockPipeline.links.filter(l => l.link_type === 'physical').map(l => ({ ...l, active: false })),
+            {
+                source_id: 'streamer_01',
+                target_id: 'roon_zone',
+                target_port: 'network',
+                active: true,
+                link_type: 'network',
+                service_name: 'Roon'
+            }
+        ]
+    },
+    zoom: 0.8,
+    showInactiveSources: true,
+    showLegend: false
+};

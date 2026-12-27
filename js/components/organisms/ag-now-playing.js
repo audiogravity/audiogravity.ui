@@ -3,7 +3,7 @@ import { apiGet, apiPost } from '../../api.js';
 import { subscribePlayerState, getOfflinePlayerSnapshot } from '../../library-store.js';
 import { coverUrl, pickPrimaryCoverToken } from '../utils-lit.js';
 import { originBadgeName } from '../library-constants.js';
-import { extractDominantColor, inTransition, showsVolumeControl, showsDsdLock, activeOutput, applyVolumeGuard, playPauseIntent, isLiveStream, isNetworkSpeakerOutput } from '../../player-utils.js';
+import { extractDominantColor, inTransition, showsVolumeControl, showsDsdLock, shownOutput, applyVolumeGuard, playPauseIntent, isLiveStream, isNetworkSpeakerOutput } from '../../player-utils.js';
 import { iconChevronUp, iconMusicNote, iconSkipBack, iconUpNext, iconPause, iconPlay } from '../../ag-icons.js';
 import '../molecules/ag-progress-bar.js';
 import '../atoms/ag-connector-badge.js';
@@ -68,7 +68,6 @@ export class AgNowPlaying extends LitElement {
         _license: { state: true },
         /** @type {Array<object>} Runtime outputs from PlayerState (local DAC + selected renderer). */
         _outputs: { state: true },
-        _activeOutputId: { state: true },
         /** @type {boolean} True when the browser has no network connectivity. */
         _offline: { state: true },
     };
@@ -87,7 +86,6 @@ export class AgNowPlaying extends LitElement {
         /** Keeps `_license`: the box's licence (/license/status) as ag-tabs read it, null until read. */
         this._licenseCtl = new LicenseController(this);
         this._outputs = [];
-        this._activeOutputId = null;
         this._offline = !navigator.onLine;
         this._unsubscribeState = null;
         this._resizeObserver = null;
@@ -204,15 +202,18 @@ export class AgNowPlaying extends LitElement {
         return inTransition(this._controlRecentTime);
     }
 
-    /** @returns {object|null} The active network speaker's output entry (UPnP or Cast), if any. */
-    get _rendererOut() {
-        const out = activeOutput({ outputs: this._outputs, active_output_id: this._activeOutputId });
-        return isNetworkSpeakerOutput(out) ? out : null;
-    }
-
-    /** @returns {boolean} True when a network speaker is the active audio destination. */
-    get _rendererActive() {
-        return !!this._rendererOut;
+    /**
+     * The output outside the box a source plays on, which its card names: a network
+     * speaker, or the zone for Roon in another room. Each card's own (shownOutput): two
+     * sources in the player can play in two places.
+     *
+     * @param {object} item - One of the state's `sources[]`.
+     * @returns {{name?: string}|null} Null for the box's own output, which the card names
+     *   by its connector.
+     */
+    _outputElsewhere(item) {
+        const out = shownOutput({ ...item, outputs: this._outputs });
+        return item.zone_elsewhere || isNetworkSpeakerOutput(out) ? out : null;
     }
 
     /**
@@ -224,7 +225,6 @@ export class AgNowPlaying extends LitElement {
         if (!state?.sources) return;
         // Runtime outputs (local DAC + selected renderer) — drives the routing badge.
         this._outputs = state.outputs ?? [];
-        this._activeOutputId = state.active_output_id ?? null;
 
         const items = state.sources.filter(s => s.playing).map(s => {
             // For the active source, prefer root state values (fresher than
@@ -679,6 +679,7 @@ export class AgNowPlaying extends LitElement {
         const isPlaying = item.playback_status === 'Playing';
         const statusLabel = isPlaying ? 'Pause' : 'Play';
         const bgColor = primaryToken ? (this._bgColors.get(primaryToken) ?? '') : '';
+        const elsewhere = this._outputElsewhere(item);
 
         return html`
             <div class="np-row" data-source="${item.source_id}" style="--np-bg-color: ${bgColor}">
@@ -744,11 +745,11 @@ export class AgNowPlaying extends LitElement {
                         ${item.origin
                             ? html`<ag-source-badge .origin=${item.origin} .name=${originBadgeName(item)}></ag-source-badge>`
                             : html`<span class="np-service-badge">${item.display_name}</span>`}
-                        ${item.output_connector && !this._rendererActive
+                        ${item.output_connector && !elsewhere
                             ? html`<ag-connector-badge .connector=${item.output_connector}></ag-connector-badge>`
                             : nothing}
-                        ${this._rendererActive
-                            ? html`<span class="np-renderer-badge">→ ${this._rendererOut.name ?? 'Renderer'}</span>`
+                        ${elsewhere
+                            ? html`<span class="np-renderer-badge">→ ${elsewhere.name ?? 'Renderer'}</span>`
                             : nothing}
                         ${this._offline
                             ? html`<span class="np-offline-badge">Offline</span>`

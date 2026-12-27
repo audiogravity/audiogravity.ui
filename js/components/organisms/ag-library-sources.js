@@ -28,7 +28,7 @@
  * @element ag-library-sources
  *
  * @attr {string} source-id - Currently active source ID
- * @attr {string} zone-display-name - The Roon zone the player shows, named under an active Roon card
+ * @attr {string} zone-display-name - The Roon zone the library goes through, named under an active Roon card
  * @prop {Array<object>} upnpServers - The media servers the box knows, from the page.
  *
  * @fires lib-source-change - Bubbles. detail: { sourceId, zoneId }

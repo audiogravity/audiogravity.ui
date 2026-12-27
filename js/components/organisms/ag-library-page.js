@@ -465,6 +465,10 @@ export class AgLibraryPage extends LitElement {
         this._sourceId        = '';
         this._zoneId          = '';
         this._zoneDisplayName = '';
+        /** The Roon zone chosen in AG, as the last player state named it (_followChosenZone); '' for none. */
+        this._chosenZoneId    = '';
+        /** The Roon zones picked on this screen that no player state has named yet, oldest first. */
+        this._zonesPicked     = [];
         this._upnpLocation    = '';
         this._upnpName        = '';
         this._sources         = [];
@@ -672,6 +676,8 @@ export class AgLibraryPage extends LitElement {
             this._outputsSourceId = state.source_id;
             if (state.zone_id) this._zoneId = state.zone_id;
             this._zoneDisplayName = state.zone_display_name || '';
+            // The player may show another zone than the one chosen: see _followChosenZone.
+            if (state.chosen_zone && this._isRoon(adopt)) this._goThrough(state.chosen_zone);
             // Roon playing on the box's card with no zone of the box known (two DACs
             // of one model, a name Roon makes another way): the zone the page takes
             // on its own, as on the other paths — a zone the reader picked is kept.
@@ -701,8 +707,9 @@ export class AgLibraryPage extends LitElement {
 
     /**
      * Handle live PlayerState SSE events.
-     * Keeps the source list fresh and surfaces a banner when what plays is NOT what
-     * the screen shows (e.g. Roon starts playing while the user browses MPD).
+     * Keeps the source list fresh, follows the Roon zone chosen on another screen, and
+     * surfaces a banner when what plays is NOT what the screen shows (e.g. Roon starts
+     * playing while the user browses MPD).
      * mpris sources (AirPlay) are ignored — they have no library API.
      * @param {object} state - PlayerState from the SSE stream.
      */
@@ -712,6 +719,8 @@ export class AgLibraryPage extends LitElement {
             this._rawSources = state.sources;
             this._sources = this._normalizeSources(state.sources);
         }
+
+        this._followChosenZone(state.chosen_zone);
 
         // Banner logic — skip until the initial snapshot has set _sourceId.
         if (!this._sourceId || !state.source_id) return;
@@ -757,6 +766,45 @@ export class AgLibraryPage extends LitElement {
         // and lapses with it, so that source can raise the banner again later.
         this._dismissedGroup = null;
         this._pendingSource = { id: playing.id, name: playing.label };
+    }
+
+    /**
+     * Go through the Roon zone chosen in AG, on whichever screen it was: the one ticked in
+     * the Outputs tab, and the one an album goes to. Each screen kept its own: a zone chosen
+     * on another took the player over here, under the check mark of the one before.
+     *
+     * The zone chosen, not the one the player shows: music started on this box takes the
+     * player over, and an album must not go to a room nobody chose.
+     *
+     * A zone picked here holds until a state names it: two taps close together, the state
+     * that names the first comes after the second, and undid it. A zone nobody picked here
+     * was chosen since, on another screen.
+     *
+     * @param {?{zone_id: string, display_name: ?string}} [chosen] - `chosen_zone` of the
+     *   player state. None — another source was chosen, or the core has restarted — leaves
+     *   the library the zone it goes through.
+     * @returns {void}
+     */
+    _followChosenZone(chosen) {
+        const id = chosen?.zone_id ?? '';
+        const told = this._zonesPicked.indexOf(id);
+        if (told >= 0) this._zonesPicked = this._zonesPicked.slice(told + 1);
+        else if (id !== this._chosenZoneId) this._zonesPicked = [];
+        this._chosenZoneId = id;
+        if (!id || this._zonesPicked.length) return;
+        if (this._isRoon(this._sourceId) || this._isRoon(this._outputsSourceId)) this._goThrough(chosen);
+    }
+
+    /**
+     * Have the library go through a Roon zone: its views ask through it and play in it, and
+     * the Outputs tab ticks it.
+     *
+     * @param {?{zone_id: string, display_name: ?string}} zone - The zone; null for none.
+     * @returns {void}
+     */
+    _goThrough(zone) {
+        this._zoneId          = zone?.zone_id ?? '';
+        this._zoneDisplayName = zone?.display_name ?? '';
     }
 
     /**
@@ -1143,11 +1191,12 @@ export class AgLibraryPage extends LitElement {
             this._outputsSourceId = sourceId;
             this._zoneId         = zoneId;
             this._zoneDisplayName = zoneDisplayName;
+            if (zoneId) this._zonesPicked.push(zoneId);   // until a state names it: _followChosenZone
             // A Roon zone picked in the Outputs tab (keepView) leaves the reader there:
             // they chose where Roon plays, not something to browse.
             if (!keepView) this._setView('browse');
             // A Roon zone reaches this branch only when the reader picked it: the core
-            // shows it while the box plays no zone of its own, even another room's.
+            // shows it at once, even another room's and whatever the box plays.
             const body = this._isRoon(sourceId)
                 ? { source_id: sourceId, zone_id: zoneId }
                 : { source_id: sourceId };
@@ -1188,26 +1237,27 @@ export class AgLibraryPage extends LitElement {
             getRoonZones({ force: true }).catch(() => []),
             getSnapshot().catch(() => null),
         ]);
-        const zone = this._chooseRoonZone(Array.isArray(zones) ? zones : [], state);
-        this._zoneId          = zone?.zone_id ?? '';
-        this._zoneDisplayName = zone?.display_name ?? '';
+        this._goThrough(this._chooseRoonZone(Array.isArray(zones) ? zones : [], state));
     }
 
     /**
      * The zone to go through among Roon's, when the reader named none.
      *
-     * The zone the player shows first — the box's own, or the one chosen with the
-     * source (API.md, `zone_id` on PlayerState) —, then a zone that plays, and the
-     * first one Roon lists only after both: taken first, it sent the library to
-     * another room's zone (Salon) while the music played on the box's.
+     * The one chosen in AG first (`chosen_zone` on PlayerState), as every screen
+     * (_followChosenZone); then the zone the player shows — the box's own (`zone_id`) —,
+     * then a zone that plays, and the first one Roon lists only after them: taken first,
+     * it sent the library to another room's zone (Salon) while the music played on the
+     * box's.
      *
      * @param {Array<{zone_id: string, display_name?: string, state?: string}>} zones -
      *   The zones Roon lists (`GET /library/roon-zones`).
-     * @param {?{zone_id?: string, zone_display_name?: string}} state - The player state.
-     * @returns {?{zone_id: string, display_name: string}} The zone, or null when the
-     *   player shows none and Roon lists none.
+     * @param {?{chosen_zone?: ?{zone_id: string, display_name: ?string}, zone_id?: string,
+     *   zone_display_name?: string}} state - The player state.
+     * @returns {?{zone_id: string, display_name: ?string}} The zone, or null when none is
+     *   chosen, the player shows none and Roon lists none.
      */
     _chooseRoonZone(zones, state) {
+        if (state?.chosen_zone) return state.chosen_zone;
         if (state?.zone_id) {
             const listed = zones.find(z => z.zone_id === state.zone_id);
             return {

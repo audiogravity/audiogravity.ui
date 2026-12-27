@@ -52,6 +52,7 @@ function connect(url) {
         eventSource.addEventListener('renderer_status', parseAndForward('renderer_status'));
         eventSource.addEventListener('cast_renderer_status', parseAndForward('cast_renderer_status'));
         eventSource.addEventListener('airplay_renderer_status', parseAndForward('airplay_renderer_status'));
+        eventSource.addEventListener('roon_zones', parseAndForward('roon_zones'));
         eventSource.addEventListener('usb_drive', parseAndForward('usb_drive'));
         eventSource.addEventListener('hqplayer_queue', parseAndForward('hqplayer_queue'));
         eventSource.addEventListener('disconnected', () => forward('disconnected'));

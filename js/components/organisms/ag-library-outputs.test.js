@@ -9,9 +9,10 @@
  * saying PLAYING or PAUSED only while that engine has something in the player; a
  * connector of the box named by the device it feeds; Roon's zones for Roon; HQPlayer and
  * the network speakers for AG's queue only — read again, with the connectors, each time
- * the tab comes back on screen.
+ * the tab comes back on screen. While it stays there, the connectors are read again each
+ * time an output is switched, from another device too.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 vi.mock('lit', () => ({
     LitElement: class { connectedCallback() {} disconnectedCallback() {} },
@@ -21,8 +22,8 @@ vi.mock('lit', () => ({
     nothing: null,
 }));
 vi.mock('../../api.js', () => ({ apiGet: vi.fn(), apiPost: vi.fn() }));
-vi.mock('../utils-lit.js', () => ({
-    loadWithState: vi.fn(async (host, cb) => { await cb(); }),
+vi.mock('../utils-lit.js', async (importOriginal) => ({
+    ...(await importOriginal()),   // loadWithState: which reading is the last asked
     reloadCards: vi.fn(),
 }));
 vi.mock('../../ui-helpers.js', () => ({ showToast: vi.fn(), showConfirm: vi.fn() }));
@@ -386,6 +387,72 @@ describe('This box: the connectors', () => {
         el.visible = false;
         el.updated(new Map([['visible', true]]));
         expect(reloadCards).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('an output switched from another device, the tab open', () => {
+    // Read only as the tab came up, the frame stayed on the output left for as long as the
+    // tab was open.
+    const USB = { id: 'usb', label: 'USB', system_device_id: 'hw:CARD=DAC,DEV=0' };
+    const OPTICAL = { id: 'toslink', label: 'Optical', system_device_id: 'hw:CARD=PCH,DEV=1' };
+    const mpdOn = (output) => status([USB, OPTICAL], { mpd: output.system_device_id });
+
+    /** The pipeline the core publishes, MPD set on an output, each later than the one before. */
+    let at = 0;
+    const publish = (output) => window.dispatchEvent(new CustomEvent('audio-pipeline-update', { detail: {
+        timestamp: new Date(Date.UTC(2026, 11, 27) + 1000 * at++).toISOString(),
+        nodes: [{ id: 'streamer_01', internal_services: [{ id: 'mpd', current_output: output.id }] }],
+    } }));
+
+    /** The tab as it opened on MPD set on the USB output; closed after the test. */
+    let el;
+    async function open(overrides = {}) {
+        publish(USB);
+        apiGet.mockResolvedValue(mpdOn(USB));
+        el = makeEl({ visible: true, ...overrides });
+        el.connectedCallback();
+        await vi.waitFor(() => expect(el._outputs).toHaveLength(2));
+        apiGet.mockClear();
+        apiGet.mockResolvedValue(mpdOn(OPTICAL));
+    }
+    afterEach(() => el.disconnectedCallback());
+
+    it('moves the frame to it, with one reading', async () => {
+        await open();
+        expect([USB, OPTICAL].map((o) => el._isSelected(o))).toEqual([true, false]);
+        publish(OPTICAL);
+        await vi.waitFor(() => expect([USB, OPTICAL].map((o) => el._isSelected(o))).toEqual([false, true]));
+        publish(OPTICAL);
+        expect(apiGet.mock.calls).toEqual([['/steering/status']]);
+    });
+
+    it('asks nothing while hidden, or while a switch asked for here runs: both read after', async () => {
+        await open({ visible: false });
+        publish(OPTICAL);
+        el.visible = true;
+        el._switching = 'usb';
+        publish(USB);
+        expect(apiGet).not.toHaveBeenCalled();
+    });
+
+    it('keeps the last reading asked for, when an older one answers after it', async () => {
+        await open();
+        const answers = [];
+        apiGet.mockImplementation(() => new Promise((resolve) => { answers.push(resolve); }));
+        publish(OPTICAL);
+        publish(USB);
+        answers[1](mpdOn(USB));
+        await vi.waitFor(() => expect(el._loading).toBe(false));
+        answers[0](mpdOn(OPTICAL));
+        await new Promise((resolve) => { setTimeout(resolve); });
+        expect(el._isSelected(USB)).toBe(true);
+    });
+
+    it('is no longer followed once the tab has left the page', async () => {
+        await open();
+        el.disconnectedCallback();
+        publish(OPTICAL);
+        expect(apiGet).not.toHaveBeenCalled();
     });
 });
 

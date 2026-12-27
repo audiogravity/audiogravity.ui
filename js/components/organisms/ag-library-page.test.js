@@ -89,6 +89,7 @@ function makeEl(overrides = {}) {
         ],
         _pendingSource: null, _dismissedGroup: null,
         _zoneId: '', _zoneDisplayName: '', _upnpLocation: '', _upnpName: '',
+        _chosenZoneId: '', _zonesPicked: [],
         _manageFrom: '', _manageSection: '', _manageMounted: false,
         _refreshBrowse: vi.fn(),
         _reloadSources: vi.fn(async () => {}),
@@ -999,8 +1000,8 @@ describe('ag-library-page — what the third review caught', () => {
 });
 
 describe('ag-library-page — the Roon zone the reader picks goes to the player', () => {
-    // The core shows the zone picked here while the box plays no Roon zone of its
-    // own, even another room's — and never a zone for its rank in Roon's list.
+    // The core shows the zone picked here at once, even another room's and whatever the
+    // box plays — and never a zone for its rank in Roon's list.
     beforeEach(() => {
         vi.clearAllMocks();
         apiGet.mockResolvedValue([]);
@@ -1071,6 +1072,20 @@ describe('ag-library-page — the zone the page takes when the reader named none
 
         expect(el._zoneId).toBe('z-box');
         expect(el._zoneDisplayName).toBe('Heed Abacus');
+    });
+
+    it('the zone chosen in AG comes ahead of the one the player shows', async () => {
+        // Music started on this box has taken the player over since: an album must not go
+        // to a room nobody chose, nor the check mark differ from the other screens'.
+        getRoonZones.mockResolvedValue([BOX, SALON]);
+        getSnapshot.mockResolvedValue({ zone_id: 'z-box', zone_display_name: 'Heed Abacus',
+                                        chosen_zone: { zone_id: 'z-salon', display_name: 'Salon' } });
+        const el = makeEl();
+
+        await el._fetchRoonZoneAndSwitch('src_mono-sgen');
+
+        expect(el._zoneId).toBe('z-salon');
+        expect(el._zoneDisplayName).toBe('Salon');
     });
 
     it('the player\'s zone is taken even before Roon\'s list holds it', async () => {
@@ -1210,10 +1225,27 @@ describe('ag-library-page — the zone the page takes when the reader named none
         expect(getRoonZones).not.toHaveBeenCalled();
     });
 
-    it('an arrival on another source takes no Roon zone', async () => {
+    it('an arrival takes the zone chosen in AG, whatever the player shows', async () => {
+        getSnapshot.mockResolvedValue({ ...ROON_PLAYS, zone_id: 'z-box', zone_display_name: 'Heed Abacus',
+                                        chosen_zone: { zone_id: 'z-salon', display_name: 'Salon' } });
+        resolvePlayingSource.mockReturnValue(ROON);
+        const el = makeEl();
+
+        await el._syncActiveSource({ navigate: true });
+
+        expect(el._zoneId).toBe('z-salon');
+        expect(el._zoneDisplayName).toBe('Salon');
+        expect(getRoonZones).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ['none chosen', null],
+        ['one chosen before', { zone_id: 'z-salon', display_name: 'Salon' }],
+    ])('an arrival on another source takes no Roon zone: %s', async (_label, chosen_zone) => {
         getSnapshot.mockResolvedValue({
             source_id: 'src_mpd',
             sources: [{ source_id: 'src_mpd', kind: 'library', selectable: true }],
+            chosen_zone,
         });
         resolvePlayingSource.mockReturnValue({ id: 'src_mpd', group: 'mpd', label: 'Local Library' });
         getRoonZones.mockResolvedValue([SALON, BOX]);
@@ -1223,6 +1255,166 @@ describe('ag-library-page — the zone the page takes when the reader named none
 
         expect(el._zoneId).toBe('');
         expect(getRoonZones).not.toHaveBeenCalled();
+    });
+});
+
+describe('ag-library-page — a Roon zone chosen on another screen', () => {
+    // Each screen kept its own: chosen on another one, a zone took the player over here
+    // under the check mark of the one before, where an album still went (2026-12-27).
+    const BOX     = { zone_id: 'z-box', display_name: 'Heed Abacus' };
+    const SALON   = { zone_id: 'z-salon', display_name: 'Salon' };
+    const KITCHEN = { zone_id: 'z-kitchen', display_name: 'Kitchen' };
+
+    beforeEach(() => vi.clearAllMocks());
+
+    /** A page on Roon, going through the box's zone, which is the one chosen. */
+    const onRoon = (over = {}) => {
+        const el = makeEl({
+            _sourceId: 'src_mono-sgen', _outputsSourceId: 'src_mono-sgen',
+            _zoneId: BOX.zone_id, _zoneDisplayName: BOX.display_name, ...over,
+        });
+        el._onPlayerState({ chosen_zone: BOX });
+        return el;
+    };
+    /** The reader taps a zone in the Outputs tab. */
+    const tap = (el, zone) => el._onSourceChange({ detail: {
+        sourceId: 'src_mono-sgen', zoneId: zone.zone_id, zoneDisplayName: zone.display_name, keepView: true } });
+    /** What the page goes through after each of these states, named one after the other. */
+    const through = (el, ...zones) => zones.map((chosen_zone) => {
+        el._onPlayerState({ chosen_zone });
+        return el._zoneId;
+    });
+
+    it('is gone through here too, under its name, and chosen by nobody again', () => {
+        const el = onRoon();
+
+        expect(through(el, SALON)).toEqual(['z-salon']);
+        expect(el._zoneDisplayName).toBe('Salon');
+        expect(apiPost).not.toHaveBeenCalled();
+    });
+
+    it('leaves the reader where they are', () => {
+        const el = onRoon({ _view: 'roon-browser', _artistId: 'a1' });
+
+        through(el, SALON);
+
+        expect(el._view).toBe('roon-browser');
+        expect(el._artistId).toBe('a1');
+        expect(el._refreshBrowse).not.toHaveBeenCalled();
+    });
+
+    it('is the one that counts, not the one the player shows', () => {
+        // Music started on this box takes the player over from the zone chosen.
+        resolvePlayingSource.mockReturnValue({ id: 'src_mono-sgen', group: 'roon', label: 'Roon' });
+        const el = onRoon();
+
+        el._onPlayerState({ source_id: 'src_mono-sgen', zone_id: 'z-box',
+                            zone_display_name: 'Heed Abacus', chosen_zone: SALON });
+
+        expect(el._zoneId).toBe('z-salon');
+        expect(el._zoneDisplayName).toBe('Salon');
+    });
+
+    it.each([
+        ['the library alone is Roon\'s', 'src_roon', 'src_mpd', 'z-salon'],
+        ['the outputs alone are', 'src_qobuz', 'src_mono-sgen', 'z-salon'],
+        ['neither is', 'src_mpd', 'src_mpd', ''],
+        ['nothing is browsed yet', '', '', ''],
+    ])('followed where Roon is on screen: %s', (_label, _sourceId, _outputsSourceId, zoneId) => {
+        const el = makeEl({ _sourceId, _outputsSourceId });
+
+        expect(through(el, SALON)).toEqual([zoneId]);
+    });
+
+    it.each([['no zone is chosen', null], ['a core that does not say', undefined]])(
+        '%s: the library keeps the one it goes through', (_label, chosen) => {
+            const el = onRoon();
+
+            expect(through(el, chosen, chosen)).toEqual(['z-box', 'z-box']);
+            expect(el._zoneDisplayName).toBe('Heed Abacus');
+        });
+
+    it('a zone tapped here is not undone by the states that still name the one before', () => {
+        const el = onRoon();
+
+        tap(el, SALON);
+
+        expect(through(el, BOX, BOX, SALON)).toEqual(['z-salon', 'z-salon', 'z-salon']);
+    });
+
+    it('nor the second of two taps by the state that names the first', () => {
+        const el = onRoon();
+
+        tap(el, SALON);
+        tap(el, KITCHEN);
+
+        expect(through(el, BOX, SALON, SALON, KITCHEN)).toEqual(
+            ['z-kitchen', 'z-kitchen', 'z-kitchen', 'z-kitchen']);
+    });
+
+    it('nor a tap back on the zone left a moment ago', () => {
+        const el = onRoon();
+
+        tap(el, SALON);
+        tap(el, BOX);
+        tap(el, SALON);
+
+        expect(through(el, SALON, BOX, SALON)).toEqual(['z-salon', 'z-salon', 'z-salon']);
+    });
+
+    it('once the tap was heard, the next choice of another screen is followed', () => {
+        const el = onRoon();
+        tap(el, SALON);
+        tap(el, KITCHEN);
+        through(el, SALON, KITCHEN);
+
+        expect(through(el, SALON, BOX)).toEqual(['z-salon', 'z-box']);
+    });
+
+    it.each([
+        ['one tap', [SALON]],
+        ['two, the last alone named by a state', [KITCHEN, SALON]],
+    ])('a tap heard, the zone goes by the name Roon gives it since: %s', (_label, taps) => {
+        const el = onRoon();
+        taps.forEach((zone) => tap(el, zone));
+
+        through(el, SALON, { ...SALON, display_name: 'Living room' });
+
+        expect(el._zoneDisplayName).toBe('Living room');
+    });
+
+    it('a zone nobody tapped here ends the wait for a tap', () => {
+        // Chosen on another screen after the tap, whose own state did not come.
+        const el = onRoon();
+        tap(el, SALON);
+
+        expect(through(el, KITCHEN, KITCHEN, SALON)).toEqual(['z-kitchen', 'z-kitchen', 'z-salon']);
+    });
+
+    it('the zone chosen already, tapped again, holds nothing back', () => {
+        const el = onRoon();
+
+        tap(el, BOX);
+
+        expect(through(el, BOX, SALON)).toEqual(['z-box', 'z-salon']);
+    });
+
+    it('a tap the core never heard of holds, until a zone is chosen', () => {
+        const el = onRoon();
+        tap(el, SALON);
+        expect(through(el, BOX, BOX)).toEqual(['z-salon', 'z-salon']);
+
+        // The zone chosen all along, tapped here: the states name it already.
+        tap(el, BOX);
+
+        expect(through(el, BOX, SALON)).toEqual(['z-box', 'z-salon']);
+    });
+
+    it('chosen again after another source, the same zone is a new choice', () => {
+        const el = onRoon();
+        tap(el, SALON);      // never heard of
+
+        expect(through(el, null, BOX)).toEqual(['z-salon', 'z-box']);
     });
 });
 

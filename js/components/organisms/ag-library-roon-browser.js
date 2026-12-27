@@ -47,7 +47,7 @@ export class AgLibraryRoonBrowser extends LitElement {
         sourceId:    { type: String, attribute: 'source-id' },
         zoneId:      { type: String, attribute: 'zone-id' },
         visible:     { type: Boolean },
-        _stack:      { state: true },  // [{title, menu}] — the crumbs; none at the root
+        _stack:      { state: true },  // [{title, menu, zone?}] — the crumbs; none at the root
         _levelTitle: { state: true },
         _loading:    { state: true },
         _error:      { state: true },
@@ -67,7 +67,7 @@ export class AgLibraryRoonBrowser extends LitElement {
         this._error      = null;
         this._acting     = null;
         this._session    = newSession();
-        /** Whether the tree is still to be read, for the zone chosen. */
+        /** Whether the tree is still to be read. */
         this._unread     = true;
         /** The rows of the level on screen. */
         this._pages      = new PagedRowsController(this, {
@@ -93,11 +93,16 @@ export class AgLibraryRoonBrowser extends LitElement {
      * page keeps the browser mounted: reading it with the page asked Roon at every start of
      * the app, and took one of the few places the core keeps there, for a list few open.
      *
+     * Another zone — it may have been chosen on another screen — leaves the reader where they
+     * are: the tree is the same through every zone, a list opened through one goes on through
+     * another (a real Roon, 2026-12-27), and each request names the one it is for. Only a tree
+     * with nothing on screen is read again.
+     *
      * @param {Map<string, unknown>} changed - Lit's changed-properties map.
      * @returns {void}
      */
     updated(changed) {
-        if (changed.has('zoneId') || changed.has('sourceId')) this._unread = true;
+        if (changed.has('sourceId') || (changed.has('zoneId') && !this._pages.rows.length)) this._unread = true;
         if (!this.visible || !this.zoneId) return;
         if (this._unread || (changed.has('visible') && this._error)) {
             this._unread = false;
@@ -105,7 +110,22 @@ export class AgLibraryRoonBrowser extends LitElement {
                 this._applyLevel({}, []);
                 this._browseReset();
             });
+        } else {
+            this._leaveMenuOfAnotherZone();
         }
+    }
+
+    /**
+     * Go back up from a list of actions opened through another zone than the one chosen since:
+     * tapped again, its row opens it through this one. Once only: refused, the list stays.
+     *
+     * @returns {void}
+     */
+    _leaveMenuOfAnotherZone() {
+        const open = this._stack.at(-1);
+        if (!open?.zone || open.zone === this.zoneId || this._loading || this._acting) return;
+        open.zone = this.zoneId;
+        Promise.resolve().then(() => this._browseBack());
     }
 
     /**
@@ -130,8 +150,8 @@ export class AgLibraryRoonBrowser extends LitElement {
      * opened since — is not one to stay on: the tree is opened again, from its top.
      *
      * @param {Record<string, string>} what - The move, as {@link _ask} takes it.
-     * @param {Array<{title: string}>} [crumbs] - The way there. The core says how deep the
-     *   level is, and what is beyond it is cut.
+     * @param {Array<{title: string, menu: boolean, zone?: string}>} [crumbs] - The way there.
+     *   The core says how deep the level is, and what is beyond it is cut.
      */
     async _move(what, crumbs = this._stack) {
         await loadWithState(this, async (isLatest) => {
@@ -175,9 +195,12 @@ export class AgLibraryRoonBrowser extends LitElement {
     async _browseInto(item) {
         // One move at a time: Roon starts each from where the one before it ended.
         if (this._loading || !item.id || item.hint === 'header') return;
-        // "Play Album", the row of an album's page that opens on its actions.
-        const menu = item.hint === 'action_list' && !item.subtitle;
-        await this._move({ item_key: item.id }, [...this._stack, { title: item.title, menu }]);
+        const actions = item.hint === 'action_list';
+        await this._move({ item_key: item.id }, [...this._stack, {
+            title: item.title,
+            menu: actions && !item.subtitle,             // "Play Album", on an album's page
+            zone: actions ? this.zoneId : undefined,     // the one these actions are for
+        }]);
     }
 
     /** Go back one level. */

@@ -175,86 +175,77 @@ describe('AgNowPlaying — auto-follow (_onState)', () => {
     });
 });
 
-// ---------------------------------------------------------------------------
-// AgNowPlaying — _rendererActive predicate + connector badge visibility
-// ---------------------------------------------------------------------------
-
 /**
- * Simulate the _rendererOut getter — the active network-renderer output entry
- * from PlayerState.outputs[] (renderer_status SSE no longer feeds the player).
- * @param {Array|null} outputs
- * @returns {object|null}
+ * The output each card names beside its source: the box's own by its connector, one
+ * outside the box — a network speaker, the Roon zone of another room — by its name.
+ * Through the real state and the real row: the block here before copied the component's
+ * conditions, and tested the copy.
  */
-function rendererOut(outputs) {
-    return (outputs ?? []).find(o => o.type === 'upnp_renderer' && o.active) ?? null;
-}
+describe('AgNowPlaying — the output each card names', () => {
+    const DAC = { id: 'local', type: 'local', name: 'Heed Abacus', active: true };
+    const SPEAKER = { id: 'uuid:m', type: 'upnp_renderer', name: 'Marantz', active: true };
+    const IDLE_DAC = { ...DAC, active: false };
+    const LIBRARY = { source_id: 'src_mpd', played_on: 'local', output_connector: 'usb' };
+    const CAST = { source_id: 'upnp_renderer', played_on: 'uuid:m', output_connector: 'usb' };
+    // Roon says of no zone where it plays; the core says whether it is another room's.
+    const ROON = { source_id: 'src_mono-sgen', played_on: null, zone_id: 'z1',
+        zone_display_name: 'Google Next', zone_elsewhere: true, output_connector: null };
+    const ROON_HERE = { ...ROON, zone_display_name: 'Abacus', zone_elsewhere: false, output_connector: 'usb' };
 
-/**
- * Simulate the _rendererActive getter.
- * @param {Array|null} outputs
- * @returns {boolean}
- */
-function rendererActive(outputs) {
-    return !!rendererOut(outputs);
-}
+    /**
+     * What the cards say of their output, for these sources in the player.
+     * @param {Array<object>} sources - Entries of the state's `sources[]`.
+     * @param {Array<object>|undefined} outputs - The state's `outputs[]`.
+     * @returns {Array<[string|null, string|null]>} Each card's name and connector.
+     */
+    function named(sources, outputs) {
+        const el = npShell();
+        el._extractDominantColor = () => {};
+        el._onState({ outputs, sources: sources.map(item => (
+            { playing: true, playback_status: 'Playing', title: 'So What', ...item })) });
+        return el._items.map((item) => {
+            const host = document.createElement('div');
+            litRender(el._renderItem(item), host);
+            const row = host.querySelector('.np-source-row');
+            return [row.querySelector('.np-renderer-badge')?.textContent ?? null,
+                row.querySelector('ag-connector-badge')?.connector ?? null];
+        });
+    }
 
-/**
- * Simulate the connector badge visibility condition.
- * Badge is visible when there is a connector AND no active renderer — an
- * active renderer is always native (its own DAC stack), so the local
- * physical connector is out of the audio chain whenever a renderer is active.
- * @param {string|null} outputConnector
- * @param {Array|null} outputs
- * @returns {boolean}
- */
-function connectorVisible(outputConnector, outputs) {
-    return !!(outputConnector && !rendererActive(outputs));
-}
-
-const LOCAL_OUT    = { id: 'local', type: 'local', name: 'Heed Abacus', active: true, transport_state: 'PLAYING' };
-const RENDERER_OUT = { id: 'uuid:m', type: 'upnp_renderer', name: 'Marantz', active: true, transport_state: 'PLAYING' };
-
-describe('AgNowPlaying — _rendererActive + connector badge (outputs[]-based)', () => {
-    it('rendererActive: true when an active renderer output is present', () => {
-        expect(rendererActive([{ ...LOCAL_OUT, active: false }, RENDERER_OUT])).toBe(true);
+    it('names the zone Roon plays in, in another room', () => {
+        // Seen on a Roon Server box (2026-12-26): the card said "Roon" and nothing more.
+        expect(named([ROON], [DAC])).toEqual([['→ Google Next', null]]);
     });
 
-    it('rendererActive: false when the renderer entry is inactive (unreachable)', () => {
-        expect(rendererActive([LOCAL_OUT, { ...RENDERER_OUT, active: false, transport_state: null }])).toBe(false);
+    it('names that zone, not the speaker chosen for the queue', () => {
+        expect(named([ROON], [IDLE_DAC, SPEAKER])).toEqual([['→ Google Next', null]]);
     });
 
-    it('rendererActive: false with local-only outputs', () => {
-        expect(rendererActive([LOCAL_OUT])).toBe(false);
+    it('names the box\'s own output by its connector', () => {
+        expect(named([LIBRARY], [DAC])).toEqual([[null, 'usb']]);
+        expect(named([ROON_HERE], [DAC])).toEqual([[null, 'usb']]);
     });
 
-    it('rendererActive: false when no outputs yet', () => {
-        expect(rendererActive([])).toBe(false);
-        expect(rendererActive(null)).toBe(false);
-        expect(rendererActive(undefined)).toBe(false);
+    it('names the network speaker, whose DAC is not behind the box\'s connector', () => {
+        expect(named([CAST], [IDLE_DAC, SPEAKER])).toEqual([['→ Marantz', null]]);
     });
 
-    it('renderer badge name comes from the outputs entry', () => {
-        expect(rendererOut([RENDERER_OUT]).name).toBe('Marantz');
+    it.each([['upnp_renderer'], ['cast_renderer'], ['airplay_renderer']])(
+        'names each card\'s own output when several sources are in the player, one on a %s', (type) => {
+            // The speaker is the active output, playing or paused: read for every card, it was
+            // named over the music Roon plays on the box's DAC.
+            const cast = { ...CAST, source_id: type, playback_status: 'Paused' };
+            expect(named([cast, ROON_HERE], [IDLE_DAC, { ...SPEAKER, type }]))
+                .toEqual([['→ Marantz', null], [null, 'usb']]);
+        });
+
+    it('names a card\'s output and another room\'s zone side by side', () => {
+        expect(named([LIBRARY, ROON], [DAC])).toEqual([[null, 'usb'], ['→ Google Next', null]]);
     });
 
-    it('connector badge hidden when a renderer is active (renderer = own DAC stack)', () => {
-        expect(connectorVisible('usb', [{ ...LOCAL_OUT, active: false }, RENDERER_OUT])).toBe(false);
-    });
-
-    it('connector badge visible when no renderer', () => {
-        expect(connectorVisible('usb', [LOCAL_OUT])).toBe(true);
-    });
-
-    it('connector badge hidden when output_connector absent (no renderer)', () => {
-        expect(connectorVisible(null, null)).toBe(false);
-    });
-
-    it('connector badge hidden when output_connector absent (renderer active)', () => {
-        expect(connectorVisible(null, [RENDERER_OUT])).toBe(false);
-    });
-
-    it('connector badge visible with TOSLINK when renderer entry inactive', () => {
-        expect(connectorVisible('toslink', [LOCAL_OUT, { ...RENDERER_OUT, active: false }])).toBe(true);
+    it('names nothing it is not told', () => {
+        expect(named([{ ...ROON_HERE, output_connector: null }], [DAC])).toEqual([[null, null]]);
+        expect(named([{ ...LIBRARY, output_connector: null }], undefined)).toEqual([[null, null]]);
     });
 });
 
@@ -336,7 +327,7 @@ describe('AgNowPlaying — volume in flight (real _sendControl)', () => {
             Object.defineProperty(el, k, { value: v, writable: true, configurable: true });
         }
         // Reactive properties too: their accessors expect a live element.
-        for (const k of ['_license', '_outputs', '_activeOutputId',
+        for (const k of ['_license', '_outputs',
                          '_activeSourceIdx', '_userSourceOverride', '_hasItems']) {
             Object.defineProperty(el, k,
                 { value: undefined, writable: true, configurable: true });
@@ -529,6 +520,19 @@ describe('a narrow bar gives the title its room', () => {
         expect(cssRuleBody(block, '.np-track .ag-tm-artist')).toMatch(/text-overflow:\s*ellipsis/);
     });
 
+    it('leaves the row above to the output\'s name, the source shown by its logo', () => {
+        // Measured on a 375px iPhone: "→ Goo…" beside ROON, nothing beside LOCAL LIBRARY.
+        const block = narrowBlock();
+        const row = '.np-source-row:has(.np-renderer-badge)';
+        expect(cssRuleBody(block, `${row} .ag-source-badge__label`)).toMatch(/display:\s*none/);
+        // The logo is not cut in its turn by a long name, and HIGHRESAUDIO's, left out
+        // beside its own name, is back.
+        expect(cssRuleBody(block, `${row} .ag-source-badge`)).toMatch(/flex-shrink:\s*0/);
+        expect(cssRuleBody(block, `${row} .ag-source-badge__icon:has(.lib-src-logo-hra)`)).toMatch(/display:\s*inline-flex/);
+        // A card on the box's own output keeps its source's name: no other rule drops it.
+        expect(block.match(/\.ag-source-badge__label\s*\{/g)).toHaveLength(1);
+    });
+
     it('switches the marquee off, whatever was decided for a wider bar', () => {
         // The marquee is decided on render; a bar narrowed since — a rotation, a
         // resize — would keep sliding the stacked lines by a distance measured wide.
@@ -542,7 +546,7 @@ describe('AgNowPlaying — a play/pause tap sends the intent (real _sendControl)
         for (const [k, v] of Object.entries({ _items: items, _volumePending: undefined })) {
             Object.defineProperty(el, k, { value: v, writable: true, configurable: true });
         }
-        for (const k of ['_license', '_outputs', '_activeOutputId',
+        for (const k of ['_license', '_outputs',
                          '_activeSourceIdx', '_userSourceOverride', '_hasItems']) {
             Object.defineProperty(el, k, { value: undefined, writable: true, configurable: true });
         }
@@ -592,7 +596,7 @@ describe('the bar greys Previous / Next rather than dropping them', () => {
         const el = Object.create(AgNowPlaying.prototype);
         for (const [k, v] of Object.entries({
             _bgColors: new Map(), _brokenCovers: new Set(), _detailOpenId: null,
-            _albumTracks: new Map(), _offline: false, _outputs: [], _activeOutputId: null,
+            _albumTracks: new Map(), _offline: false, _outputs: [],
         })) {
             Object.defineProperty(el, k, { value: v, writable: true, configurable: true });
         }
@@ -657,7 +661,7 @@ describe('the bar greys Previous / Next rather than dropping them', () => {
         const el = Object.create(AgNowPlaying.prototype);
         for (const [k, v] of Object.entries({
             _bgColors: new Map(), _brokenCovers: new Set(), _detailOpenId: null,
-            _albumTracks: new Map(), _offline: false, _outputs: [], _activeOutputId: null,
+            _albumTracks: new Map(), _offline: false, _outputs: [],
         })) {
             Object.defineProperty(el, k, { value: v, writable: true, configurable: true });
         }
@@ -673,7 +677,7 @@ describe('the bar greys Previous / Next rather than dropping them', () => {
         const el = Object.create(AgNowPlaying.prototype);
         for (const [k, v] of Object.entries({
             _bgColors: new Map(), _brokenCovers: new Set(), _detailOpenId: null,
-            _albumTracks: new Map(), _offline: false, _outputs: [], _activeOutputId: null,
+            _albumTracks: new Map(), _offline: false, _outputs: [],
         })) {
             Object.defineProperty(el, k, { value: v, writable: true, configurable: true });
         }
@@ -699,7 +703,7 @@ describe('AgNowPlaying — the buttons on each edition', () => {
         const el = Object.create(AgNowPlaying.prototype);
         for (const [k, v] of Object.entries({
             _items: items, _volumePending: undefined, _license: license, _outputs: [],
-            _activeOutputId: null, _activeSourceIdx: 0, _userSourceOverride: false, _hasItems: true,
+            _activeSourceIdx: 0, _userSourceOverride: false, _hasItems: true,
         })) Object.defineProperty(el, k, { value: v, writable: true, configurable: true });
         el.requestUpdate = () => {};
         el._reportHeight = () => {};
@@ -791,7 +795,7 @@ function npShell(extra = {}) {
     const el = Object.create(AgNowPlaying.prototype);
     for (const [k, v] of Object.entries({
         _bgColors: new Map(), _brokenCovers: new Set(), _detailOpenId: null,
-        _albumTracks: new Map(), _offline: false, _outputs: [], _activeOutputId: null,
+        _albumTracks: new Map(), _offline: false, _outputs: [],
         _items: [], _hasItems: true, _dismissed: false, _license: undefined, ...extra,
     })) {
         Object.defineProperty(el, k, { value: v, writable: true, configurable: true });
