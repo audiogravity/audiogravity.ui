@@ -200,6 +200,13 @@ describe('the template itself', () => {
         expect(() => renderOf(el)).not.toThrow();
     });
 
+    it('says the licence key does not go out whole, beside the secrets that are removed', () => {
+        // The core cuts it (support_report.py): the reader is told before pasting the report.
+        const text = renderOf(new AgSupportReport()).filter(p => typeof p === 'string')
+            .join(' ').replace(/\s+/g, ' ');
+        expect(text).toContain('your licence key is cut to its first characters');
+    });
+
     it('renders a loaded report', () => {
         const el = new AgSupportReport();
         el.show = true;

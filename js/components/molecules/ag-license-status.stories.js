@@ -59,6 +59,17 @@ export const TrialExtended = () => withMockStatus({
     issued: null,
 });
 
+/** No trial and no licence left: the panel offers to buy one, or to restore the one tied to
+ *  this box. */
+export const Starter = () => withMockStatus({
+    status: 'starter',
+    days_remaining: 0,
+    trial_days_total: 30,
+    device_id: 'abc123def456abc123def456abc123def456abc123def456abc123def456abcd',
+    message: 'Trial expired. Audiogravity is running in Starter Edition.',
+    issued: null,
+}, { status: 'no_license' });
+
 export const Lifetime = () => withMockStatus({
     status: 'lifetime',
     days_remaining: null,

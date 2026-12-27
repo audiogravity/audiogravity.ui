@@ -74,9 +74,10 @@ the capturing browser only — a response rewritten on its way in, or a componen
 and writes nothing to the core:
 
 - `license` — a trial, 22 days of 30 left, with the synthetic Device ID of the component's
-  story: restoring a real trial would mean deleting the licence.
+  story and the badge of a box that has no licence for the server to check: restoring a real
+  trial would mean deleting the licence.
 - `tab-menu-starter`, `sources-starter`, `license-starter` — a Starter box: the licence the
-  core reports once a trial has ended without one, with the same Device ID. Every padlock
+  core reports once a trial has ended without one, with the same Device ID and badge. Every padlock
   follows from it. `sources-starter` needs the local library or the radio as the library's
   source: on a Starter box, a Pro source cannot be the active one.
 - `license-activation`, `license-activated`, `license-verify` — the licence window with an

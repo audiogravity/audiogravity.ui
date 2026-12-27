@@ -1065,7 +1065,7 @@ no server — an empty field, a port that is not a number or outside 1–65535 �
 `GET /sysinfo/support-report` → one snapshot of the box, built on demand. Sections:
 
 - `box` — `ag_version`, `architecture`, `hostname`, `os`, `python`, `enabled_modules`.
-- `licence` — `status` (the verdict: `trial | lifetime | starter | expired | version_expired | tampered | no_license`), `plan`, `device_id`, `days_remaining`, `activated_at`, `expires_at`, `version_scope`, `order_id`, plus `online_check` `{ status, valid, checked, checked_at }`. No `.lic` content.
+- `licence` — `status` (the verdict: `trial | lifetime | starter | expired | version_expired | tampered | no_license`), `plan`, `device_id`, `days_remaining`, `activated_at`, `expires_at`, `version_scope`, `order_id` (its first group only, `AG-XXXX…`: the order id is the licence key), plus `online_check` `{ status, valid, checked, checked_at }`. No `.lic` content.
 - `system` — `uptime`, `boot_time`, `load_average`, `memory`, `cpu`, `temperature`, `os_release`, `kernel`, and `network_interfaces` as `{ name, ipv4, ipv6, is_up }`. No MAC.
 - `network` — `gateway`, `default_interface`, `lan_ip`, `dns_servers`, `clock` `{ timezone, ntp_service, ntp_synchronized, local_time }`, `links` (per interface `{ name, up, mtu, type: wired|wifi, speed_mbps?, duplex?, bitrate?, signal_dbm?, ssid?, note?, addr_source? }`), `mdns` `{ service, announced }` and `reachability` `{ internet, license_server? }` — each a measured TCP probe `{ host, port, reachable, latency_ms | error }`. A read that failed carries `gateway_error` / `dns_error` instead of an absent key: a failed measurement is never rendered as "no default route". `addr_source` is `dynamic | static`, absent when the interface has no global IPv4 address; `dynamic` for the interface as soon as one of its addresses is leased. It means leased — not "will change": a router-side reservation also reads `dynamic`. `mdns.announced` is the name the box is configured to answer to, `null` when it could not be read — never render `null` as "announces nothing". `mdns.service` is the systemd state of `avahi-daemon`.
 - `web_ui` — how the interface is actually served, **probed against the running server**, never read from config: `scheme`, `port`, `reachable`, `ui_build` (the served `build.json`), `certificate` `{ subject, issuer, not_before, not_after, days_left, san_dns, san_ips, covers_lan_ip }` and `ca` `{ bootstrap_port, available, subject, not_before, not_after, fingerprint_sha256, issuer_matches, signature_verified }`. `covers_lan_ip` / `signature_verified` are `null` when undecidable, never `false`.
@@ -1319,8 +1319,9 @@ A package with **`web_credentials`** (HQPlayer Embedded) needs the password of i
 | GET | `/license/public-config` | Public config served by the licence server |
 | POST | `/license/check` | Validate a key without applying it |
 | POST | `/license/activate` | Self-service activation |
+| POST | `/license/restore` | Bring back the licence bound to this box, without its key or its file (detailed below) |
 | POST | `/license/upload` | Upload a licence file |
-| DELETE | `/license/license` | Remove the installed licence |
+| DELETE | `/license/license` | Remove the installed licence; **admin-only** (detailed below) |
 
 **`GET /license/status`** — `status` is one of `trial`, `lifetime`, `starter`, `expired`,
 `version_expired`, `tampered`, `no_license`.
@@ -1355,7 +1356,8 @@ licence server stamps `"trial"` on every document that carries an end date, incl
 sold for a year, so relaying it unchanged showed a paying customer `Plan: trial`.
 
 **`GET /license/online-status`** returns the cached result of the last remote
-verification (refreshed every 24 h, or right after an activation).
+verification — refreshed every 24 h, and as soon as a licence is activated, restored or
+uploaded. Once the licence is removed, it answers `status: "no_license"` at once.
 
 
 ```json
@@ -1409,11 +1411,30 @@ same body as `GET /license/status`.
   text, or a JSON string, number or list).
 - **422** — refused, `detail` naming why: an ended term (with its date), another device, a
   signature that does not verify, a missing or unreadable end date.
-- A licence bound to **another network card of the same box** is accepted: the box is known
-  by that card's identity from then on, so `device_id` in the answer — and in every
-  `/license/status` after it — can differ from the one before the upload.
+- A box can have more than one Device ID, and takes the one its licence carries: `device_id` in
+  the answer — and in every `/license/status` after it — can differ from the one before the
+  upload.
 - `/license/online-status` is checked again before the answer, for 5 s at most; past that it
   keeps its last result until the daily check.
+
+**`POST /license/restore`** — no body. Asks the licence server for the licence bound to this
+box and installs it as `POST /license/upload` does: same answer, same refusals, and
+`device_id` can differ from the one before.
+
+- **404** — no licence is bound to this box: none ever was, or support moved it to another
+  machine or revoked it.
+- **403** — the one bound to it has ended; `detail` gives the date.
+
+**`DELETE /license/license`** — body `{ password }`, the signed-in admin's. The box goes back
+to its trial if that is still running, to Starter otherwise; answers the same body as
+`GET /license/status`. The key stays bound to this box: `POST /license/restore`, or
+`POST /license/activate` with the key, brings the licence back, and only support moves a
+licence to another machine. **401** on a wrong password, **404** when no licence is installed.
+
+`/license/check`, `/license/activate` and `/license/restore` need the licence server. They
+answer **429** when it has had too many requests from this address — wait a minute —, **502**
+or **503** when it fails or does not answer, **503** when none is configured. As with its
+refusals, `detail` says so in words meant for the person at the screen.
 
 
 ### Editions — what a box without Pro is refused

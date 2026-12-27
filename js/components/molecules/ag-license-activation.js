@@ -14,7 +14,7 @@ import { LitElement, html, nothing } from 'lit';
 import { isNetworkError, isGatewayError } from '../../net-errors.js';
 import { apiGet, apiPost } from '../../api.js';
 import { showToast, downloadTextFile } from '../../ui-helpers.js';
-import { planLabel } from '../utils-lit.js';
+import { KEY_NOT_FOUND, planLabel } from '../utils-lit.js';
 
 const STORAGE_KEY = 'ag_pending_license_key';
 const KEY_REGEX   = /^AG-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/;
@@ -97,7 +97,7 @@ export class AgLicenseActivation extends LitElement {
             const data = await apiPost('/license/check', { key });
             if (!data.valid) {
                 const msgs = {
-                    not_found: 'No license found for this key on this device.',
+                    not_found: KEY_NOT_FOUND,
                     revoked:   'This license has been revoked.',
                     expired:   `This license expired on ${data.expires_at || '?'}.`,
                 };
@@ -147,7 +147,8 @@ export class AgLicenseActivation extends LitElement {
         } catch (e) {
             const status = e?.status;
             if (status === 409) {
-                this._activateError = 'This license is already activated on another machine.';
+                this._activateError = 'This license is already activated on another machine. '
+                    + 'Write to support to move it here.';
             } else if (status === 502 || status === 503 || isNetworkError(e) || isGatewayError(e)) {
                 // By STATUS, not by isGatewayError: the licence server answers this
                 // route 502 when it is unreachable or replies nonsense, and the core
