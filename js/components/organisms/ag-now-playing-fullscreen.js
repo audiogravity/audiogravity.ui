@@ -34,7 +34,7 @@ import '../atoms/ag-library-playlist-btn.js';
 import { requestPlaylistAdd } from '../molecules/ag-playlist-picker.js';
 import { subscribePlayerState } from '../../library-store.js';
 import { coverUrl, fmtDuration, pickPrimaryCoverToken } from '../utils-lit.js';
-import { extractDominantColor, inTransition, showsVolumeControl, showsDsdLock, shownOutput, outputLabel, outputHeading, isOutputStopped, isOutputUnreachable, outputErrorLabel, applySeekGuard, applyVolumeGuard, seekRefusalRollback, toggleRefusalRollback, playPauseIntent, isLiveStream, hiResLabel, isNetworkSpeakerOutput, HQPLAYER_SOURCE_ID } from '../../player-utils.js';
+import { extractDominantColor, inTransition, showsVolumeControl, showsDsdLock, shownOutput, outputLabel, outputHeading, isOutputStopped, isOutputUnreachable, outputErrorLabel, applySeekGuard, applyVolumeGuard, seekRefusalRollback, toggleRefusalRollback, playPauseIntent, isLiveStream, hiResLabel, isNetworkSpeakerOutput, playKey, HQPLAYER_SOURCE_ID } from '../../player-utils.js';
 import { getSleepTimer, setSleepTimer, cancelSleepTimer } from '../../player-api.js';
 import { iconChevronDoubleDown, iconQueuePlay, iconOutput, iconMusicNote, iconGauge, iconNetwork } from '../../ag-icons.js';
 import { canAddToPlaylist, originBadge, originBadgeName } from '../library-constants.js';
@@ -1295,7 +1295,7 @@ export class AgNowPlayingFullscreen extends LitElement {
                          centres beside the cover, whatever it holds. -->
                     <div class="npfs-info">
                         ${this._renderMeta(s)}
-                        <ag-format-strip .format=${s?.format ?? null}></ag-format-strip>
+                        <ag-format-strip .format=${s?.format ?? null} .source=${playKey(s)}></ag-format-strip>
                         <div class="npfs-controls-row ${this._isLocked() ? 'pro-locked' : ''}">
                             <ag-playback-controls
                                 ?playing=${s?.playing ?? false}

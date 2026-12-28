@@ -30,16 +30,45 @@ const _truncate = (text, max, fallback = '') =>
     !text ? fallback : text.length > max ? text.slice(0, max - 1) + '…' : text;
 
 /**
+ * How many characters of a line fit in a box before the text at its right end: an SVG text
+ * neither wraps nor stops, and a title ran under the format. A character counts for the
+ * widest measured, in Chromium drawing a whole chain at a third of its size (2026-12-27).
+ *
+ * @param {number} room - From the line's start to the right end, in the diagram's units.
+ * @param {string|null} end - The text at the right end, in the one-width font.
+ * @returns {number}
+ */
+const _charsBefore = (room, end) => Math.floor((room - (end ? end.length * 5.6 + 6 : 0)) / 4.9);
+
+/**
+ * A format as the core composes it for the player — "ALAC | 16bit | 44.1kHz" — in the few
+ * words of a service row: "ALAC 16/44.1k", "DSD64".
+ *
+ * @param {string} composed - The core's `source_format`.
+ * @returns {string}
+ */
+function shortFormat(composed) {
+    const parts = composed.split(' | ');
+    if (parts[0] === 'DSD') return parts.at(-1);
+    const isNumber = (part) => /^[\d.]+(bit|kbps|kHz)$/.test(part);
+    const numbers = parts.filter(isNumber).map(part => part.replace('bit', '').replace(/kbps|kHz/, 'k'));
+    return [...parts.filter(part => !isNumber(part)), numbers.join('/')].filter(Boolean).join(' ');
+}
+
+/**
  * The format of what a service plays, as a service row of the diagram writes it:
  * codec, then bit depth / sample rate — "FLAC 24/96k". A lossy codec comes without a
  * bit depth (the core sends none for MP3, AAC, Ogg or Opus): its bitrate stands in
  * its place — "MP3 128k/44.1k".
  *
- * @param {{format?: string, sample_bits?: number|null, sample_rate?: number, bitrate?: number}|null} snp -
- *   The service's now-playing block, from the streamer's `service_now_playing`.
+ * @param {{format?: string, sample_bits?: number|null, sample_rate?: number, bitrate?: number,
+ *   source_format?: string|null}|null} snp - The service's now-playing block, from the
+ *   streamer's `service_now_playing`. Roon's names its format as the player shows it, in
+ *   `source_format`; the others', one field at a time.
  * @returns {string|null} The label, or null when nothing is known.
  */
 export function serviceFormatLabel(snp) {
+    if (snp?.source_format) return shortFormat(snp.source_format);
     const rate = snp?.sample_rate;
     const khz = rate ? `${(rate / 1000).toFixed(rate % 1000 === 0 ? 0 : 1)}k` : null;
     const codec = snp?.format || null;
@@ -282,10 +311,10 @@ export const renderPipelineNode = (node) => {
                                          : snp?.state === 'paused'   ? 'var(--color-warning-text)'
                                          : null;
                         const dotColor = isActiveSvc ? (snpStateFill || svc.flow_color || color) : 'var(--text-tertiary)';
-                        const snpTitle = _truncate(snp?.title, 22);
-                        const snpArtist = _truncate(snp?.artist, 22);
                         const snpColor = snpStateInk || 'var(--text-tertiary)';
                         const snpFmt = serviceFormatLabel(snp);
+                        const snpTrack = _truncate([snp?.title, snp?.artist].filter(Boolean).join(' — '),
+                            _charsBefore(deviceWidth - 10 - 28, snpFmt));
                         const snpVol = snp?.volume != null ? `${snp.volume}%` : null;
                         return svg`
                             <g class="internal-service ${isActiveSvc ? 'active' : 'inactive'}">
@@ -308,7 +337,7 @@ export const renderPipelineNode = (node) => {
                                 ${snp?.title ? svg`
                                     <text x="28" y="${svcY + 4 + 12}"
                                         style="fill: ${snpColor}; font-size: 7.5px; font-style: italic;">
-                                        ${snpTitle}${snpArtist ? ` — ${snpArtist}` : ''}
+                                        ${snpTrack}
                                     </text>
                                     ${snpFmt ? svg`
                                         <text x="${deviceWidth - 10}" y="${svcY + 4 + 12}"
@@ -332,13 +361,15 @@ export const renderPipelineNode = (node) => {
                         // Same split: the disc, then its label.
                         const npFill = isPlaying ? 'var(--color-success)' : 'var(--color-warning)';
                         const npInk = isPlaying ? 'var(--color-success-text)' : 'var(--color-warning-text)';
-                        // Roon's track, in the player's own words (the core's
-                        // roon_source_format): the rate alone, or the DSD.
-                        const npFmt = nowPlaying.source_format || null;
+                        // Roon's track: the player's format (the core's roon_source_format)
+                        // and no other, written as the service rows write theirs.
+                        const npFmt = nowPlaying.source_format ? shortFormat(nowPlaying.source_format) : null;
                         const npVol = nowPlaying.volume != null ? `${nowPlaying.volume}%` : null;
                         const npRight = [npFmt, npVol].filter(Boolean).join('  ');
-                        const npTitle = _truncate(nowPlaying.title, 24, '—') || '—';
-                        const npArtist = _truncate(nowPlaying.artist, 24);
+                        // Both lines stop before it: it is written between the two.
+                        const npRoom = _charsBefore(deviceWidth - 8 - 24, npRight);
+                        const npTitle = _truncate(nowPlaying.title, npRoom, '—') || '—';
+                        const npArtist = _truncate(nowPlaying.artist, npRoom);
                         return svg`
                             <line x1="8" y1="${npY}" x2="${deviceWidth - 8}" y2="${npY}" stroke="${color}" stroke-width="0.5" opacity="0.2" />
                             <circle cx="14" cy="${npY + 14}" r="3.5" fill="${npFill}" fill-opacity="${isPlaying ? '1' : '0.4'}" />

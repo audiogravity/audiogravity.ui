@@ -179,6 +179,24 @@ describe('the node detail panel renders', () => {
         // The codec it once showed there was a guess: no field of the block stands for it.
         expect(server({ format: 'FLAC' })).not.toContain('FLAC');
     });
+
+    /** The panel of a streamer one of whose services plays this. */
+    const streamer = (playing) => JSON.stringify(open({
+        id: 'streamer_01', name: 'Music Streamer', status: 'active', type: 'device',
+        device_type: 'streamer',
+        internal_services: [{ id: 'roonserver', label: 'Roon Server', status: 'active' }],
+        metadata: { service_now_playing: { roonserver: { title: 'Seul', artist: '-M-', ...playing } } },
+    })._renderNodeDetailPanel());
+
+    it("writes the format of what the box's Roon Server plays in another room beside its track", () => {
+        expect(streamer({ source_format: 'ALAC | 16bit | 44.1kHz' })).toContain('ALAC | 16bit | 44.1kHz');
+    });
+
+    it('writes a resolution as the signal path does, its decimal kept', () => {
+        // It read "16bit/44kHz".
+        expect(streamer({ sample_bits: 16, sample_rate: 44100 })).toContain('"16bit / 44.1kHz"');
+        expect(streamer({ sample_bits: 16 })).not.toContain('16bit');
+    });
 });
 
 describe('the press on a touch screen reaches the diagram\'s buttons', () => {

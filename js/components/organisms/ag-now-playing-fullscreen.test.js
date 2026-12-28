@@ -1956,6 +1956,30 @@ describe('AgNowPlayingFullscreen — the output bar calls only a DAC the DAC', (
     });
 });
 
+describe('AgNowPlayingFullscreen — the format strip keeps its place between two tracks', () => {
+    it('is told what the format is of', () => {
+        const el = Object.create(AgNowPlayingFullscreen.prototype);
+        const host = document.createElement('div');
+        document.body.appendChild(host);
+        const strip = (state) => {
+            for (const [name, value] of Object.entries({
+                _open: true, _state: state, _nextTrack: null, _sources: [],
+            })) {
+                Object.defineProperty(el, name, { value, writable: true, configurable: true });
+            }
+            litRender(el.render(), host);
+            const { format, source } = host.querySelector('ag-format-strip');
+            return [format, source];
+        };
+        const format = { format: '16bit', sample_rate: '44.1kHz', bitrate: '1411kbps', codec: 'ALAC' };
+        const roon = { source_id: 'src_mono-sgen', zone_id: 'z1', playback_status: 'Playing', title: 'Seul' };
+        expect(strip({ ...roon, format })).toEqual([format, 'src_mono-sgen z1']);
+        expect(strip({ ...roon, title: 'Mon écho' })).toEqual([null, 'src_mono-sgen z1']);
+        expect(strip({ ...roon, playback_status: 'Stopped' })).toEqual([null, null]);
+        host.remove();
+    });
+});
+
 describe('AgNowPlayingFullscreen — the output bar names the output of what it shows', () => {
     // Roon in another room, seen on a Roon Server box (2026-12-26): "Output → DAC", "DAC",
     // while the line above it said "Roon ⟶ Google Next".

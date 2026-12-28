@@ -6,8 +6,9 @@
  * level is set on the amplifier. Whether the DSD reaches the DAC as DSD, as DoP or
  * converted to PCM, the lock is the same (ag-dsd-delivery says which). A player whose
  * volume acts on DSD keeps its slider, as the core says it (`volume_on_dsd`,
- * showsDsdLock): HQPlayer, a network renderer, and the box's MPD where it turns DSD
- * into PCM before its volume — a box where no output takes DSD as it is.
+ * showsDsdLock): HQPlayer, a network renderer, a Roon zone of another room, and the box's
+ * MPD where it turns DSD into PCM before its volume — a box where no output takes DSD as
+ * it is.
  *
  * Used by both the mini player (`ag-now-playing`) and the fullscreen player
  * (`ag-now-playing-fullscreen`). Positioning (inline vs absolute) is left to

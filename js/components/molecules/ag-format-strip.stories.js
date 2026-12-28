@@ -1,3 +1,4 @@
+import { expect } from 'storybook/test';
 import './ag-format-strip.js';
 
 export default {
@@ -5,12 +6,14 @@ export default {
     tags: ['autodocs'],
     argTypes: {
         format: { control: 'object' },
+        source: { control: 'text' },
     },
 };
 
-const Template = ({ format }) => {
+const Template = ({ format, source }) => {
     const el = document.createElement('ag-format-strip');
     el.format = format;
+    el.source = source ?? null;
     el.style.cssText = 'display:block;max-width:500px;padding:16px;';
     return el;
 };
@@ -29,3 +32,17 @@ Lossy.args = { format: { format: '16bit', sample_rate: '44.1kHz', bitrate: '256k
 
 export const Empty = Template.bind({});
 Empty.args = { format: null };
+
+/**
+ * A track whose format is not known yet, after one of the same source whose was: Roon's
+ * comes a few seconds into each track. The strip keeps its place.
+ */
+export const NextTrack = Template.bind({});
+NextTrack.args = { ...PCM.args, source: 'src_mono-sgen z-salon' };
+NextTrack.play = async ({ canvasElement }) => {
+    const el = canvasElement.querySelector('ag-format-strip');
+    await el.updateComplete;
+    el.format = null;
+    await el.updateComplete;
+    expect([...el.querySelectorAll('.ag-fms-value')].map((v) => v.textContent)).toEqual(['—', '—', '—', '—']);
+};

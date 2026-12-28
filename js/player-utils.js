@@ -82,9 +82,10 @@ export function isSelfManagedDriver(itemOrState) {
 /**
  * Whether a player's own volume acts on the DSD track it plays. The core says it
  * (`volume_on_dsd`, told for a DSD track): HQPlayer and a network renderer handle DSD
- * in their own chain, and the box's MPD does when it turns DSD into PCM before its
- * volume — on a box where no output takes DSD as it is. A core that does not say it
- * leaves the list of self-managed drivers to answer.
+ * in their own chain, the volume of a Roon zone of another room is its device's, and the
+ * box's MPD does when it turns DSD into PCM before its volume — on a box where no output
+ * takes DSD as it is. A core that does not say it leaves the list of self-managed drivers
+ * to answer.
  * @param {object|null} itemOrState - SourceInfo-like or PlayerState-like object.
  * @returns {boolean}
  */
@@ -572,6 +573,22 @@ export function formatLabel(fmt) {
     }
     const resolution = [fmt.format, fmt.sample_rate].filter(Boolean).join(' / ');
     return [fmt.codec, resolution].filter(Boolean).join(' ');
+}
+
+/**
+ * What the player shows a track of, for as long as it holds one: its source, and the zone
+ * when it is Roon's — Roon in one room may name its formats, and in another not.
+ *
+ * Read by the format strip (`source`) and by the mini player, where the format keeps its
+ * place from one track of it to the next.
+ *
+ * @param {{source_id?: string|null, zone_id?: string|null, playback_status?: string|null}|null|undefined} state
+ *   - PlayerState.
+ * @returns {string|null} A key to compare; null when it neither plays nor pauses anything.
+ */
+export function playKey(state) {
+    if (!state?.source_id || !['Playing', 'Paused'].includes(state.playback_status)) return null;
+    return [state.source_id, state.zone_id].filter(Boolean).join(' ');
 }
 
 /**

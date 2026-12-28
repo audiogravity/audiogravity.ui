@@ -44,6 +44,7 @@ const Template = (args) => {
             source_format: 'FLAC 24/96',
             playback_status: 'Playing'
         },
+        internal_services: args.internal_services || [],
         inputs: args.inputs || [],
         outputs: args.outputs || []
     };
@@ -136,9 +137,9 @@ InactiveService.args = {
 };
 
 /**
- * Roon's track on the server, in the player's own words: the rate alone, as the core
- * composes it (roon_source_format) — Roon names neither the codec nor the track's depth,
- * and the codec once shown here was a guess.
+ * Roon's track on the server, with the player's format, as the core composes it
+ * (roon_source_format): what Roon's player on the box is sent. Nothing names the codec
+ * there, and the one once shown here was a guess.
  */
 export const RoonServerTrack = Template.bind({});
 RoonServerTrack.args = {
@@ -152,13 +153,39 @@ RoonServerTrack.args = {
     y: 50,
     metadata: {
         now_playing: { title: 'So What', artist: 'Miles Davis', state: 'playing',
-                       source_format: '44.1kHz', volume: 32 },
+                       source_format: '16bit | 44.1kHz', volume: 32 },
     },
     outputs: [{ id: 'eth', label: 'Ethernet', connector: 'rj45', active: true }],
 };
 RoonServerTrack.play = async ({ canvasElement }) => {
     const texts = [...canvasElement.querySelectorAll('text')].map((t) => t.textContent);
     expect(texts).toContain('So What');
-    expect(texts).toContain('44.1kHz  32%');
+    expect(texts).toContain('16/44.1k  32%');
     expect(texts.join(' ')).not.toContain('FLAC');
+};
+
+/** What the box's own Roon Server plays in another room, on its row, with its format. */
+export const RoonServerOnTheBox = Template.bind({});
+RoonServerOnTheBox.args = {
+    name: 'Music Streamer',
+    type: 'device',
+    device_type: 'streamer',
+    status: 'active',
+    x: 100,
+    y: 50,
+    internal_services: [
+        { id: 'mpd', label: 'MPD', protocol: 'mpd', status: 'active' },
+        { id: 'roonserver', label: 'Roon Server', protocol: 'roon', status: 'active' },
+    ],
+    metadata: {
+        service_now_playing: {
+            roonserver: { title: 'So What', artist: 'Miles Davis', state: 'playing',
+                          source_format: 'ALAC | 16bit | 44.1kHz', volume: 32 },
+        },
+    },
+    outputs: [{ id: 'usb', label: 'USB Out', connector: 'usb-a', active: false }],
+};
+RoonServerOnTheBox.play = async ({ canvasElement }) => {
+    const texts = [...canvasElement.querySelectorAll('text')].map((t) => t.textContent.trim());
+    expect(texts).toContain('ALAC 16/44.1k');
 };

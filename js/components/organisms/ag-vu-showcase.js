@@ -26,6 +26,7 @@ import { LitElement, html, nothing } from 'lit';
 import '../molecules/ag-vu-meter.js';
 import '../molecules/ag-format-strip.js';
 import { subscribePlayerState } from '../../library-store.js';
+import { playKey } from '../../player-utils.js';
 import { applyOrientationLock } from '../../orientation-lock.js';
 import { openLicensePanel, proState } from '../../license-tiers.js';
 import { LicenseController } from '../../core/LicenseController.js';
@@ -149,7 +150,7 @@ export class AgVuShowcase extends LitElement {
                         <div class="ag-vus-title">${s?.title ?? ''}</div>
                         ${byline ? html`<div class="ag-vus-byline">${byline}</div>` : nothing}
                     </div>
-                    <div class="ag-vus-format"><ag-format-strip .format=${s?.format ?? null}></ag-format-strip></div>
+                    <div class="ag-vus-format"><ag-format-strip .format=${s?.format ?? null} .source=${playKey(s)}></ag-format-strip></div>
                 </div>
             </div>
         `;

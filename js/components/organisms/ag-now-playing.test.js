@@ -593,13 +593,7 @@ describe('the bar greys Previous / Next rather than dropping them', () => {
      * @returns {Array<[string, boolean]>}
      */
     function transport(item) {
-        const el = Object.create(AgNowPlaying.prototype);
-        for (const [k, v] of Object.entries({
-            _bgColors: new Map(), _brokenCovers: new Set(), _detailOpenId: null,
-            _albumTracks: new Map(), _offline: false, _outputs: [],
-        })) {
-            Object.defineProperty(el, k, { value: v, writable: true, configurable: true });
-        }
+        const el = npShell();
         const host = document.createElement('div');
         litRender(el._renderItem({ source_id: 'src_mpd', playback_status: 'Playing', title: 'So What', ...item }), host);
         return [...host.querySelectorAll('.np-controls > button')]
@@ -658,13 +652,7 @@ describe('the bar greys Previous / Next rather than dropping them', () => {
         ['a broadcast whose player reports a length', { origin: 'radio', duration: 3600, live: true }, false],
         ['a broadcast with no length', { origin: 'upnp', duration: null, live: true }, false],
     ])('draws a progress bar for %s only when it is no broadcast', (_name, item, bar) => {
-        const el = Object.create(AgNowPlaying.prototype);
-        for (const [k, v] of Object.entries({
-            _bgColors: new Map(), _brokenCovers: new Set(), _detailOpenId: null,
-            _albumTracks: new Map(), _offline: false, _outputs: [],
-        })) {
-            Object.defineProperty(el, k, { value: v, writable: true, configurable: true });
-        }
+        const el = npShell();
         const host = document.createElement('div');
         litRender(el._renderItem({ source_id: 'src_mpd', playback_status: 'Playing', title: 'X', ...item }), host);
         expect(!!host.querySelector('ag-progress-bar')).toBe(bar);
@@ -674,13 +662,7 @@ describe('the bar greys Previous / Next rather than dropping them', () => {
         // The bar tells a new play on the same source from another source's track by
         // it; and a position the source does not give must not read as 0, the track
         // starting again.
-        const el = Object.create(AgNowPlaying.prototype);
-        for (const [k, v] of Object.entries({
-            _bgColors: new Map(), _brokenCovers: new Set(), _detailOpenId: null,
-            _albumTracks: new Map(), _offline: false, _outputs: [],
-        })) {
-            Object.defineProperty(el, k, { value: v, writable: true, configurable: true });
-        }
+        const el = npShell();
         const host = document.createElement('div');
         litRender(el._renderItem({ source_id: 'src_airplay', playback_status: 'Playing', title: 'Song',
             duration: 240, elapsed: null }), host);
@@ -796,7 +778,8 @@ function npShell(extra = {}) {
     for (const [k, v] of Object.entries({
         _bgColors: new Map(), _brokenCovers: new Set(), _detailOpenId: null,
         _albumTracks: new Map(), _offline: false, _outputs: [],
-        _items: [], _hasItems: true, _dismissed: false, _license: undefined, ...extra,
+        _items: [], _hasItems: true, _dismissed: false, _license: undefined,
+        _formatNamed: new Set(), ...extra,
     })) {
         Object.defineProperty(el, k, { value: v, writable: true, configurable: true });
     }
@@ -806,6 +789,56 @@ function npShell(extra = {}) {
 /** A track on a source that can seek. */
 const SEEKABLE = { source_id: 'src_mpd', playback_status: 'Playing', title: 'So What',
     duration: 545, elapsed: 60, can_seek: true };
+
+/**
+ * Roon's format comes a few seconds into each track. On a computer the line under the title
+ * went and came back at every track, and the title moved by 8px each time (measured in
+ * Chromium, 2026-12-27). What named a format once keeps its line, blank until the next one.
+ */
+describe('the format line keeps its place from one track to the next', () => {
+    const ROON = { source_id: 'src_mono-sgen', zone_id: 'z1', playback_status: 'Playing', title: 'So What' };
+    const ALAC = 'ALAC | 16bit | 44.1kHz';
+    const BLANK = String.fromCharCode(160);
+
+    /**
+     * What the format line says at each state the player receives, one after the other.
+     * @param {Array<object>} items - The source as each state gives it.
+     * @returns {Array<string|null>} The line's text; null where there is no line.
+     */
+    function lines(items) {
+        const el = npShell();
+        el._extractDominantColor = () => {};
+        return items.map((item) => {
+            el._onState({ outputs: [], sources: [{ playing: true, ...item }] });
+            const host = document.createElement('div');
+            litRender(el._renderItem(el._items[0]), host);
+            return host.querySelector('.np-format')?.textContent ?? null;
+        });
+    }
+
+    it('stays blank between two formats of the same source', () => {
+        const next = { ...ROON, title: 'Freddie Freeloader' };
+        expect(lines([{ ...ROON, source_format: ALAC }, next, { ...next, source_format: 'FLAC | 24bit | 96kHz' }]))
+            .toEqual([ALAC, BLANK, 'FLAC | 24bit | 96kHz']);
+    });
+
+    it('stays while the next track is paused', () => {
+        expect(lines([{ ...ROON, source_format: ALAC }, { ...ROON, playback_status: 'Paused' }]))
+            .toEqual([ALAC, BLANK]);
+    });
+
+    it('is not drawn for a source that named none', () => {
+        expect(lines([ROON])).toEqual([null]);
+    });
+
+    it('is not drawn for another room of Roon, which may never name one', () => {
+        expect(lines([{ ...ROON, source_format: ALAC }, { ...ROON, zone_id: 'z2' }])).toEqual([ALAC, null]);
+    });
+
+    it('starts with nothing named', () => {
+        expect(document.createElement('ag-now-playing')._formatNamed).toEqual(new Set());
+    });
+});
 
 /**
  * The mini-player's progress bar shows the position and takes no finger. It runs along

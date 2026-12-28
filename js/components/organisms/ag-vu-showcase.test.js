@@ -121,6 +121,20 @@ describe('ag-vu-showcase', () => {
         expect(el.querySelector('.ag-vus-note')).toBeNull();
     });
 
+    it('keeps the format\'s place from one track to the next', async () => {
+        const el = await showcase();
+        await open(el);
+        const cells = async (state) => {
+            pushState({ source_id: 'src_mpd', playback_status: 'Playing', level_meter: true, ...state });
+            await el.updateComplete;
+            await el.querySelector('ag-format-strip').updateComplete;
+            return el.querySelectorAll('.ag-fms-cell').length;
+        };
+        expect(await cells({ title: 'Elle', format: { format: '16bit', codec: 'ALAC' } })).toBe(4);
+        expect(await cells({ title: 'Îl', format: null })).toBe(4);
+        expect(await cells({ title: 'Îl', format: null, playback_status: 'Stopped' })).toBe(0);
+    });
+
     it('says so when what plays is not the box\'s own player, and follows no level', async () => {
         // Review of 2026-11-01: the dials stayed, and turned on MPD's copy for a sound
         // that does not go through it.
