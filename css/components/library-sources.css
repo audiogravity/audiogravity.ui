@@ -527,7 +527,7 @@ ag-airplay-renderer-card[mode="manage"] {
     line-height: 1.45;
 }
 
-/* Under the locked switch while this box's own HQPlayer runs: why it is on,
+/* Under the switch while this box's own HQPlayer runs: where the music plays,
    and which instance the card returns to. The 14 px gutter is the card's, as
    on the rows around it. */
 .lib-hqp-note {
@@ -536,6 +536,12 @@ ag-airplay-renderer-card[mode="manage"] {
     font-size: var(--font-size-xs);
     color: var(--text-secondary);
     line-height: 1.45;
+}
+
+/* With no row above it, in the card of an HQPlayer left switched off without Pro
+   (ag-hqplayer-left-off): the card's own gutter over it too. */
+.lib-hqp-note:first-child {
+    padding-top: 14px;
 }
 
 .lib-hqp-output-toggle .switch {

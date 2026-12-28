@@ -152,14 +152,40 @@ const LOCAL = {
 
 /**
  * HQPlayer Embedded runs on this box: the music plays through it, straight to
- * the DAC, until it stops. The switch is locked on — the core would refuse to
- * turn it off. Its settings page is opened from Manage.
+ * the DAC, until it is switched off here or stops. Its settings page is opened
+ * from Manage.
  */
 export const LocalInstance = () => seeded(LOCAL, true, LOCAL_STATUS);
 
+/** This box's own HQPlayer Embedded, switched off as the output. */
+const LOCAL_OFF = { ...LOCAL, use_as_output: false };
+
 /**
- * The same, with another HQPlayer chosen in Manage beforehand: the card names
- * it, since the card returns to it — with its own output setting — when
+ * Switched off, HQPlayer Embedded keeps running without its DAC: what Roon or its own
+ * remote sends it is not heard, and the box plays without it. The note says so.
+ */
+export const LocalInstanceOff = () => seeded(LOCAL_OFF, false, LOCAL_STATUS);
+
+/**
+ * The same under the profile that starts HQPlayer Embedded alone: MPD is stopped, so
+ * nothing plays on the DAC. The note says what to do.
+ */
+export const LocalInstanceOffMpdStopped = () =>
+    seeded({ ...LOCAL_OFF, mpd_stopped: true }, false, LOCAL_STATUS);
+
+/**
+ * Its switch just turned off: some seconds, the time the core takes the DAC from it and
+ * puts its settings back. The card says "Applying…" and takes nothing else meanwhile.
+ */
+export const LocalInstanceSwitching = () => {
+    const el = seeded(LOCAL, false, LOCAL_STATUS);
+    el._switching = true;
+    return el;
+};
+
+/**
+ * The same as LocalInstance, with another HQPlayer chosen in Manage beforehand: the
+ * card names it, since the card returns to it — with its own output setting — when
  * HQPlayer Embedded stops. Forgetting it is done in Manage.
  */
 export const LocalInstanceWithChosenOne = () =>

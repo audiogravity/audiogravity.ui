@@ -37,6 +37,7 @@ vi.mock('../atoms/ag-pro-lock.js', () => ({}));
 vi.mock('../molecules/ag-pro-lock-card.js', () => ({}));
 vi.mock('../molecules/ag-roon-zone-list.js', () => ({}));
 vi.mock('../molecules/ag-hqplayer-output.js', () => ({}));
+vi.mock('../molecules/ag-hqplayer-left-off.js', () => ({}));
 vi.mock('../molecules/ag-upnp-renderer-card.js', () => ({}));
 vi.mock('../molecules/ag-cast-renderer-card.js', () => ({}));
 vi.mock('../molecules/ag-airplay-renderer-card.js', () => ({}));
@@ -524,8 +525,9 @@ describe('what the tab holds besides the box', () => {
 
     it('names every card it draws for AG\'s queue among those it has read again', () => {
         // A card drawn but left out would show, for good, what it read on mounting.
-        const drawn = flat(makeEl().render());
+        const drawn = [PRO, { pro: false }].map(_license => flat(makeEl({ _license }).render())).join();
         const tags = new Set([...drawn.matchAll(/<(ag-[a-z-]+)/g)].map(m => m[1]));
+        tags.delete('ag-pro-lock-card');   // a padlock card reads nothing
         const named = AgLibraryOutputs.CARDS.split(',').map(t => t.trim());
         expect([...tags].sort()).toEqual([...named].sort());
     });
@@ -557,10 +559,20 @@ describe('what the tab holds besides the box', () => {
     });
 
     it('HQPlayer behind its padlock on a Starter box, and nothing before the licence is read', () => {
-        expect(flat(makeEl({ _license: { pro: false } }).render())).toContain('<ag-pro-lock-card name="HQPlayer"');
+        const starter = flat(makeEl({ _license: { pro: false } }).render());
+        expect(starter).toContain('<ag-pro-lock-card name="HQPlayer"');
+        expect(starter).not.toContain('<ag-hqplayer-output');
         const unknown = flat(makeEl({ _license: null }).render());
         expect(unknown).not.toContain('HQPlayer');
         expect(unknown).toContain('Network speakers');
+    });
+
+    it('under that padlock, the way to turn back on this box\'s own HQPlayer left off', () => {
+        // Its switch is behind the padlock: off when Pro ended, it ran without a sound for
+        // good. The card draws nothing unless it is so (ag-hqplayer-left-off.test.js).
+        const starter = flat(makeEl({ _license: { pro: false } })._renderHqplayer());
+        expect(starter).toMatch(/<\/ag-pro-lock-card>\s*<ag-hqplayer-left-off>/);
+        expect(flat(makeEl()._renderHqplayer())).not.toContain('ag-hqplayer-left-off');
     });
 });
 

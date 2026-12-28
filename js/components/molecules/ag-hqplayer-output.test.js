@@ -24,6 +24,7 @@ vi.mock('lit', () => ({
 }));
 vi.mock('../../api.js', () => ({ apiGet: vi.fn(), apiPut: vi.fn(), apiPost: vi.fn(), apiDelete: vi.fn() }));
 vi.mock('../utils-lit.js', () => ({ loadConnection: vi.fn() }));
+vi.mock('../../ui-helpers.js', () => ({ showToast: vi.fn() }));
 vi.mock('../../ag-icons.js', () => ({
     iconSliders: '', iconChevronDown: '', iconSettings: '',
 }));
@@ -34,6 +35,8 @@ import { AgHqplayerOutput } from './ag-hqplayer-output.js';
 import { readStylesheet, cssRuleBody, cssRules } from '../../test-utils.js';
 import { AgTimerManager } from '../../timer.js';
 import { apiGet } from '../../api.js';
+import { asNetworkError } from '../../net-errors.js';
+import { showToast } from '../../ui-helpers.js';
 
 /** Build a minimal AgHqplayerOutput instance without mounting. */
 function makeEl(connectionOverrides = {}) {
@@ -47,6 +50,7 @@ function makeEl(connectionOverrides = {}) {
     };
     el.diffusion   = '';
     el._applying   = false;
+    el._switching  = false;
     el._useAsOutput = false;
     el._status     = null;
     el._dspExpanded = false;
@@ -297,7 +301,7 @@ describe('AgHqplayerOutput._toggleOutput — server-side setting', () => {
     function el() {
         const c = Object.create(AgHqplayerOutput.prototype);
         c._useAsOutput = false;
-        c._connection = null;
+        c._connection = { host: '10.0.4.200', port: 4321, use_as_output: false };
         return c;
     }
 
@@ -340,6 +344,7 @@ describe('AgHqplayerOutput._toggleOutput — server-side setting', () => {
         apiPut.mockResolvedValueOnce({ use_as_output: false });   // backend refused
         await c._toggleOutput({ detail: { checked: true } });
         expect(c._useAsOutput).toBe(false);
+        expect(showToast).not.toHaveBeenCalled();   // an answer, not a refusal
     });
 
     it('reverts the switch when the call fails', async () => {
@@ -357,7 +362,7 @@ describe('AgHqplayerOutput._toggleOutput — one write at a time', () => {
     function el() {
         const c = Object.create(AgHqplayerOutput.prototype);
         c._useAsOutput = false;
-        c._connection = null;
+        c._connection = { host: '10.0.4.200', port: 4321, use_as_output: false };
         return c;
     }
 
@@ -655,9 +660,13 @@ describe('AgHqplayerOutput — the volume follows HQPlayer while the card is on 
         c._applying = true;
         await c._followStatus();
         c._applying = false;
+        c._switching = true;
+        await c._followStatus();
+        c._switching = false;
         c._volumeDrag = -20;
         await c._followStatus();
         c._volumeDrag = null;
+        expect(c._loadStatus).not.toHaveBeenCalled();
         let answer;
         c._loadStatus = vi.fn(() => new Promise(r => { answer = r; }));
         const first = c._followStatus();
@@ -910,10 +919,10 @@ describe('the HQPlayer card\'s warnings — read in the text\'s own colour', () 
 // ---------------------------------------------------------------------------
 // This box's own HQPlayer (HQPlayer Embedded)
 // ---------------------------------------------------------------------------
-// While it runs, the core plays through it whatever the card says, and returns
-// to the instance chosen in Manage when it stops (decision of 2026-09-22).
-// The card has to show which one plays — and must not offer a switch the core
-// refuses.
+// While it runs, it is the one the core talks to, and the core returns to the instance
+// chosen in Manage when it stops (decision of 2026-09-22). It has an output setting of
+// its own, on until someone switches it off, and it keeps running either way (decision
+// of 2026-12-28): the card has to show which one plays, and what is not heard.
 
 import { loadConnection } from '../utils-lit.js';
 
@@ -944,24 +953,71 @@ describe("AgHqplayerOutput._renderCard — this box's own HQPlayer", () => {
         expect(html).toContain('This box');
     });
 
-    it('locks the output switch on, and says why', () => {
-        const html = renderToString(makeEl(LOCAL)._renderCard());
-        expect(html).toMatch(/<ag-switch \.checked=true disabled>/);
-        expect(html).not.toContain('@ag-change');
-        expect(html).toContain('HQPlayer is running on this box: the music plays through it until it stops.');
+    /** The card of LOCAL as the core says it, its switch showing what the core says. */
+    function card(connection = {}) {
+        const el = makeEl({ ...LOCAL, ...connection });
+        el._useAsOutput = el._connection.use_as_output;
+        return el;
+    }
+    const OFF = { use_as_output: false };
+
+    it('offers its switch, on, and says where the music plays', () => {
+        const el = card();
+        const html = renderToString(el._renderCard());
+        expect(html).toMatch(/<ag-switch \.checked=true \?disabled=false\s+label="Use as output" @ag-change=/);
+        expect(flatValues(el._renderCard())).toContain(el._toggleOutput);
+        expect(html).toContain('HQPlayer is running on this box: the music plays through it.');
+        expect(html).not.toContain('without sound');
     });
 
-    it('names the instance chosen in Manage, which comes back when it stops', () => {
-        const html = renderToString(makeEl({ ...LOCAL, configured_host: '10.0.4.200' })._renderCard());
+    it('off, says it runs on without a sound, Roon included, and where the music plays', () => {
+        // The ticket's question (audiogravity.site #18): off must not stop HQPlayer, and
+        // whoever plays to it from Roon meanwhile must find out why nothing is heard.
+        const html = renderToString(card(OFF)._renderCard());
+        expect(html).toContain('.checked=false');
+        expect(html).toContain('HQPlayer keeps running without sound: nothing sent to it is heard, Roon included.');
+        expect(html).toContain("The music plays on this box's DAC, or on the network speaker you chose.");
+        expect(html).not.toContain('the music plays through it');
+        expect(html).not.toContain('MPD');
+    });
+
+    it('off, gives no rate: the one it plays to nothing at is no DAC\'s', () => {
+        // Measured on Embedded 6.3.2 (2026-12-28): 384000 once its sound card is taken.
+        const el = card(OFF);
+        el._status = { active_mode: 'PCM', active_rate: 384000 };
+        expect(renderToString(el._renderCard())).toContain('PCM');
+        expect(renderToString(el._renderCard())).not.toContain('384000Hz');
+        el._connection = { ...LOCAL };
+        expect(renderToString(el._renderCard())).toContain('384000Hz');
+    });
+
+    it('off while MPD is stopped, says nothing plays on the DAC and what to do', () => {
+        // The profile that starts HQPlayer Embedded alone stops MPD.
+        const html = renderToString(card({ ...OFF, mpd_stopped: true })._renderCard());
+        expect(html).toContain("MPD is stopped, so nothing plays on this box's DAC: "
+            + 'start MPD in Services, or turn this back on.');
+        expect(html).not.toContain("The music plays on this box's DAC");
+    });
+
+    it.each([true, false])('keeps the switch while it does not answer (on: %s)', (on) => {
+        // The core switches it whether it answers or not: its trial over, it takes no command.
+        const html = renderToString(card({ available: false, use_as_output: on })._renderCard());
+        expect(html).toContain('Use as output');
+        expect(html).toContain('@ag-change');
+    });
+
+    it.each([true, false])('names the instance chosen in Manage, which comes back when it stops (on: %s)', (on) => {
+        const html = renderToString(card({ use_as_output: on, configured_host: '10.0.4.200' })._renderCard());
         // Its own output setting comes back with it: the music goes to it only if
         // that was on — the sentence must not promise more (seen in the real run).
-        expect(html).toContain('The card then returns to HQPlayer at 10.0.4.200:4321, with its own output setting.');
+        expect(html).toContain('When HQPlayer stops here, the card returns to the one at 10.0.4.200:4321, '
+            + 'with its own output setting.');
         expect(html).not.toContain('Disconnect');
     });
 
     it('says nothing of a return when no other instance was chosen', () => {
-        const html = renderToString(makeEl(LOCAL)._renderCard());
-        expect(html).not.toContain('returns to HQPlayer');
+        const html = renderToString(card()._renderCard());
+        expect(html).not.toContain('the card returns');
     });
 
     it('forgets nothing itself, whichever HQPlayer it shows: that is Manage\'s', () => {
@@ -977,8 +1033,237 @@ describe("AgHqplayerOutput._renderCard — this box's own HQPlayer", () => {
         const html = renderToString(makeEl({ available: true, naa_available: true })._renderCard());
         expect(html).toContain('10.0.4.200:4321');
         expect(html).toContain('Use as output');
+        expect(html).toContain('?disabled=false');
         expect(html).not.toContain('This box');
-        expect(html).not.toContain('disabled');
+        expect(html).not.toContain('lib-hqp-note');
+    });
+});
+
+describe("AgHqplayerOutput._toggleOutput — this box's own HQPlayer", () => {
+    // The core takes the DAC from it, or gives it back, without stopping it: 3 to 7 s
+    // measured on Embedded 6.3.2 (2026-12-28), and it may be done and end on an error.
+    beforeEach(() => {
+        vi.clearAllMocks();
+        apiGet.mockResolvedValue(null);
+        loadConnection.mockReset();
+    });
+    afterEach(() => loadConnection.mockReset());
+
+    /** A card showing this box's own, on or off; the core then answers `after`, or nothing. */
+    function el(on, after) {
+        const c = Object.create(AgHqplayerOutput.prototype);
+        Object.assign(c, {
+            _connection: { ...LOCAL, use_as_output: on }, _useAsOutput: on, _switching: false,
+            _applying: false, _status: null, _statusSeq: 0, _watching: true, _onScreen: true,
+            _dspExpanded: false, _volumeDrag: null, diffusion: '',
+        });
+        loadConnection.mockImplementation(async (host) => {
+            if (after) host._connection = { ...LOCAL, ...after };
+        });
+        return c;
+    }
+    const flip = (c, checked) => c._toggleOutput({ detail: { checked } });
+    /** The core's refusal, as the API client gives it. */
+    const refusal = (words) => Object.assign(new Error(words), { status: 503, detail: words });
+
+    /** Flip the switch with the core's answer held back: what the card shows meanwhile. */
+    function flipping(c, checked) {
+        let settle;
+        apiPut.mockReturnValueOnce(new Promise((resolve, reject) => { settle = { resolve, reject }; }));
+        const done = flip(c, checked);
+        return { ...settle, done };
+    }
+
+    it('says "Applying…" and takes nothing else until it is done', async () => {
+        const c = el(true, { use_as_output: false });
+        c._status = { volume_db: -20, volume_min_db: -60, volume_max_db: 0 };
+        c._dspExpanded = true;
+        c._filters = []; c._shapers = []; c._modes = [];
+        const { resolve, done } = flipping(c, false);
+
+        let html = renderToString(c._renderCard());
+        expect(html).toContain('label="Applying…"');
+        // The switch, the volume and the three lists: a change sent now would be undone
+        // by the settings the core puts back.
+        expect(html.match(/\?disabled=true/g)).toHaveLength(5);
+
+        resolve({ use_as_output: false });
+        await done;
+        html = renderToString(c._renderCard());
+        expect(html).not.toContain('Applying…');
+        expect(html).not.toContain('?disabled=true');
+    });
+
+    it('shows the switch as it was put at once, and the note once it is so', async () => {
+        const c = el(true, { use_as_output: false });
+        const { resolve, done } = flipping(c, false);
+        let html = renderToString(c._renderCard());
+        expect(html).toContain('.checked=false');
+        expect(html).toContain('the music plays through it');
+
+        resolve({ use_as_output: false });
+        await done;
+        html = renderToString(c._renderCard());
+        expect(html).toContain('.checked=false');
+        expect(html).toContain('HQPlayer keeps running without sound');
+    });
+
+    it('reads the connection again, the card kept on screen, and the volume', async () => {
+        const c = el(true, { use_as_output: false, mpd_stopped: true });
+        apiPut.mockResolvedValueOnce({ use_as_output: false });
+        apiGet.mockResolvedValue({ volume_db: -23 });
+        await flip(c, false);
+        expect(loadConnection).toHaveBeenCalledTimes(1);
+        expect(loadConnection.mock.calls[0][3]).toEqual({ quiet: true });
+        expect(c._status.volume_db).toBe(-23);
+        expect(renderToString(c._renderCard())).toContain('MPD is stopped');
+        expect(showToast).not.toHaveBeenCalled();
+    });
+
+    it('refused, goes back and says why', async () => {
+        const c = el(false, { use_as_output: false });
+        apiPut.mockRejectedValueOnce(refusal('Roon Bridge is using the DAC. Stop it, then try again.'));
+        await flip(c, true);
+        expect(c._useAsOutput).toBe(false);
+        expect(showToast).toHaveBeenCalledWith('error', 'HQPlayer output unchanged',
+            'Roon Bridge is using the DAC. Stop it, then try again.');
+    });
+
+    it('done but wanting something, stays as it was put and says what', async () => {
+        // Given its DAC back, HQPlayer may not answer, or be louder than it was: the core
+        // answers an error, and it is the output all the same.
+        const c = el(false, { use_as_output: true });
+        const { reject, done } = flipping(c, true);
+        reject(refusal('HQPlayer Embedded has the DAC but does not answer. Restart it from Services.'));
+        const shown = [];
+        loadConnection.mockImplementation(async (host) => {
+            shown.push(host._useAsOutput);   // not flipped back while the core is asked
+            host._connection = { ...LOCAL, use_as_output: true };
+        });
+        await done;
+        expect(shown).toEqual([true]);
+        expect(c._useAsOutput).toBe(true);
+        expect(showToast).toHaveBeenCalledWith('error', 'Check HQPlayer',
+            'HQPlayer Embedded has the DAC but does not answer. Restart it from Services.');
+    });
+
+    it('keeps what the core answered when it cannot be read again', async () => {
+        const c = el(true);                     // the read fails: the card keeps its connection
+        apiPut.mockResolvedValueOnce({ use_as_output: false });
+        await flip(c, false);
+        expect(c._useAsOutput).toBe(false);
+        expect(renderToString(c._renderCard())).toContain('HQPlayer keeps running without sound');
+    });
+
+    it('is not flipped back by a connection read meanwhile', async () => {
+        // Outputs shown again reads it: the core still says what was.
+        const c = el(true, { use_as_output: true });
+        const { resolve, done } = flipping(c, false);
+        await c._loadConnection({ quiet: true });
+        expect(c._useAsOutput).toBe(false);
+        loadConnection.mockImplementation(async (host) => {
+            host._connection = { ...LOCAL, use_as_output: false };
+        });
+        resolve({ use_as_output: false });
+        await done;
+        expect(c._useAsOutput).toBe(false);
+    });
+
+    it('does not follow the service meanwhile: the core may restart it', async () => {
+        const c = el(false, { use_as_output: true });
+        c._localRunning = true;
+        const { resolve, done } = flipping(c, true);
+        const says = (state) => c._handleLocalHqplayerMetrics({ serviceId: 'hqplayerd', metrics: { state } });
+        says('inactive');
+        says('active');
+        expect(loadConnection).not.toHaveBeenCalled();
+        resolve({ use_as_output: true });
+        await done;
+        loadConnection.mockClear();
+        says('active');
+        expect(loadConnection).not.toHaveBeenCalled();   // where it was
+        says('inactive');
+        expect(loadConnection).toHaveBeenCalledTimes(1);  // and followed again
+    });
+
+    it('asks nothing more of an HQPlayer on the network, and follows this box\'s own meanwhile', async () => {
+        const c = el(false);
+        c._connection = { host: '10.0.4.200', port: 4321, local: false, available: true, naa_available: true };
+        c._localRunning = false;
+        const { resolve, done } = flipping(c, true);
+        c._loadConnection = vi.fn();
+        c._handleLocalHqplayerMetrics({ serviceId: 'hqplayerd', metrics: { state: 'active' } });
+        expect(c._loadConnection).toHaveBeenCalledTimes(1);
+        c._loadConnection.mockClear();
+        resolve({ use_as_output: true });
+        await done;
+        expect(c._loadConnection).not.toHaveBeenCalled();
+        expect(apiGet).not.toHaveBeenCalled();
+        expect(c._useAsOutput).toBe(true);
+    });
+
+    // The rest of the wait is the base's (hqplayer-card.test.js).
+    describe('its answer lost with the network, or switched from another device', () => {
+        beforeEach(() => vi.useFakeTimers());
+        afterEach(() => { vi.useRealTimers(); apiGet.mockReset(); });
+
+        /** What the core says of the switch, then of HQPlayer once it is over. */
+        function coreSays(...switching) {
+            apiGet.mockImplementation(async (path) => (path === '/hqplayer/status'
+                ? { volume_db: -23, volume_min_db: -60, volume_max_db: 0 }
+                : { switching: switching.length > 1 ? switching.shift() : switching[0] }));
+        }
+
+        it('keeps saying "Applying…" until the core is done, then shows what it did', async () => {
+            const c = el(true, { use_as_output: false });
+            coreSays(true, false);
+            apiPut.mockRejectedValueOnce(asNetworkError(new TypeError('Load failed')));
+            const done = flip(c, false);
+            await vi.advanceTimersByTimeAsync(500);
+            expect(renderToString(c._renderCard())).toContain('label="Applying…"');
+            expect(loadConnection).not.toHaveBeenCalled();
+            await vi.advanceTimersByTimeAsync(600);
+            await done;
+            const html = renderToString(c._renderCard());
+            expect(html).not.toContain('Applying…');
+            expect(html).toContain('HQPlayer keeps running without sound');
+            expect(html).toContain('-23.0 dB');
+            expect(showToast).not.toHaveBeenCalled();
+        });
+
+        it('opened while the core switches it: says so, takes nothing, then how it ended', async () => {
+            const c = el(true, { use_as_output: true, switching: true });
+            c._watching = false;
+            c._onScreen = false;
+            coreSays(true, false);
+            await c._loadConnection();
+            let html = renderToString(c._renderCard());
+            expect(html).toContain('label="Applying…"');
+            expect(html).toMatch(/<ag-switch \.checked=true \?disabled=true/);
+
+            loadConnection.mockImplementation(async (host) => {
+                host._connection = { ...LOCAL, use_as_output: false, switching: false };
+            });
+            await vi.advanceTimersByTimeAsync(1100);
+            html = renderToString(c._renderCard());
+            expect(html).not.toContain('Applying…');
+            expect(html).toMatch(/<ag-switch \.checked=false \?disabled=false/);
+            expect(c._status.volume_db).toBe(-23);
+        });
+
+        it('follows a second switch, begun elsewhere as its own ended', async () => {
+            const c = el(true, { use_as_output: true, switching: true });
+            coreSays(true, false);
+            apiPut.mockResolvedValueOnce({ use_as_output: false });
+            await flip(c, false);
+            expect(c._switching).toBe(true);
+            loadConnection.mockImplementation(async (host) => {
+                host._connection = { ...LOCAL, use_as_output: true, switching: false };
+            });
+            await vi.advanceTimersByTimeAsync(1100);
+            expect(c._switching).toBe(false);
+            expect(c._useAsOutput).toBe(true);
+        });
     });
 });
 

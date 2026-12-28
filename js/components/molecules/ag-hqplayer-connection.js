@@ -16,8 +16,8 @@
  * - **One on the network chosen**: its name and address, and Forget
  *   (DELETE /hqplayer/connection — the core stops it first: its NAA holds the box's
  *   sound card until then).
- * - **This box's own running** (HQPlayer Embedded, `connection.local`): the core plays
- *   through it whatever is chosen, so it is shown as "This box", with its settings page.
+ * - **This box's own running** (HQPlayer Embedded, `connection.local`): the core talks to
+ *   it whatever is chosen, so it is shown as "This box", with its settings page.
  *   An instance chosen before is named, since the core returns to it when this box's own
  *   stops, and can be forgotten.
  *
@@ -125,7 +125,7 @@ class AgHqplayerConnection extends HqplayerCard {
         try {
             const remaining = await apiDelete('/hqplayer/connection');
             // What forgetting the chosen instance leaves: this box's own HQPlayer,
-            // while it runs, is still the one the core plays through.
+            // while it runs, is still the one the core talks to.
             this._connection = remaining?.local ? remaining : null;
             this._discovered = null;
             this._announceConnectionChange();
@@ -218,8 +218,8 @@ class AgHqplayerConnection extends HqplayerCard {
         const chosen = this._connection.configured_host
             ? `${this._connection.configured_host}:${this._connection.configured_port}` : null;
         const web = this._webInterfaceUrl();
-        // This box's own is not forgotten: it is used while it runs. What it hides — an
-        // instance chosen before, which comes back when it stops — is.
+        // This box's own is not forgotten: it is the one shown while it runs. What it
+        // hides — an instance chosen before, which comes back when it stops — is.
         const forgettable = !local || !!chosen;
 
         return html`
@@ -238,7 +238,7 @@ class AgHqplayerConnection extends HqplayerCard {
 
                 ${local && chosen ? html`
                     <p class="lib-hqp-note">
-                        Used while it runs. When it stops, HQPlayer at ${chosen} is used again.
+                        While it runs, it takes the place of HQPlayer at ${chosen}, which comes back when it stops.
                     </p>
                 ` : nothing}
 

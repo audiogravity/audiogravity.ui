@@ -15,15 +15,18 @@
  *
  * Self-contained: fetches its own state from the /hqplayer/* endpoints.
  * The parent organism only needs to render `<ag-hqplayer-output>`. What it shares
- * with Manage's card — reading the connection, following this box's own HQPlayer,
- * naming an instance — is their base class's (hqplayer-card.js).
+ * with the other HQPlayer cards — reading the connection, following this box's own
+ * HQPlayer, naming an instance, switching it as the output — is their base class's
+ * (hqplayer-card.js).
  *
- * While this box's own HQPlayer runs (HQPlayer Embedded, `connection.local`),
- * the core plays through it whatever the card says: the card shows it as
- * "This box", with its output switch locked on, and names the instance chosen
- * in Manage, which the core returns to when it stops — with that instance's own
- * "use as output" setting, so the music goes to it only if that was on. The card
- * follows it starting and stopping from the service-state events.
+ * While this box's own HQPlayer runs (HQPlayer Embedded, `connection.local`), it is
+ * the one the card shows, as "This box", with an output setting of its own: on until it
+ * is switched off, and it runs on either way. Off, the core takes the DAC from it, so
+ * nothing sent to it is heard, and the box's own player uses that DAC: the card says so
+ * under the switch, and says when MPD is stopped, as nothing plays on the DAC then. It
+ * also names the instance chosen in Manage, which the core returns to when it stops —
+ * with that instance's own setting, so the music goes to it only if that was on. The
+ * card follows it starting and stopping from the service-state events.
  *
  * Until an output is chosen for it in the Config tab (`connection.no_output`),
  * the box's own HQPlayer plays to nothing — as its package installs it — and the
@@ -32,7 +35,9 @@
  *
  * Its word follows the library's rule — one only when something happens or something
  * stands in the way: "Playing" or "Paused" while HQPlayer has something in the player
- * (`diffusion`), "Applying…" while a setting goes to it, "No output", "NAA offline" or
+ * (`diffusion`), "Applying…" while a setting goes to it — some seconds for the switch of
+ * this box's own, whose settings are put back after, from another device too —, "No
+ * output", "NAA offline" or
  * "Unreachable" when it cannot play; nothing when it is joined and idle. It said
  * "Connected" then, playing or not. The three that stand in the way are a steady
  * orange, as "Unreachable" everywhere: something blocks the sound. "No output" and
@@ -51,7 +56,6 @@
 
 import { html, nothing } from 'lit';
 import { apiGet, apiPut, apiDelete } from '../../api.js';
-import { showToast } from '../../ui-helpers.js';
 import { iconSliders, iconChevronDown } from '../../ag-icons.js';
 import { AgTimerManager } from '../../timer.js';
 import { HqplayerCard } from './hqplayer-card.js';
@@ -169,7 +173,7 @@ class AgHqplayerOutput extends HqplayerCard {
      * previous read has not answered, so a slow HQPlayer is never asked twice.
      */
     async _followStatus() {
-        if (this._applying || this._volumeDrag !== null || this._following) return;
+        if (this._applying || this._switching || this._volumeDrag !== null || this._following) return;
         this._following = true;
         try {
             await this._loadStatus();
@@ -208,9 +212,16 @@ class AgHqplayerOutput extends HqplayerCard {
         // did when the card still had its own Disconnect.
         if (!this._connection?.host) this._dspExpanded = false;
         // The "use as output" choice is server-side: adopt whatever it says, so
-        // every client shows the same state (it used to be per-browser).
-        this._useAsOutput = !!this._connection?.use_as_output;
+        // every client shows the same state (it used to be per-browser). Not while it
+        // is being changed: once it is, the base calls this again.
+        if (!this._switching) this._useAsOutput = !!this._connection?.use_as_output;
+        this._followSwitch();
         this._syncVolumeWatch();
+    }
+
+    /** @override And the volume: the core puts it back after a switch. */
+    _readAgain() {
+        return Promise.all([super._readAgain(), this._loadStatus()]);
     }
 
     /**
@@ -375,48 +386,17 @@ class AgHqplayerOutput extends HqplayerCard {
         this._applying = false;
     }
 
-    /** Toggle HQPlayer as the destination for library playback. */
+    /**
+     * Toggle HQPlayer as the destination for library playback: shown as it was put at
+     * once, then as the core says it is (_switchOutput).
+     */
     async _toggleOutput(e) {
         // One write at a time: two quick flips used to race, and the SLOWER
         // response won, leaving the switch showing the opposite of the stored
         // setting until the next connection reload.
         if (this._switching) return;
-        this._switching = true;
-        try {
-            await this._setUseAsOutput(e.detail.checked);
-        } finally {
-            this._switching = false;
-        }
-    }
-
-    /**
-     * Persist the "use as output" choice on the backend.
-     *
-     * The setting is server-side so every client agrees on where the music
-     * should go — it used to live in this browser's localStorage, which let a
-     * phone and a laptop disagree. The backend also releases the local sound
-     * card when disabling: its NAA holds the exclusive device for as long as a
-     * track is loaded (even paused), so without that release local playback
-     * would fail with `Device or resource busy`.
-     *
-     * Optimistic, then reconciled with the server's answer.
-     * @param {boolean} enabled - Route library playback through HQPlayer.
-     */
-    async _setUseAsOutput(enabled) {
-        this._useAsOutput = enabled;
-        try {
-            // The response carries ONLY the flag: overwriting _connection from
-            // another endpoint's payload used to drop naa_available, which made
-            // the NAA-offline guard below fire and switch the toggle straight
-            // back off.
-            const state = await apiPut('/hqplayer/use-as-output', { enabled });
-            this._useAsOutput = !!state?.use_as_output;
-        } catch (e) {
-            console.warn('[hqp] could not change the HQPlayer output setting:', e);
-            this._useAsOutput = !enabled;   // revert — the server refused
-            showToast('error', 'HQPlayer output unchanged',
-                      e?.message || 'The core refused the change.');
-        }
+        this._useAsOutput = e.detail.checked;
+        await this._switchOutput(e.detail.checked);
     }
 
     // The NAA-offline guard that used to live here (an updated() hook clearing
@@ -485,8 +465,9 @@ class AgHqplayerOutput extends HqplayerCard {
         // This box's own HQPlayer plays straight to the DAC: no NAA to wait for —
         // once it has a DAC to play to.
         const fullyConnected = available && (local ? !noOutput : naaAvailable);
-        const chosen = this._connection.configured_host
-            ? `${this._connection.configured_host}:${this._connection.configured_port}` : null;
+        // Switched off, this box's own gives the rate it plays to nothing at (384 kHz on
+        // Embedded 6.3.2), which no DAC gets: not shown.
+        const rate = local && !this._connection.use_as_output ? null : this._status?.active_rate;
 
         return html`
             <div class="lib-hqp-card ${fullyConnected ? 'connected' : ''}">
@@ -499,10 +480,10 @@ class AgHqplayerOutput extends HqplayerCard {
                         <div class="lib-hqp-desc">
                             ${local ? 'This box' : `${this._connection.host}:${this._connection.port}`}
                             ${this._status?.active_mode ? ` · ${this._status.active_mode}` : ''}
-                            ${this._status?.active_rate ? ` · ${this._formatRate(this._status.active_rate)}` : ''}
+                            ${rate ? ` · ${this._formatRate(rate)}` : ''}
                         </div>
                     </div>
-                    ${this._applying
+                    ${this._applying || this._switching
                         ? html`<ag-status-indicator state="pending" label="Applying…"></ag-status-indicator>`
                         : fullyConnected
                             ? this._renderDiffusion()
@@ -520,7 +501,8 @@ class AgHqplayerOutput extends HqplayerCard {
                   the only control able to turn it off is hidden. Nothing else
                   turns it off on their behalf — a view must not mutate shared
                   state, see the note above _toggleDsp.
-                  Still hidden when OFF and unreachable: nothing to act on.
+                  Still hidden when OFF and unreachable: nothing to act on. Always
+                  there for this box's own: the core switches it whether it answers or not.
                 -->
                 ${this._connection.pairing_ok === false ? html`
                     <div class="lib-hqp-pairing" role="status">
@@ -541,21 +523,14 @@ class AgHqplayerOutput extends HqplayerCard {
                     </div>
                 ` : nothing}
 
-                ${local ? html`
+                ${local || fullyConnected || this._useAsOutput ? html`
                     <div class="lib-hqp-output-toggle">
                         <span class="lib-hqp-output-label">Use as output</span>
-                        <ag-switch .checked=${true} disabled></ag-switch>
-                    </div>
-                    <p class="lib-hqp-note">
-                        HQPlayer is running on this box: the music plays through it until it stops.
-                        ${chosen ? `The card then returns to HQPlayer at ${chosen}, with its own output setting.` : ''}
-                    </p>
-                ` : fullyConnected || this._useAsOutput ? html`
-                    <div class="lib-hqp-output-toggle">
-                        <span class="lib-hqp-output-label">Use as output</span>
-                        <ag-switch .checked=${this._useAsOutput} @ag-change=${this._toggleOutput}></ag-switch>
+                        <ag-switch .checked=${this._useAsOutput} ?disabled=${this._switching}
+                                   label="Use as output" @ag-change=${this._toggleOutput}></ag-switch>
                     </div>
                 ` : nothing}
+                ${local ? this._renderLocalNote() : nothing}
 
                 ${available ? this._renderVolume() : nothing}
 
@@ -574,6 +549,31 @@ class AgHqplayerOutput extends HqplayerCard {
 
                 ${this._dspExpanded && available ? this._renderDsp() : nothing}
             </div>
+        `;
+    }
+
+    /**
+     * What "Use as output" does for this box's own HQPlayer, under its switch: where the
+     * music plays, what is not heard, and the instance the card returns to.
+     *
+     * As the core last said, not as the switch was just put: it changes with the output.
+     * @returns {import('lit').TemplateResult}
+     */
+    _renderLocalNote() {
+        const { use_as_output: on, mpd_stopped: mpdStopped,
+                configured_host: host, configured_port: port } = this._connection;
+        const elsewhere = mpdStopped
+            ? "MPD is stopped, so nothing plays on this box's DAC: start MPD in Services, or turn this back on."
+            : "The music plays on this box's DAC, or on the network speaker you chose.";
+        return html`
+            <p class="lib-hqp-note">
+                ${on
+                    ? 'HQPlayer is running on this box: the music plays through it.'
+                    : `HQPlayer keeps running without sound: nothing sent to it is heard, Roon included. ${elsewhere}`}
+                ${host
+                    ? `When HQPlayer stops here, the card returns to the one at ${host}:${port}, with its own output setting.`
+                    : ''}
+            </p>
         `;
     }
 
@@ -608,6 +608,7 @@ class AgHqplayerOutput extends HqplayerCard {
                            .value=${db.toFixed(1)}
                            aria-label="HQPlayer volume"
                            aria-valuetext=${shown}
+                           ?disabled=${this._switching}
                            @input=${this._dragVolume}
                            @pointerup=${this._endDrag}
                            @pointercancel=${this._endDrag}
@@ -633,6 +634,7 @@ class AgHqplayerOutput extends HqplayerCard {
                     <label class="lib-hqp-label">Filter</label>
                     <select class="lib-hqp-select"
                             .value=${String(filterIdx ?? '')}
+                            ?disabled=${this._switching}
                             @change=${this._setFilter}>
                         ${this._filters.map(f => html`
                             <option value=${f.value} ?selected=${f.value === filterIdx}>${f.name}</option>
@@ -643,6 +645,7 @@ class AgHqplayerOutput extends HqplayerCard {
                     <label class="lib-hqp-label">Shaper</label>
                     <select class="lib-hqp-select"
                             .value=${String(shaperIdx ?? '')}
+                            ?disabled=${this._switching}
                             @change=${this._setShaper}>
                         ${this._shapers.map(s => html`
                             <option value=${s.value} ?selected=${s.value === shaperIdx}>${s.name}</option>
@@ -653,6 +656,7 @@ class AgHqplayerOutput extends HqplayerCard {
                     <label class="lib-hqp-label">Mode</label>
                     <select class="lib-hqp-select"
                             .value=${String(modeIdx ?? '')}
+                            ?disabled=${this._switching}
                             @change=${this._setMode}>
                         ${this._modes.map(m => html`
                             <option value=${m.value} ?selected=${m.value === modeIdx}>${m.name}</option>
