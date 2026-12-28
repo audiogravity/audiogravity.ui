@@ -24,7 +24,7 @@ const tagsOf = (view) => view.CARDS.split(',').map(t => t.trim());
 
 describe.each([
     ['Manage', AgLibraryManage, 8],
-    ['the Outputs tab', AgLibraryOutputs, 4],
+    ['the Outputs tab', AgLibraryOutputs, 5],
 ])('%s — each card it asks to read again can be asked', (_name, View, count) => {
     it(`names its ${count} cards that read the core`, () => {
         expect(tagsOf(View)).toHaveLength(count);

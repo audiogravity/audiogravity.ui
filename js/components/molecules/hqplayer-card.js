@@ -6,9 +6,14 @@
  * the page of this box's own).
  *
  * Both read the connection (GET /hqplayer/connection), both follow this box's own
- * HQPlayer as it starts and stops — while it runs the core plays through it, and when it
+ * HQPlayer as it starts and stops — while it runs the core talks to that one, and when it
  * stops the core returns to the instance chosen in Manage — and each reads the connection
  * again when the other changed it. They name an instance the same way.
+ *
+ * The Outputs tab's also makes HQPlayer the output, or no longer — and, on a box without
+ * Pro, the card of an HQPlayer left switched off there (ag-hqplayer-left-off). This box's
+ * own takes the core some seconds: both wait for it the same way, whether the answer was
+ * lost with the network or another device asked for it (`_switchOutput`, `_followSwitch`).
  *
  * A base class, not a component, as network-speaker-card.js: each card extends it and
  * keeps what is its own. Taken out of ag-hqplayer-output.js as it was when Manage got its
@@ -16,7 +21,9 @@
  */
 
 import { LitElement } from 'lit';
-import { apiGet } from '../../api.js';
+import { apiGet, apiPut } from '../../api.js';
+import { connectionMessage, isGatewayError, isNetworkError } from '../../net-errors.js';
+import { showToast } from '../../ui-helpers.js';
 import { loadConnection } from '../utils-lit.js';
 
 /**
@@ -27,15 +34,32 @@ export const HQPLAYER_CONNECTION_CHANGED = 'hqplayer-connection-changed';
 
 export class HqplayerCard extends LitElement {
 
+    /**
+     * Where the card reads the connection.
+     * @type {string}
+     */
+    static CONNECTION = '/hqplayer/connection';
+
+    /**
+     * How often, and for how long at most, a card asks whether the core is done switching
+     * this box's own HQPlayer: 3 to 7 s measured on Embedded 6.3.2 (2026-12-28), some 40
+     * when the core has to restart it.
+     * @type {number}
+     */
+    static SWITCH_POLL_MS = 1000;
+    static SWITCH_WAIT_MS = 60_000;
+
     static properties = {
         _connection: { state: true },
         _loading:    { state: true },
+        _switching:  { state: true },
     };
 
     constructor() {
         super();
         this._connection = null;
         this._loading    = true;
+        this._switching  = false;   // HQPlayer is being made the output, or no longer
     }
 
     /** @override Light DOM — inherits global CSS. */
@@ -63,7 +87,7 @@ export class HqplayerCard extends LitElement {
     /**
      * Reload the connection when this box's own HQPlayer starts or stops.
      *
-     * While it runs the core plays through it, and when it stops the core
+     * While it runs the core talks to that one, and when it stops the core
      * returns to the instance chosen in Manage — so either change moves what
      * the card must show. Only a CHANGE reloads, judged against where the card
      * last knew it stood: first what it loaded (see _loadConnection), then each
@@ -71,10 +95,15 @@ export class HqplayerCard extends LitElement {
      * between the load and the first of them, taken for the starting point,
      * left the card on the other instance (measured on the dev box, 2026-09-22).
      * A state that stays put must not turn every tick into a request.
+     *
+     * Not while it is switched as the output: the core restarts it when it no longer
+     * answers, and the card would show another meanwhile. The switch reads the connection
+     * at its end, and the next event tells where the service stands.
      * @param {{ serviceId: string, metrics: { state: string } }} param
      */
     _handleLocalHqplayerMetrics({ serviceId, metrics }) {
         if (serviceId !== 'hqplayerd') return;
+        if (this._switching && this._connection?.local) return;
         const running = metrics?.state === 'active';
         const changed = this._localRunning !== undefined && running !== this._localRunning;
         this._localRunning = running;
@@ -87,7 +116,7 @@ export class HqplayerCard extends LitElement {
      */
     async _loadConnection(options) {
         const shown = this._instanceKey();
-        await loadConnection(this, () => apiGet('/hqplayer/connection'), 'hqplayer', options);
+        await loadConnection(this, () => apiGet(this.constructor.CONNECTION), 'hqplayer', options);
         // Where the box's own HQPlayer stands, from the first answer only. Seeded
         // on every load, a core that does not see it running while its unit runs
         // (no declaration) would have the next event reload again, for ever.
@@ -116,6 +145,120 @@ export class HqplayerCard extends LitElement {
      * @param {string|null} shown - The instance the card showed before (_instanceKey).
      */
     _connectionLoaded(shown) {}
+
+    // ── HQPlayer as the output ─────────────────────────────────────────────
+
+    /**
+     * Make HQPlayer the output, or no longer, and show how it ended.
+     *
+     * The setting is server-side so every client agrees on where the music should go — it
+     * used to live in this browser's localStorage, which let a phone and a laptop disagree.
+     * The backend also releases the local sound card when disabling: its NAA holds the
+     * exclusive device for as long as a track is loaded (even paused), so without that
+     * release local playback would fail with `Device or resource busy`.
+     *
+     * For this box's own HQPlayer the connection is read again: MPD may be stopped, and a
+     * change that failed may be done all the same — the DAC given back to an HQPlayer that
+     * then does not answer, or that is louder than it was. And when the answer was lost with
+     * the network, the core has gone on by itself: what it did is known once it is done.
+     *
+     * One at a time: the caller asks for none while `_switching`.
+     *
+     * @param {boolean} enabled - Route library playback through HQPlayer.
+     * @returns {Promise<boolean>} Whether it is so, and nothing had to be said about it.
+     */
+    async _switchOutput(enabled) {
+        let failure = null;
+        let lost = false;           // the core's answer, with the network
+        let known = true;           // how it ended
+        let settled = !enabled;     // what it was, if the core refuses
+        this._switching = true;
+        try {
+            try {
+                const state = await apiPut('/hqplayer/use-as-output', { enabled });
+                settled = !!state?.use_as_output;
+            } catch (e) {
+                console.warn('[hqplayer] could not change the output setting:', e);
+                failure = e;
+                lost = isNetworkError(e) || isGatewayError(e);
+                if (lost) known = !!this._connection?.local && await this._switchOver();
+            }
+            if (this._connection) {
+                // The response carries ONLY the flag: overwriting _connection from
+                // another endpoint's payload used to drop naa_available, which made
+                // the NAA-offline guard fire and switch the toggle straight back off.
+                this._connection = { ...this._connection, use_as_output: settled };
+            }
+            if (this._connection?.local) {
+                await this._readAgain();
+                settled = !!this._connection?.use_as_output;
+            }
+        } finally {
+            this._switching = false;
+        }
+        const done = settled === enabled;
+        const well = done && (!failure || lost);
+        if (failure && !well) {
+            if (!known) {
+                showToast('error', 'No answer from the box', connectionMessage(window.location.hostname));
+            } else {
+                showToast('error', done ? 'Check HQPlayer' : 'HQPlayer output unchanged',
+                          lost ? 'The connection to the box was lost. Try again.'
+                              : failure.detail || 'The core refused the change.');
+            }
+        }
+        this._connectionLoaded(this._instanceKey());
+        return well;
+    }
+
+    /**
+     * Follow the core switching this box's own HQPlayer, when the connection just read says
+     * it is: another device asked for it, or this one before it was opened again. The card
+     * is `_switching` until it is over, then reads how it ended.
+     */
+    async _followSwitch() {
+        if (this._switching || !this._connection?.switching || this.isConnected === false) return;
+        this._switching = true;
+        try {
+            while (this._connection?.switching && this.isConnected !== false) {
+                await this._switchOver();
+                // Only the core says it again: one that does not answer is not asked for ever.
+                this._connection = { ...this._connection, switching: false };
+                await this._readAgain();
+            }
+        } finally {
+            this._switching = false;
+        }
+        this._connectionLoaded(this._instanceKey());
+    }
+
+    /**
+     * Wait for the core to be done switching this box's own HQPlayer.
+     * @returns {Promise<boolean>} True once it says so; false when it did not say, or when
+     *   the card has left the page.
+     */
+    async _switchOver() {
+        const until = Date.now() + HqplayerCard.SWITCH_WAIT_MS;
+        while (this.isConnected !== false && Date.now() < until) {
+            try {
+                const state = await apiGet('/hqplayer/use-as-output', false);
+                if (!state?.switching) return true;
+            } catch (e) {
+                console.debug('[hqplayer] not told whether the switch is over:', e.message);
+            }
+            await new Promise(next => setTimeout(next, HqplayerCard.SWITCH_POLL_MS));
+        }
+        return false;
+    }
+
+    /**
+     * Read all the card shows again, the card kept on screen, once HQPlayer was switched:
+     * its connection, and what a card adds to it.
+     * @returns {Promise<unknown>}
+     */
+    _readAgain() {
+        return this._loadConnection({ quiet: true });
+    }
 
     /**
      * Tell the other card the connection changed: it reads it again. And the page, whose

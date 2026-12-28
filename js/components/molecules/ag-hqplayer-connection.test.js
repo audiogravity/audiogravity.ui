@@ -238,18 +238,20 @@ describe('AgHqplayerConnection render', () => {
         expect(out).not.toContain('Scan network');
     });
 
-    it("this box's own: shown as this box, and not forgotten — it is used while it runs", () => {
+    it("this box's own: shown as this box, and not forgotten — it is the one while it runs", () => {
         const out = str(makeEl({ _connection: LOCAL }).render());
         expect(out).toContain('HQPlayer Embedded 5.16.2');
         expect(out).toContain('This box');
         expect(out).not.toContain('127.0.0.1');
         expect(out).not.toContain('Forget');
-        expect(out).not.toContain('is used again');
+        expect(out).not.toContain('comes back');
     });
 
     it("this box's own hiding another: names it, and offers to forget that one", () => {
         const out = str(makeEl({ _connection: { ...LOCAL, configured_host: '10.0.4.200' } }).render());
-        expect(out).toContain('Used while it runs. When it stops, HQPlayer at 10.0.4.200:4321 is used again.');
+        // True whether this box's own is the output or was switched off in Outputs.
+        expect(out).toContain('While it runs, it takes the place of HQPlayer at 10.0.4.200:4321, '
+            + 'which comes back when it stops.');
         // With the address in the label, the button left the card on a phone
         // (measured 2026-09-27: a 420 px row in a 270-380 px card, 320-430 px wide).
         expect(out).toMatch(/>\s*Forget\s*<\/button>/);

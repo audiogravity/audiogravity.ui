@@ -1012,8 +1012,8 @@ export const RECIPES = {
         },
     },
     'hqplayer-embedded-card': {
-        // The same card while HQPlayer Embedded runs on the box: This box, Use as output on
-        // and locked, the HQPlayer chosen before named for when it stops. Staged.
+        // The same card while HQPlayer Embedded runs on the box: This box, Use as output on,
+        // the HQPlayer chosen before named for when it stops. Staged.
         tab: 'library', height: 2600,
         stage: (page) => stageHqplayer(page, HQPLAYER_EMBEDDED, HQPLAYER_EMBEDDED_STATUS),
         async run(page) {

@@ -102,8 +102,8 @@ const LOCAL = {
 };
 
 /**
- * HQPlayer Embedded runs on this box: the core plays through it whatever is chosen, so
- * it reads "This box", with its settings page. Nothing to forget: it is used while it
+ * HQPlayer Embedded runs on this box: the core talks to it whatever is chosen, so it
+ * reads "This box", with its settings page. Nothing to forget: it is the one while it
  * runs.
  */
 export const LocalInstance = () => seeded(LOCAL);

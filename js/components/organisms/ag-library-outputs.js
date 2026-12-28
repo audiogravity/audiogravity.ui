@@ -50,6 +50,7 @@
  * @dependency ag-pro-lock-card - HQPlayer, or Roon's zones, on a Starter box
  * @dependency ag-roon-zone-list - Roon's zones
  * @dependency ag-hqplayer-output - HQPlayer as the output, and its settings
+ * @dependency ag-hqplayer-left-off - This box's own HQPlayer, left switched off without Pro
  * @dependency ag-upnp-renderer-card, ag-cast-renderer-card, ag-airplay-renderer-card - The network speakers
  */
 import { LitElement, html, nothing } from 'lit';
@@ -75,6 +76,7 @@ import '../atoms/ag-pro-lock.js';
 import '../molecules/ag-pro-lock-card.js';
 import '../molecules/ag-roon-zone-list.js';
 import '../molecules/ag-hqplayer-output.js';
+import '../molecules/ag-hqplayer-left-off.js';
 import '../molecules/ag-upnp-renderer-card.js';
 import '../molecules/ag-cast-renderer-card.js';
 import '../molecules/ag-airplay-renderer-card.js';
@@ -140,7 +142,7 @@ export class AgLibraryOutputs extends LitElement {
      * themselves; a padlock card reads nothing.
      * @type {string}
      */
-    static CARDS = 'ag-hqplayer-output, '
+    static CARDS = 'ag-hqplayer-output, ag-hqplayer-left-off, '
         + 'ag-upnp-renderer-card, ag-cast-renderer-card, ag-airplay-renderer-card';
 
     static properties = {
@@ -372,7 +374,9 @@ export class AgLibraryOutputs extends LitElement {
 
     /**
      * HQPlayer: Pro, as the output and for its settings. Its padlock on Starter — the card
-     * is not mounted, so nothing asks the core for it — and the card with Pro.
+     * is not mounted, so nothing asks the core for what it would refuse — and the card with
+     * Pro. Under the padlock, this box's own HQPlayer when it was left switched off: turning
+     * it back on is all the core allows of it without Pro.
      *
      * @returns {import('lit').TemplateResult|typeof nothing}
      */
@@ -387,6 +391,7 @@ export class AgLibraryOutputs extends LitElement {
                     </div>
                     <ag-pro-lock-card name="HQPlayer" description="Upsampling, filters and DSD conversion"
                         .icon=${'./pics/hqplayer.webp'}></ag-pro-lock-card>
+                    <ag-hqplayer-left-off></ag-hqplayer-left-off>
                 </div>
             `;
         }
