@@ -619,6 +619,28 @@ describe('hiResLabel', () => {
     });
 });
 
+import { playKey } from './player-utils.js';
+
+describe('playKey', () => {
+    const ROON = { source_id: 'src_mono-sgen', zone_id: 'z-salon', playback_status: 'Playing' };
+
+    it('is the source, and the zone Roon plays in', () => {
+        expect(playKey({ source_id: 'src_mpd', playback_status: 'Playing' })).toBe('src_mpd');
+        expect(playKey(ROON)).not.toBe(playKey({ ...ROON, zone_id: 'z-bureau' }));
+    });
+
+    it('is the same from one track to the next, and through a pause', () => {
+        expect(playKey({ ...ROON, title: 'Coco Câline', playback_status: 'Paused' })).toBe(playKey(ROON));
+    });
+
+    it('is null while nothing is in the player', () => {
+        for (const state of [null, undefined, {}, { ...ROON, playback_status: 'Stopped' },
+            { ...ROON, playback_status: null }, { playback_status: 'Playing' }]) {
+            expect(playKey(state)).toBeNull();
+        }
+    });
+});
+
 import { resolutionLabel } from './player-utils.js';
 
 describe('resolutionLabel', () => {

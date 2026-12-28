@@ -3,7 +3,7 @@ import { apiGet, apiPost } from '../../api.js';
 import { subscribePlayerState, getOfflinePlayerSnapshot } from '../../library-store.js';
 import { coverUrl, pickPrimaryCoverToken } from '../utils-lit.js';
 import { originBadgeName } from '../library-constants.js';
-import { extractDominantColor, inTransition, showsVolumeControl, showsDsdLock, shownOutput, applyVolumeGuard, playPauseIntent, isLiveStream, isNetworkSpeakerOutput } from '../../player-utils.js';
+import { extractDominantColor, inTransition, showsVolumeControl, showsDsdLock, shownOutput, applyVolumeGuard, playPauseIntent, playKey, isLiveStream, isNetworkSpeakerOutput } from '../../player-utils.js';
 import { iconChevronUp, iconMusicNote, iconSkipBack, iconUpNext, iconPause, iconPlay } from '../../ag-icons.js';
 import '../molecules/ag-progress-bar.js';
 import '../atoms/ag-connector-badge.js';
@@ -91,6 +91,8 @@ export class AgNowPlaying extends LitElement {
         this._resizeObserver = null;
         /** @type {Set<string>} Tokens for which the dominant-color extraction has been run. */
         this._extractedColors = new Set();
+        /** @type {Set<string>} What named a format since the page is open (playKey): its line stays. */
+        this._formatNamed = new Set();
         this._brokenCovers = new Set();
         // Touch state — dismiss / switch gestures
         this._touchStartX = 0;
@@ -272,6 +274,7 @@ export class AgNowPlaying extends LitElement {
         }
 
         for (const item of items) {
+            if (item.source_format) this._formatNamed.add(playKey(item));
             const token = pickPrimaryCoverToken(item, { preferStation: true });
             if (!token || this._extractedColors.has(token)) continue;
             this._extractedColors.add(token);
@@ -761,8 +764,13 @@ export class AgNowPlaying extends LitElement {
                             .artist=${item.artist ?? ''}
                         ></ag-track-meta>
                     </div>
-                    ${item.source_format ? html`<span class="np-format">${item.source_format}<ag-dsd-delivery
-                        .delivery=${item.dsd_delivery ?? null}></ag-dsd-delivery></span>` : nothing}
+                    <!-- What named a format keeps its line, blank while the next one is unknown:
+                         Roon's comes a few seconds into each track, and the title above it
+                         moved by 8px at every one of them (measured in Chromium, 2026-12-27). -->
+                    ${item.source_format || this._formatNamed.has(playKey(item))
+                        ? html`<span class="np-format">${item.source_format || html`&nbsp;`}<ag-dsd-delivery
+                            .delivery=${item.dsd_delivery ?? null}></ag-dsd-delivery></span>`
+                        : nothing}
                 </div>
 
                 <!-- Transport controls, on every width. Previous / Next are greyed when

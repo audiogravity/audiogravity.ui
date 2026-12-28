@@ -1279,9 +1279,8 @@ export class AgAudioPipeline extends LitElement {
                     ${services.map(svc => {
                         const np = snp[svc.id];
                         const dotFill = svc.status === 'active' ? (svc.flow_color || 'var(--color-success)') : 'var(--text-tertiary)';
-                        // BACKLOG: 44.1 kHz reads "44kHz" here — audiogravity.ops/BACKLOG.md,
-                        // "Le pipeline écrit une résolution de trois façons".
-                        const fmtInfo = np ? (np.format || (np.sample_bits && np.sample_rate ? `${np.sample_bits}bit/${(np.sample_rate/1000).toFixed(0)}kHz` : null)) : null;
+                        const fmtInfo = np && (np.source_format || np.format
+                            || resolutionLabel(np.sample_bits, np.sample_rate));
                         return html`
                             <div class="ndp-svc-item">
                                 <div class="ndp-svc-header">

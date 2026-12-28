@@ -556,10 +556,13 @@ describe('a card writes the format MPD plays', () => {
             .toBe('PCM | 16bit | 44.1kHz');
     });
 
-    it('writes it from the streamer block when the core composed none', () => {
+    it.each([
+        [24, 96000, 'FLAC | 24bit | 96kHz'],
+        [16, 44100, 'FLAC | 16bit | 44.1kHz'],
+        [undefined, 44100, 'FLAC'],
+    ])('writes it from the streamer block when the core composed none: %s bits, %s Hz', (bits, rate, line) => {
         expect(formatOf({ sourceFormat: undefined,
-                          np: { format: 'FLAC', sample_bits: 24, sample_rate: 96000 } }))
-            .toBe('FLAC | 24bit | 96kHz');
+                          np: { format: 'FLAC', sample_bits: bits, sample_rate: rate } })).toBe(line);
     });
 });
 
@@ -582,9 +585,10 @@ describe("a card writes the format Roon plays, the player's line", () => {
 
     const roon = (metadata) => ({ id: 'src_mono-sgen', name: 'Roon', metadata });
 
-    it('writes the rate alone, as the player does: Roon names no codec nor depth', () => {
-        expect(formatOf(roon({ service_id: 'mono-sgen', source_format: '44.1kHz' }))).toBe('44.1kHz');
-    });
+    it.each(['44.1kHz', '16bit | 44.1kHz', 'ALAC | 16bit | 44.1kHz'])(
+        'writes what the player does: %s', (format) => {
+            expect(formatOf(roon({ service_id: 'mono-sgen', source_format: format }))).toBe(format);
+        });
 
     it('writes a DSD as the player does', () => {
         expect(formatOf(roon({ service_id: 'mono-sgen', source_format: 'DSD | DSD64' })))
@@ -601,6 +605,35 @@ describe("a card writes the format Roon plays, the player's line", () => {
         expect(formatOf({ id: 'src_shairport-sync', name: 'AirPlay',
                           metadata: { service_id: 'shairport-sync',
                                       source_format: 'ALAC | 16bit | 44.1kHz' } })).toBeNull();
+    });
+});
+
+describe("the line under a card's track", () => {
+    const line = (stream) => flat(makeEl()._renderStatusLine(stream)).replace(/<[^>]*>/g, ' ')
+        .replace(/\s+/g, ' ').trim();
+
+    it.each([
+        [{ state: 'playing', format: 'ALAC | 16bit | 44.1kHz', volume: 35 }, '▶ PLAYING ALAC 16bit 44.1kHz VOL 35%'],
+        // Roon's log names a track's format up to 6 s after it starts: the line went
+        // meanwhile, and the chain under it moved at each track.
+        [{ state: 'playing', format: null, volume: 35 }, '▶ PLAYING VOL 35%'],
+        [{ state: 'paused', format: null, volume: null }, '⏸ PAUSED'],
+        [{ state: undefined, format: '44.1kHz', volume: null }, '44.1kHz'],
+        [{ state: undefined, format: null, volume: 0 }, 'VOL 0%'],
+    ])('says what is known: %j', (stream, said) => {
+        expect(line(stream)).toBe(said);
+    });
+
+    it('is not drawn with nothing to say', () => {
+        for (const state of [undefined, 'stopped']) {
+            expect(makeEl()._renderStatusLine({ state, format: null, volume: null })).toBe('');
+        }
+    });
+
+    it('marks what plays, and dims what is paused', () => {
+        const drawn = (state) => flat(makeEl()._renderStatusLine({ state, format: null, volume: null }));
+        expect(drawn('playing')).not.toContain('dim');
+        expect(drawn('paused')).toContain('dim');
     });
 });
 
@@ -671,6 +704,12 @@ describe('each stream has its own track and its own chain', () => {
         expect(drawn).toContain('▶ PLAYING');
         expect(drawn).not.toContain('Stream active');
         expect(drawn).not.toContain('could not be traced');
+    });
+
+    it('keeps the line of a track whose format Roon has not named yet', () => {
+        const el = list([streamer(), ...AT_REST, ZONE, roon(true, { source_format: null })],
+            [toZone('streamer_01')]);
+        expect(words(el)).toMatch(/▶ PLAYING.*VOL 20%/);
     });
 
     it('offers none of the box\'s outputs for it: it plays on none', () => {

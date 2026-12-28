@@ -3,7 +3,7 @@ import { apiGet, apiPost } from '../../api.js';
 import { currentPipeline, isNewerPipeline, onOutputsMoved } from '../../core/pipeline-state.js';
 import { subscribePlayerState } from '../../library-store.js';
 import { tellTracksLeftBehind } from '../../library-api.js';
-import { NETWORK_SPEAKER_TYPES } from '../../player-utils.js';
+import { NETWORK_SPEAKER_TYPES, resolutionLabel } from '../../player-utils.js';
 import { ROON_IDS, STEERING_ALIASES, originBadge, originBadgeName } from '../library-constants.js';
 import { iconSmartphone, iconServer, iconCpu, iconAudioWaveform, iconAudioLines, iconVolume, iconMusicNote as iconFileMusic, iconDatabase, iconConnection } from '../../ag-icons.js';
 import '../atoms/ag-source-badge.js';
@@ -418,14 +418,14 @@ ag-mobile-pipeline .amp-output-pill.active .amp-pill-dot { background: var(--col
 
             // MPD's line comes composed by the core, the one the player shows: the codec,
             // then the bit depth — or the bitrate of a lossy codec, which has none — and
-            // the rate; PCM for a CD. Roon's too: the rate alone, or the DSD — Roon names
-            // neither the codec nor the track's depth. The other players are written from
-            // their block.
+            // the rate; PCM for a CD. Roon's too, as far as its logs on the box name it.
+            // The other players are written from their block.
             const composed = svc.metadata?.service_id === 'mpd' || ROON_IDS.has(svc.id);
             let format = composed ? (svc.metadata?.source_format || null) : null;
-            if (!format && np?.format && np?.sample_bits && np?.sample_rate) {
-                const khz = (np.sample_rate / 1000).toFixed(np.sample_rate % 1000 === 0 ? 0 : 1);
-                format = `${np.format} | ${np.sample_bits}bit | ${khz}kHz`;
+            // Cut where the core cuts its own: each part has its chip.
+            const resolution = resolutionLabel(np?.sample_bits, np?.sample_rate).replace(' / ', ' | ');
+            if (!format && np?.format && resolution) {
+                format = `${np.format} | ${resolution}`;
             } else if (!format && np?.format) {
                 // AirPlay 1 (shairport-sync) doesn't report sample_rate/bits —
                 // ALAC over AirPlay 1 is always 16bit/44.1kHz
@@ -575,6 +575,28 @@ ag-mobile-pipeline .amp-output-pill.active .amp-pill-dot { background: var(--col
         return !transport.includes(label) && !label.includes(transport);
     }
 
+    /**
+     * The line under a card's track: whether it plays, its format, its volume — each as far
+     * as it is known. Roon's log names a track's format up to 6 s after it starts: the line
+     * stays meanwhile, or the chain under it would move at each track.
+     *
+     * @param {{state?: string, format?: string|null, volume?: number|null}} stream - One of
+     *   _getActiveStreams.
+     * @returns {import('lit').TemplateResult|string} The line, or '' with nothing to say.
+     */
+    _renderStatusLine({ state, format, volume }) {
+        const known = ['playing', 'paused'].includes(state);
+        if (!known && !format && volume == null) return '';
+        return html`
+            <div class="amp-format-bar">
+                ${known ? html`<span class="amp-fmt-chip ${state === 'paused' ? 'dim' : ''}">${
+                    state === 'paused' ? '⏸ PAUSED' : '▶ PLAYING'}</span>` : ''}
+                ${format ? format.split('|').map(p => html`<span class="amp-fmt-chip dim">${p.trim()}</span>`) : ''}
+                ${volume != null ? html`<span class="amp-fmt-chip dim">VOL ${volume}%</span>` : ''}
+            </div>
+        `;
+    }
+
     _renderNowPlayingCards() {
         const streams = this._getActiveStreams();
         if (!streams.length) {
@@ -601,14 +623,7 @@ ag-mobile-pipeline .amp-output-pill.active .amp-pill-dot { background: var(--col
                         ` : html`
                             <div class="amp-np-idle">Stream active</div>
                         `}
-                        ${s.format ? html`
-                            <div class="amp-format-bar">
-                                ${s.state === 'playing' ? html`<span class="amp-fmt-chip">▶ PLAYING</span>` :
-                                  s.state === 'paused'  ? html`<span class="amp-fmt-chip dim">⏸ PAUSED</span>` : ''}
-                                ${s.format.split('|').map(p => html`<span class="amp-fmt-chip dim">${p.trim()}</span>`)}
-                                ${s.volume != null ? html`<span class="amp-fmt-chip dim">VOL ${s.volume}%</span>` : ''}
-                            </div>
-                        ` : ''}
+                        ${this._renderStatusLine(s)}
                     </div>
                 `)}
             </div>
