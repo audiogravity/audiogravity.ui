@@ -845,10 +845,11 @@ only what is running. Same entry shape, different contents.
 ### HQPlayer — `/hqplayer/*`
 | Method | Path | Description |
 |---|---|---|
-| GET | `/hqplayer/connection` | Connection state — `available` (HQPlayer reachable), `naa_available` (networkaudiod active) + **`use_as_output`** (library playback routed through HQPlayer). Also identifies the instance: `product`, `engine_version`, `major`, and the pairing with the local adapter — `naa_version` and `pairing_ok`. **`local`** is true while the box's own HQPlayer runs (see below); `host`/`port` are then the loopback address it answers on, and **`configured_host`** / **`configured_port`** the instance chosen in the card, kept meanwhile. **`web_port`** is where that local instance serves its own settings page, from its package's declaration — `null` for an HQPlayer on the network (HQPlayer Desktop serves none) and for a package that declares none. A client composes the address itself, with the host it reached this box on: the core cannot know whether the browser came by a name, a LAN address or a tunnel. Worth offering even when `available` is false — that port keeps answering while the control port refuses, which is what an expired vendor trial looks like, and that page is where a licence key is entered. **`no_output`** is true while that local instance has no sound card chosen — its configuration says `null`, as its package installs it: it plays nothing, every play routed to it is refused (**503**), and its output is chosen in the Config tab (`hqplayerd`, guided *Audio output*). Always false for an HQPlayer on the network |
+| GET | `/hqplayer/connection` | Connection state — `available` (HQPlayer reachable), `naa_available` (networkaudiod active) + **`use_as_output`** (library playback routed through HQPlayer). Also identifies the instance: `product`, `engine_version`, `major`, and the pairing with the local adapter — `naa_version` and `pairing_ok`. **`local`** is true while the box's own HQPlayer runs (see below); `host`/`port` are then the loopback address it answers on, and **`configured_host`** / **`configured_port`** the instance chosen in the card, kept meanwhile. **`web_port`** is where that local instance serves its own settings page, from its package's declaration — `null` for an HQPlayer on the network (HQPlayer Desktop serves none) and for a package that declares none. A client composes the address itself, with the host it reached this box on: the core cannot know whether the browser came by a name, a LAN address or a tunnel. Worth offering even when `available` is false — that port keeps answering while the control port refuses, which is what an expired vendor trial looks like, and that page is where a licence key is entered. **`no_output`** is true while that local instance has no sound card chosen — its configuration says `null`, as its package installs it: it plays nothing, every play routed to it is refused (**503**), and its output is chosen in the Config tab (`hqplayerd`, guided *Audio output*). Always false for an HQPlayer on the network, and for a local one switched off as the output. **`mpd_stopped`** is true while the local instance is switched off as the output and MPD does not run: nothing plays to the DAC. **`switching`** is true while the local instance is being switched on or off as the output (see below) |
 | PUT | `/hqplayer/connection` | Connect to HQPlayer instance — response includes `naa_available`. Each HQPlayer (address and port) keeps its own DSP selection — filter, shaper, mode; not the volume: connecting one sends its own back, and one never connected keeps the selection it has, taken as its own. **400** when the host is this box: its own HQPlayer is not a choice of the card |
 | DELETE | `/hqplayer/connection` | Disconnect and delete the persisted config. **Stops HQPlayer first**, so its NAA releases the local sound card. Answers with the connection that remains: empty, or the box's own HQPlayer while it runs — which it neither stops nor forgets |
-| PUT | `/hqplayer/use-as-output` | Route library playback through HQPlayer — body `{ enabled }` → `{ use_as_output }` |
+| GET | `/hqplayer/use-as-output` | Whether HQPlayer is the output → `{ use_as_output, local, switching }`, each as in `/hqplayer/connection`. Asks HQPlayer nothing, so it can be polled while `switching`. **Open without Pro** |
+| PUT | `/hqplayer/use-as-output` | Route library playback through HQPlayer — body `{ enabled }` → `{ use_as_output, local, switching }`. Without Pro, only `enabled: true` for the box's own HQPlayer is allowed; anything else is a **403** |
 | GET | `/hqplayer/discover` | Scan local subnet. Each instance carries `product` and `engine_version`, which is what tells a Desktop from an Embedded when a network holds both. The box itself is never listed |
 | GET | `/hqplayer/filters` | Available interpolation filters (the active one is in `/hqplayer/status`) |
 | PUT | `/hqplayer/filter` | Select a filter by index |
@@ -904,14 +905,35 @@ another filter, and HQPlayer accepts it.
 
 **The box's own HQPlayer (HQPlayer Embedded, package `hqplayerd`).** While its unit runs,
 Audiogravi<sup>ty</sup> plays through it, straight to the DAC with no NAA in between:
-`local` is true, `use_as_output` reads true whatever the card says, and every command goes
-to it on the loopback address. Neither the NAA checks nor the pairing apply to it. The
-instance chosen in the card is kept — its address, its own `use_as_output`, its saved DSP —
-and comes back when HQPlayer Embedded stops. Meanwhile `PUT /hqplayer/use-as-output`
-with `enabled: true` changes nothing and answers normally, `enabled: false` answers
-**503**, and so does `DELETE /hqplayer/dsp`. A format HQPlayer cannot decode is refused
-with a message naming a profile that stops HQPlayer Embedded, and a network renderer
-selected at the same time is a **409** naming the renderer as the one to turn off.
+`local` is true, and every command goes to it on the loopback address. Neither the NAA
+checks nor the pairing apply to it. The instance chosen in the card is kept — its address,
+its own `use_as_output`, its saved DSP — and comes back when HQPlayer Embedded stops; until
+then `DELETE /hqplayer/dsp` answers **503**.
+
+`use_as_output` is then the setting of the box's own HQPlayer: on until it is turned off,
+persisted apart from the card's. `PUT /hqplayer/use-as-output` changes it without stopping
+the service:
+
+- `enabled: false` stops HQPlayer's music and takes the sound card from it. It keeps running
+  and answering, unheard, and plays go to MPD.
+- `enabled: true` stops MPD's music and gives the sound card back, with the filters and the
+  volume HQPlayer had: at most the volume it was turned off at, or the one set since by
+  `PUT /hqplayer/volume`. One that no longer answered when it was turned off (its half hour
+  without a licence over) is restarted, and has the volume it last gave, with the filters of
+  its configuration. **503**, with what to do in `detail`, when another program holds the
+  sound card or it is not there: nothing has changed then, and MPD plays on. **503** too when
+  HQPlayer has the sound card back but does not answer, or did not take its volume back:
+  `use_as_output` is then true, so read it again after an error.
+
+Either way takes a few seconds, during which `switching` is true and `use_as_output` may
+still read as it was. The change goes on if the client disconnects: read
+`GET /hqplayer/use-as-output` until `switching` is false. A transport command sent meanwhile
+waits, then goes to the player that has the sound card.
+
+A sound card chosen for `hqplayerd` while it is off (`POST /audio-stack/output` or
+`POST /steering/switch-output`) is kept for when it is turned on. Activating a profile that
+starts `hqplayerd` alone turns it on. A network renderer selected at the same time as HQPlayer
+is a **409**.
 
 ### Streaming subscription state — Qobuz, Tidal, HIGHRESAUDIO
 
@@ -1158,7 +1180,7 @@ An output's `hw` is `hw:CARD=<id>,DEV=<n>`, its card named by its ALSA id.
 
 A path that is given must be **absolute, existing, a directory, and readable by the account mpd runs as** — a directory this process can read is not necessarily one mpd can, and that failure is indistinguishable from an empty library once mpd is running. Any of those fails with **400** carrying a message written to be shown as-is. Checked **before** any side effect (output pin, ALSA index pin, USB mount), so a refusal never leaves the box half configured. Ignored entirely when `library_usb_uuid` is set.
 
-`POST /audio-stack/output` body: `{ service_id, card_name, usb_id?, device_id? }` → `{ service_id, device, output }`. `service_id` is `mpd`, `airplay` or `hqplayerd`. Rewrites **only** the ALSA device directive of that service (via steering's device switcher) and pins the new per-service output (not when `audio-topology.json` cannot be read: the file is left as it is) — the rest of the config is preserved, but for mpd's DSD conversion, which follows the new card when mpd's file is rewritten (`volume_on_dsd`). For `hqplayerd` the output also becomes the sound card (`<output type="alsa">`) and nothing else changes — its rates, DSD included, are set in its own web interface; it is restarted only if it runs, never started. Admin-only, **no password**. **400** if the service has no ALSA output or the output cannot be resolved.
+`POST /audio-stack/output` body: `{ service_id, card_name, usb_id?, device_id? }` → `{ service_id, device, output }`. `service_id` is `mpd`, `airplay` or `hqplayerd`. Rewrites **only** the ALSA device directive of that service (via steering's device switcher) and pins the new per-service output (not when `audio-topology.json` cannot be read: the file is left as it is) — the rest of the config is preserved, but for mpd's DSD conversion, which follows the new card when mpd's file is rewritten (`volume_on_dsd`). For `hqplayerd` the output also becomes the sound card (`<output type="alsa">`) and nothing else changes — its rates, DSD included, are set in its own web interface; it is restarted only if it runs, never started, then given back the volume and the filters it had: the answer comes once it has them, a few seconds later. Admin-only, **no password**. **400** if the service has no ALSA output or the output cannot be resolved. For `hqplayerd` running, **400** too, with what to do in `detail`: when another program holds that output or it is not there (nothing has changed then, and what plays goes on), and when HQPlayer has the output but does not answer or did not take its volume back (the output is then changed).
 
 `POST /audio-stack/dop` body: `{ dop: bool }` → `{ service_id: "mpd", output, dop, restarted }`. Sets DoP on the output mpd plays on — for a DAC that decodes DoP but that Linux cannot send DSD to as it is: with it on, mpd tries DoP before native DSD. Only that output's `dop` line of mpd.conf is written (its old `dsd_usb` alias removed, the rest preserved), and mpd takes it without a restart, from the next time it opens the DAC; `restarted: true` when mpd refused that and was restarted to read its file instead. On a box where mpd turns DSD into PCM before its volume (`volume_on_dsd`), DoP on takes that out and DoP off may put it back: mpd is then restarted on its file (`restarted: true`), since it reads that format only when it starts — **500** when it does not restart. Admin-only, **no password**. **400** when mpd is not running, plays on several outputs at once, reports no DoP setting for its output (not a sound card), or its file has no block of that output's name.
 
@@ -1509,7 +1531,7 @@ Both refusals name the license, as the ones above do: their words are meant for 
 |---|---|---|
 | GET | `/steering/status` | Which service drives which ALSA device — for MPD on several outputs, the one it has enabled, not the first of its configuration. `current_devices` gives each as the output lists give it, `hw:CARD=<id>,DEV=<n>`: equal to the `system_device_id` of the output it plays on. It also holds `hqplayer` — HQPlayer as the output —, the device of `hqplayerd`, only while HQPlayer plays through the box's own HQPlayer (as `POST /steering/switch-output` resolves `hqplayer`); absent while it streams to the NAA. Each output of `available_outputs` is as in `/steering/outputs`. `steerability` is `true` for each service whose output can be changed, among those the box declares: `mpd`, `airplay`, `hqplayerd`, `upmpdcli` — whose output is MPD's, and whose current device is MPD's — and `roonbridge`; never `naa` |
 | GET | `/steering/outputs` | Outputs a service can be switched to; each `system_device_id` is `hw:CARD=<id>,DEV=<n>`. `target_device_label` is the label the topology gives the device the output feeds (`"Heed Abacus"`), `""` when it feeds none or that device has no label |
-| POST | `/steering/switch-output` | Point a service at another output. For `mpd`, once the switch is applied, the network speaker selected as the output, if any, is deselected: the music plays on the box again; a switch refused or failed leaves it selected. What that speaker plays moves to the box first: from the track playing, at its place, paused if it was — taken up in the box's queue when the queue holds that track, what it lacks added after what they share. Refused by the box's player, the switch answers `success: false`, `error` *The music could not move there: …* with the reason, and the speaker stays selected and plays on. The answer carries `left_behind`, as the selection of a speaker does ([UPnP Renderer](#upnp-renderer--upnp-renderer)). `upmpdcli` moves MPD. `hqplayer` — HQPlayer as the output — moves `hqplayerd` while the box's own HQPlayer runs, else it is the NAA's (`naa`), which answers **400** *The NAA's output is chosen in the HQPlayer that streams to it, not on this box*. HQPlayer's and Roon's (`roonbridge`) are Pro: **403** without it ([Editions](#editions--what-a-box-without-pro-is-refused)) |
+| POST | `/steering/switch-output` | Point a service at another output. For `mpd`, once the switch is applied, the network speaker selected as the output, if any, is deselected: the music plays on the box again; a switch refused or failed leaves it selected. What that speaker plays moves to the box first: from the track playing, at its place, paused if it was — taken up in the box's queue when the queue holds that track, what it lacks added after what they share. Refused by the box's player, the switch answers `success: false`, `error` *The music could not move there: …* with the reason, and the speaker stays selected and plays on. The answer carries `left_behind`, as the selection of a speaker does ([UPnP Renderer](#upnp-renderer--upnp-renderer)). `upmpdcli` moves MPD. `hqplayer` — HQPlayer as the output — moves `hqplayerd` while the box's own HQPlayer runs, else it is the NAA's (`naa`), which answers **400** *The NAA's output is chosen in the HQPlayer that streams to it, not on this box*. `hqplayerd` is changed as by `POST /audio-stack/output`: it keeps its volume and its filters, and the same refusals answer **400**. HQPlayer's and Roon's (`roonbridge`) are Pro: **403** without it ([Editions](#editions--what-a-box-without-pro-is-refused)) |
 
 ### Service config editor — `/audio_app_config/*`
 Editing a service's own configuration file needs **no licence** — except HQPlayer Embedded's
@@ -1538,7 +1560,9 @@ Every save takes a timestamped backup first; the two `backups` routes list and r
 them. Both write routes answer `restart_status`: `success`, `failed`, `not_requested`, or
 **`not_running`** for `hqplayerd`, which is restarted only when it runs — it takes the DAC
 as soon as it starts, so a save never starts it; the new file is read at its next start
-(`restarted` is then false).
+(`restarted` is then false). Restarted by either route, it comes back at the volume it had,
+or at that of the new file when it is lower; its other settings are those of the file. The
+answer waits for it, and is a success even when HQPlayer does not answer afterwards.
 
 `hqplayerd`'s file is the vendor's XML, with commented examples in it: it is read in both
 views, but written **as text only** — a structured save (`data`) is refused with **400**,
