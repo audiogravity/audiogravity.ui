@@ -30,13 +30,15 @@
  * - `subscribeStatus` — subscribes to its kind's status event (library-store.js)
  */
 
-import { LitElement } from 'lit';
+import { LitElement, nothing } from 'lit';
 import { apiGet, apiPut, apiDelete } from '../../api.js';
 import { SwipeToDismissController } from '../../core/SwipeToDismissController.js';
 import { confirmRemoval, showToast } from '../../ui-helpers.js';
 import { tellTracksLeftBehind } from '../../library-api.js';
+import { searchErrorMessage } from '../utils-lit.js';
 import {
     AUDIO_OUTPUT_CHANGED, announceOutputChange, activeSpeakerCard, idleSpeakerCard, inUseSpeakerCard,
+    searchOutcome,
 } from './network-speaker-rows.js';
 
 export class NetworkSpeakerCard extends LitElement {
@@ -50,6 +52,7 @@ export class NetworkSpeakerCard extends LitElement {
         _loaded:     { state: true },  // a first load has ended: later ones keep the rows shown
         _scanning:   { state: true },
         _discovered: { state: true },  // what the last search found | null
+        _scanError:  { state: true },  // why the last search failed | null
         _switching:  { state: true },  // id being switched to
     };
 
@@ -66,6 +69,7 @@ export class NetworkSpeakerCard extends LitElement {
         this._loaded     = false;
         this._scanning   = false;
         this._discovered = null;
+        this._scanError  = null;
         this._switching  = null;
         this._swipe = new SwipeToDismissController(this, {
             onCommit: (id) => this._onSwipeRemove(id),
@@ -210,18 +214,37 @@ export class NetworkSpeakerCard extends LitElement {
         }
     }
 
-    /** Search the network for the card's kind of speaker. */
+    /**
+     * Search the network for the card's kind of speaker. A search that fails keeps its
+     * reason, apart from one that finds nothing: the fault is then on the box's side.
+     */
     async _scan() {
         const { outputType, routePrefix, discoverTimeout } = this.constructor;
         this._scanning   = true;
         this._discovered = null;
+        this._scanError  = null;
         try {
             this._discovered = await apiGet(`${routePrefix}/discover?timeout=${discoverTimeout}`);
         } catch (e) {
             console.warn(`[${outputType}] Discovery failed:`, e.message);
-            this._discovered = [];
+            this._scanError = searchErrorMessage(e);
         }
         this._scanning = false;
+    }
+
+    /**
+     * The line under the search button when the last search lists no speaker: why it
+     * failed, or that it found nothing, or nothing new. Shared by the three cards.
+     * @param {number} newCount - How many of the speakers found are not known yet.
+     * @param {{none: string, noNew: string}} words - The card's words, without and with
+     *   speakers known already.
+     * @returns {import('lit').TemplateResult|typeof nothing}
+     */
+    _renderSearchOutcome(newCount, { none, noNew }) {
+        if (this._scanning) return nothing;
+        if (this._scanError) return searchOutcome(this._scanError);
+        if (this._discovered === null || newCount > 0) return nothing;
+        return searchOutcome(this._known.length > 0 ? noNew : none);
     }
 
     /**

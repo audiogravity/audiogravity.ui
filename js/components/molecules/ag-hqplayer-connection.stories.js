@@ -29,15 +29,17 @@ export const Default = Template.bind({});
  * @param {object} connection   - The /hqplayer/connection payload to display.
  * @param {Array<object>|null} [discovered=null] - What the last scan found (GET
  *   /hqplayer/discover), null before any scan.
+ * @param {string|null} [scanError=null] - Why the last scan failed.
  * @returns {HTMLElement}
  */
-function seeded(connection, discovered = null) {
+function seeded(connection, discovered = null, scanError = null) {
     const el = document.createElement('ag-hqplayer-connection');
     el.style.cssText = 'display:block;max-width:420px;padding:8px;';
     el._loadConnection = async () => {};   // no backend, no flicker
     el._connection = connection;
     el._loading    = false;
     el._discovered = discovered;
+    el._scanError  = scanError;
     el.addEventListener('sources-changed', () => console.log('sources-changed'));
     return el;
 }
@@ -77,6 +79,9 @@ export const Found = () => seeded(NONE, [FOUND]);
 
 /** The search found nothing on the local subnet: the address field is what is left. */
 export const NothingFound = () => seeded(NONE, []);
+
+/** The search itself failed: it says so, rather than that no HQPlayer was found. */
+export const SearchFailed = () => seeded(NONE, null, 'The search failed: the box does not answer');
 
 /** An HQPlayer on the network is chosen: its name, its address, and Forget. */
 export const NetworkInstance = () => seeded(CONNECTED);

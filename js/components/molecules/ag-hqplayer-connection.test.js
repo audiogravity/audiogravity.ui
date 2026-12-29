@@ -2,7 +2,7 @@
  * Unit tests for ag-hqplayer-connection.js — which HQPlayer the box uses, in Manage.
  *
  * Covers:
- * - _scan(): what the network answered, nothing on a failure, one scan at a time
+ * - _scan(): what the network answered, why it failed, one scan at a time
  * - _connect() / _connectManual(): the address sent, the change announced, the field kept
  *   for a correction when the core refuses
  * - _forget(): what forgetting leaves — this box's own HQPlayer while it runs — and what
@@ -18,12 +18,16 @@ vi.mock('lit', () => ({
     nothing: null,
 }));
 vi.mock('../../api.js', () => ({ apiGet: vi.fn(), apiPut: vi.fn(), apiDelete: vi.fn() }));
-vi.mock('../utils-lit.js', () => ({ loadConnection: vi.fn() }));
+vi.mock('../utils-lit.js', () => ({
+    loadConnection: vi.fn(),
+    searchErrorMessage: vi.fn(() => 'The search failed, please try again'),
+}));
 vi.mock('../../ui-helpers.js', () => ({ showToast: vi.fn() }));
 vi.mock('../../ag-icons.js', () => ({ iconWifi: '', iconExternalLink: '' }));
 
 import { apiGet, apiPut, apiDelete } from '../../api.js';
 import { showToast } from '../../ui-helpers.js';
+import { searchErrorMessage } from '../utils-lit.js';
 import { AgHqplayerConnection } from './ag-hqplayer-connection.js';
 import { HQPLAYER_CONNECTION_CHANGED } from './hqplayer-card.js';
 
@@ -84,11 +88,24 @@ describe('AgHqplayerConnection._scan', () => {
         expect(el._scanning).toBe(false);
     });
 
-    it('lists nothing when the scan fails, and says so', async () => {
-        apiGet.mockRejectedValueOnce(new Error('boom'));
+    it('says that no HQPlayer was found when none answers', async () => {
+        apiGet.mockResolvedValueOnce([]);
         const el = makeEl();
         await el._scan();
-        expect(el._discovered).toEqual([]);
+        expect(str(el.render())).toContain('No HQPlayer found on the network');
+    });
+
+    it('says that the scan failed, not that no HQPlayer was found, until the next one', async () => {
+        const err = new Error('boom');
+        apiGet.mockRejectedValueOnce(err).mockResolvedValueOnce([]);
+        const el = makeEl();
+        await el._scan();
+        expect(searchErrorMessage).toHaveBeenCalledWith(err);
+        expect(str(el.render())).toContain('The search failed, please try again');
+        expect(str(el.render())).not.toContain('No HQPlayer found');
+        expect(el._scanning).toBe(false);
+        await el._scan();
+        expect(str(el.render())).not.toContain('The search failed');
         expect(str(el.render())).toContain('No HQPlayer found on the network');
     });
 

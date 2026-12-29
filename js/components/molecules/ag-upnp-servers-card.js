@@ -27,6 +27,7 @@ import { apiGet, apiDelete } from '../../api.js';
 import { confirmRemoval } from '../../ui-helpers.js';
 import { iconWifi } from '../../ag-icons.js';
 import { SwipeToDismissController, swipeRow } from '../../core/SwipeToDismissController.js';
+import { searchErrorMessage } from '../utils-lit.js';
 import { upnpServerHeader } from './upnp-server-rows.js';
 
 /** How long the search listens for servers to answer, in seconds. */
@@ -49,6 +50,7 @@ class AgUpnpServersCard extends LitElement {
         _scanning:  { state: true },
         _extraHost: { state: true },   // an address the multicast cannot reach
         _result:    { state: true },   // what the last search found: null | 'none' | 'no-new'
+        _scanError: { state: true },   // why the last search failed | null
     };
 
     /** @override Light DOM — inherits global CSS. */
@@ -61,6 +63,7 @@ class AgUpnpServersCard extends LitElement {
         this._scanning  = false;
         this._extraHost = '';
         this._result    = null;
+        this._scanError = null;
         this._swipe = new SwipeToDismissController(this, {
             onCommit: (id) => this._onSwipeRemove(id),
         });
@@ -103,12 +106,13 @@ class AgUpnpServersCard extends LitElement {
 
     /**
      * Search the network, and the address typed if any; then read back what the core
-     * kept, and say so when nothing new was found.
+     * kept, and say so when nothing new was found — or why the search failed.
      */
     async _scan() {
         if (this._scanning) return;
         this._scanning = true;
         this._result   = null;
+        this._scanError = null;
         const before = this._servers;
         try {
             const params = new URLSearchParams({ timeout: String(SEARCH_TIMEOUT_S) });
@@ -123,7 +127,7 @@ class AgUpnpServersCard extends LitElement {
             if (asKept(this._servers) !== asKept(before)) this._announce();
         } catch (e) {
             console.error('[upnp-servers] Discovery failed:', e);
-            this._result = 'none';
+            this._scanError = searchErrorMessage(e);
         } finally {
             this._scanning = false;
         }
@@ -205,9 +209,10 @@ class AgUpnpServersCard extends LitElement {
                         }
                     </button>
                 </div>
-                ${this._result ? html`
+                ${this._scanError || this._result ? html`
                     <div class="lib-empty" style="padding:0">
-                        ${this._result === 'none' ? 'No UPnP server found' : 'No new UPnP server found'}
+                        ${this._scanError
+                            ?? (this._result === 'none' ? 'No UPnP server found' : 'No new UPnP server found')}
                     </div>
                 ` : nothing}
                 <p class="lib-inline-help">

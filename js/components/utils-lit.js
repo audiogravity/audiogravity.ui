@@ -4,6 +4,7 @@
  */
 import { html, nothing } from 'lit';
 import { API_BASE_URL, DATE_NAMES_LOCALE } from '../core/config.js';
+import { isNetworkError } from '../net-errors.js';
 
 /** The latest {@link loadWithState} call of each host: only that one settles its state. */
 const latestLoad = new WeakMap();
@@ -626,6 +627,23 @@ export function reloadCards(root, selector) {
 export function catalogueErrorMessage(err, fallback) {
     if (err?.status !== 503) return fallback;
     return err.detail || 'The catalogue is unavailable — please try again shortly.';
+}
+
+/**
+ * What a search of the network that failed says, under its button: the speakers', the
+ * media servers' and HQPlayer's. It used to read as one that found nothing — "No Cast
+ * speaker found on the network" — which sent people to the speaker or the router.
+ *
+ * The core words its 503 for the listener (core/mdns.py, SEARCH_UNAVAILABLE), shown as it
+ * comes. Anything else is unexpected and its detail says no more than "failed".
+ *
+ * @param {Error & {status?: number, detail?: string|null}} err - Error thrown by the API client.
+ * @returns {string} The message to display.
+ */
+export function searchErrorMessage(err) {
+    if (err?.status === 503 && err.detail) return err.detail;
+    if (isNetworkError(err)) return 'The search failed: the box does not answer';
+    return 'The search failed, please try again';
 }
 
 /** The answers `POST /radio/play` gives on purpose, each in words for the listener. */

@@ -37,7 +37,7 @@ import '../atoms/ag-status-indicator.js';
 import './ag-volume-popover.js';
 import { NetworkSpeakerCard } from './network-speaker-card.js';
 import {
-    speakerRowState, speakerHeader, speakerLine, scanButton, discoveredSpeakerCard, noneFound,
+    speakerRowState, speakerHeader, speakerLine, scanButton, discoveredSpeakerCard,
 } from './network-speaker-rows.js';
 
 /** What a speaker's line under its name starts with. */
@@ -119,9 +119,10 @@ class AgCastRendererCard extends NetworkSpeakerCard {
                     icon: iconSpeaker, name: d.friendly_name, desc: speakerLine(PROTOCOL, d.host),
                     onSelect: () => this._select(d),
                 }))}
-                ${this._discovered !== null && found.length === 0 && !this._scanning
-                    ? noneFound(this._known.length > 0 ? 'No new Cast speaker found' : 'No Cast speaker found on the network')
-                    : nothing}
+                ${this._renderSearchOutcome(found.length, {
+                    none:  'No Cast speaker found on the network',
+                    noNew: 'No new Cast speaker found',
+                })}
             </div>
         `;
     }
