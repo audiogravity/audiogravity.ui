@@ -51,7 +51,7 @@ import './ag-volume-popover.js';
 import './ag-airplay-access-dialog.js';
 import { NetworkSpeakerCard } from './network-speaker-card.js';
 import {
-    speakerRowState, speakerHeader, speakerLine, scanButton, discoveredSpeakerCard, noneFound,
+    speakerRowState, speakerHeader, speakerLine, scanButton, discoveredSpeakerCard,
 } from './network-speaker-rows.js';
 
 /** What a speaker asks for before anything plays there, said under its name (core ACCESS_VALUES). */
@@ -250,9 +250,10 @@ class AgAirPlayRendererCard extends NetworkSpeakerCard {
                     icon: iconAirplay, name: d.friendly_name || d.id, desc: airplayLine(d),
                     onSelect: () => this._select(d),
                 }))}
-                ${this._discovered !== null && found.length === 0 && !this._scanning
-                    ? noneFound(this._known.length > 0 ? 'No new AirPlay speaker found' : 'No AirPlay speaker found on the network')
-                    : nothing}
+                ${this._renderSearchOutcome(found.length, {
+                    none:  'No AirPlay speaker found on the network',
+                    noNew: 'No new AirPlay speaker found',
+                })}
             </div>
         `;
     }

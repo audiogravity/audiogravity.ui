@@ -49,14 +49,16 @@ const SERVERS = [
  *
  * @param {Array<object>} servers - The servers the box knows.
  * @param {null|'none'|'no-new'} [result=null] - What the last search found.
+ * @param {string|null} [scanError=null] - Why the last search failed.
  * @returns {HTMLElement}
  */
-function seeded(servers, result = null) {
+function seeded(servers, result = null, scanError = null) {
     const el = Template();
     el._load    = async () => {};   // no backend, no flicker
     el._servers = servers;
     el._loaded  = true;
     el._result  = result;
+    el._scanError = scanError;
     return el;
 }
 
@@ -71,3 +73,6 @@ export const NothingNew = () => seeded(SERVERS, 'no-new');
  * on another subnet, which the multicast search does not reach.
  */
 export const Empty = () => seeded([], 'none');
+
+/** The search itself failed: it says so, rather than that no server was found. */
+export const SearchFailed = () => seeded(SERVERS, null, 'The search failed, please try again');

@@ -4,7 +4,7 @@
  * Covers:
  * - _load(): the servers the box knows; a failed read keeps what is shown
  * - _scan(): the address typed sent with the search, what the core kept read back, and
- *   a search that found nothing (new) said so; the page told only when the list moved
+ *   a search that found nothing (new) or failed said so; the page told only when the list moved
  * - a swiped server is removed only once confirmed (moved here from the Sources tab,
  *   which only chooses now)
  * - render: rows that are swiped, not opened, and the search
@@ -160,13 +160,24 @@ describe('AgUpnpServersCard._scan', () => {
         expect(flat(el.render())).toContain('No UPnP server found');
     });
 
-    it('says nothing was found when the search fails, and lets the button go', async () => {
+    it('says that the search failed, not that nothing was found, and lets the button go', async () => {
         apiGet.mockRejectedValueOnce(new Error('boom'));
         const el = card();
         await el._scan();
-        expect(el._result).toBe('none');
+        expect(flat(el.render())).toContain('The search failed, please try again');
+        expect(flat(el.render())).not.toContain('UPnP server found');
         expect(el._scanning).toBe(false);
         expect(el._servers).toEqual([MINIM, OTHER]);
+    });
+
+    it('forgets the failure at the next search', async () => {
+        apiGet.mockRejectedValueOnce(new Error('boom'))
+            .mockResolvedValueOnce([MINIM]).mockResolvedValueOnce([MINIM, OTHER]);
+        const el = card();
+        await el._scan();
+        await el._scan();
+        expect(flat(el.render())).not.toContain('The search failed');
+        expect(flat(el.render())).toContain('No new UPnP server found');
     });
 
     it('runs one search at a time', async () => {

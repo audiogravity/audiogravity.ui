@@ -13,7 +13,7 @@ vi.mock('./ag-volume-popover.js', () => ({}));
 
 import {
     AUDIO_OUTPUT_CHANGED, announceOutputChange, speakerRowState, speakerHeader, speakerLine,
-    activeSpeakerCard, inUseSpeakerCard, idleSpeakerCard, scanButton, noneFound, discoveredSpeakerCard,
+    activeSpeakerCard, inUseSpeakerCard, idleSpeakerCard, scanButton, searchOutcome, discoveredSpeakerCard,
 } from './network-speaker-rows.js';
 
 /** Whether a template binds anything a tap would call. */
@@ -183,8 +183,8 @@ describe('the rows', () => {
             .toContain('Scanning…');
     });
 
-    it('nothing found is one line', () => {
-        expect(str(noneFound('No Cast speaker found'))).toContain('No Cast speaker found');
+    it('a search that lists no speaker leaves one line', () => {
+        expect(str(searchOutcome('No Cast speaker found'))).toContain('No Cast speaker found');
     });
 });
 

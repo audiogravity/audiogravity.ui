@@ -245,10 +245,10 @@ export function discoveredSpeakerCard({ icon, name, desc, onSelect }) {
 }
 
 /**
- * The line a search that found nothing new leaves.
+ * The line a search leaves when it lists no speaker: nothing new was found, or it failed.
  * @param {string} text
  * @returns {import('lit').TemplateResult}
  */
-export function noneFound(text) {
+export function searchOutcome(text) {
     return html`<div class="lib-empty" style="padding:var(--spacing-sm) 0">${text}</div>`;
 }

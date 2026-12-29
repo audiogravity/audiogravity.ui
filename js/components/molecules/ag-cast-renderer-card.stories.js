@@ -33,3 +33,16 @@ export const Default = () => Template();
  * which is how the box comes to know it. A known speaker is forgotten by a swipe.
  */
 export const InManage = () => Template('manage');
+
+/**
+ * In Manage, a search that failed: the box's reason stands where "No Cast speaker found"
+ * would, which is for a search that worked and found none. No backend is asked. The
+ * AirPlay speakers' and the UPnP renderers' cards show theirs the same way.
+ */
+export const SearchFailed = () => {
+    const el = Template('manage');
+    el._load      = async () => {};
+    el._loaded    = true;
+    el._scanError = 'The search failed: avahi, which the box searches with, does not answer';
+    return el;
+};

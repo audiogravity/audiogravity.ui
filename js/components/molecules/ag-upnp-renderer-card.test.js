@@ -431,6 +431,16 @@ describe('AgUpnpRendererCard._renderScanSection()', () => {
         expect(out).not.toContain('No new renderer found');
     });
 
+    it('says that the search failed, not that no renderer was found', async () => {
+        apiGet.mockRejectedValueOnce(Object.assign(new Error('UPnP renderer discovery failed'),
+            { status: 500, detail: 'UPnP renderer discovery failed' }));
+        const el = makeEl({ _known: [], _discovered: null });
+        await el._scan();
+        const out = str(el._renderScanSection());
+        expect(out).toContain('The search failed, please try again');
+        expect(out).not.toContain('No UPnP renderer found');
+    });
+
     it('renders a co-located (is_local) renderer as a non-selectable info row', () => {
         const el = makeEl({
             _known: [],

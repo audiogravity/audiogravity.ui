@@ -36,7 +36,7 @@ import '../atoms/ag-status-indicator.js';
 import './ag-volume-popover.js';
 import { NetworkSpeakerCard } from './network-speaker-card.js';
 import {
-    speakerRowState, speakerHeader, speakerLine, scanButton, discoveredSpeakerCard, noneFound,
+    speakerRowState, speakerHeader, speakerLine, scanButton, discoveredSpeakerCard,
 } from './network-speaker-rows.js';
 
 /** What a renderer's line under its name starts with. */
@@ -163,9 +163,10 @@ class AgUpnpRendererCard extends NetworkSpeakerCard {
                         onSelect: () => this._connectNew(r),
                     }))}
 
-                ${this._discovered !== null && newFound.length === 0 && !this._scanning
-                    ? noneFound(this._known.length > 0 ? 'No new renderer found' : 'No UPnP renderer found on the network')
-                    : nothing}
+                ${this._renderSearchOutcome(newFound.length, {
+                    none:  'No UPnP renderer found on the network',
+                    noNew: 'No new renderer found',
+                })}
             </div>
         `;
     }

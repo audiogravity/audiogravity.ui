@@ -383,4 +383,28 @@ describe('AgCastRendererCard render', () => {
         expect(str(makeEl({ _known: [SALON], _discovered: [SALON] })._renderScanSection()))
             .toContain('No new Cast speaker found');
     });
+
+    it('a search that failed says why, not that nothing was found', async () => {
+        const reason = 'The search failed: avahi, which the box searches with, does not answer';
+        apiGet.mockRejectedValueOnce(Object.assign(new Error(reason), { status: 503, detail: reason }));
+        const el = makeEl({ _known: [SALON], _discovered: [] });
+        await el._scan();
+        expect(apiGet.mock.calls[0][0]).toMatch(/^\/cast-renderer\/discover\?timeout=/);
+        const out = str(el._renderScanSection());
+        expect(out).toContain(reason);
+        expect(out).not.toContain('No Cast speaker found');
+        expect(out).not.toContain('No new Cast speaker found');
+        expect(out).toContain('Scan Cast speakers');
+    });
+
+    it('a search that works again no longer shows the failure', async () => {
+        apiGet.mockResolvedValueOnce([]);
+        const el = makeEl({ _scanError: 'The search failed, please try again' });
+        const search = el._scan();
+        expect(str(el._renderScanSection())).not.toContain('The search failed');
+        await search;
+        const out = str(el._renderScanSection());
+        expect(out).not.toContain('The search failed');
+        expect(out).toContain('No Cast speaker found');
+    });
 });

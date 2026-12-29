@@ -3,7 +3,7 @@
  */
 import { describe, it, expect , vi, afterEach} from 'vitest';
 import {
-    safeToFixed, formatMemory, formatUptime, formatWindowSpan, formatCpuFrequency, slowedBySupply, formatRate, fmtDuration, getActivityLevelForCPU, getActivityLevelForMemory, getActivityLevelForRate, pickPrimaryCoverToken, formatTimestamp, loadConnection, reloadCards, svgIcon, catalogueErrorMessage, radioPlayErrorMessage, fmtIsoDate, isPast, planLabel, loadWithState, trackTitle, locationHost, KEY_NOT_FOUND } from './utils-lit.js';
+    safeToFixed, formatMemory, formatUptime, formatWindowSpan, formatCpuFrequency, slowedBySupply, formatRate, fmtDuration, getActivityLevelForCPU, getActivityLevelForMemory, getActivityLevelForRate, pickPrimaryCoverToken, formatTimestamp, loadConnection, reloadCards, svgIcon, catalogueErrorMessage, radioPlayErrorMessage, searchErrorMessage, fmtIsoDate, isPast, planLabel, loadWithState, trackTitle, locationHost, KEY_NOT_FOUND } from './utils-lit.js';
 
 /** A promise and the hands that settle it, for reads made to end in a chosen order. */
 function deferred() {
@@ -405,6 +405,26 @@ describe('catalogueErrorMessage', () => {
 
     it('does not throw on a null error', () => {
         expect(catalogueErrorMessage(null, 'Search failed')).toBe('Search failed');
+    });
+});
+
+describe('searchErrorMessage', () => {
+    const answered = (status, detail) => Object.assign(new Error(detail || 'x'), { status, detail });
+
+    it('relays the reason the core gives with its 503', () => {
+        const reason = 'The search failed: avahi, which the box searches with, does not answer';
+        expect(searchErrorMessage(answered(503, reason))).toBe(reason);
+    });
+
+    it('says that the box does not answer when nothing did', () => {
+        expect(searchErrorMessage(Object.assign(new TypeError('Failed to fetch'), { isNetwork: true })))
+            .toBe('The search failed: the box does not answer');
+    });
+
+    it('shows no internal words, and never says that nothing was found', () => {
+        for (const err of [answered(500, 'UPnP discovery failed'), answered(503, null), new Error('boom'), null]) {
+            expect(searchErrorMessage(err)).toBe('The search failed, please try again');
+        }
     });
 });
 

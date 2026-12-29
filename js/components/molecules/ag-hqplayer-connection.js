@@ -34,6 +34,7 @@ import { html, nothing } from 'lit';
 import { apiGet, apiPut, apiDelete } from '../../api.js';
 import { showToast } from '../../ui-helpers.js';
 import { iconWifi, iconExternalLink } from '../../ag-icons.js';
+import { searchErrorMessage } from '../utils-lit.js';
 import { HqplayerCard } from './hqplayer-card.js';
 
 /** HQPlayer's control port: the only one it listens on, for a typed address too. */
@@ -44,6 +45,7 @@ class AgHqplayerConnection extends HqplayerCard {
     static properties = {
         _scanning:   { state: true },
         _discovered: { state: true },   // what the last scan found | null
+        _scanError:  { state: true },   // why the last scan failed | null
         _manualHost: { state: true },
         _busy:       { state: true },   // a choice or a Forget is being sent
     };
@@ -52,20 +54,25 @@ class AgHqplayerConnection extends HqplayerCard {
         super();
         this._scanning   = false;
         this._discovered = null;
+        this._scanError  = null;
         this._manualHost = '';
         this._busy       = false;
     }
 
-    /** Scan the local subnet for HQPlayer instances. */
+    /**
+     * Scan the local subnet for HQPlayer instances. A scan that fails keeps its reason,
+     * apart from one that finds none.
+     */
     async _scan() {
         if (this._scanning) return;
         this._scanning   = true;
         this._discovered = null;
+        this._scanError  = null;
         try {
             this._discovered = await apiGet('/hqplayer/discover');
         } catch (e) {
             console.warn('[hqplayer] Discovery failed:', e.message);
-            this._discovered = [];
+            this._scanError = searchErrorMessage(e);
         } finally {
             this._scanning = false;
         }
@@ -85,6 +92,7 @@ class AgHqplayerConnection extends HqplayerCard {
                 port: instance.port,
             });
             this._discovered = null;
+            this._scanError  = null;
             this._announceConnectionChange();
             return true;
         } catch (e) {
@@ -180,8 +188,9 @@ class AgHqplayerConnection extends HqplayerCard {
                     </div>
                 `)}
 
-                ${this._discovered?.length === 0 ? html`
-                    <div class="lib-empty" style="padding:12px 0">No HQPlayer found on the network</div>
+                ${this._scanError || this._discovered?.length === 0 ? html`
+                    <div class="lib-empty" style="padding:12px 0">${this._scanError
+                        ?? 'No HQPlayer found on the network'}</div>
                 ` : nothing}
 
                 <div class="lib-inline-row">

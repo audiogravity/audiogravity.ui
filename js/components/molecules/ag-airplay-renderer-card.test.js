@@ -314,6 +314,16 @@ describe('AgAirPlayRendererCard render', () => {
             .toContain('No new AirPlay speaker found');
     });
 
+    it('a search that failed says why, not that nothing was found', async () => {
+        const reason = 'The search failed: avahi, which the box searches with, does not answer';
+        apiGet.mockRejectedValueOnce(Object.assign(new Error(reason), { status: 503, detail: reason }));
+        const el = makeEl();
+        await el._scan();
+        const out = str(el._renderScanSection());
+        expect(out).toContain(reason);
+        expect(out).not.toContain('No AirPlay speaker found');
+    });
+
     it('the dialog opens for the speaker asked about, and closes when dismissed', () => {
         const el = makeEl({ _asking: { speaker: TV, select: true } });
         const dialog = el._renderDialog();
