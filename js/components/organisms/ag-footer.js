@@ -2,6 +2,7 @@ import { LitElement, html } from 'lit';
 import { EventEmitter, API_BASE_URL, AppState } from '../../common.js';
 import { apiDocsUrl, openApiDocs } from '../../api-docs.js';
 import { iconApiTree } from '../../ag-icons.js';
+import { copyrightYear } from '../../core/copyright-year.js';
 
 /**
  * @module AgFooter
@@ -109,7 +110,7 @@ export class AgFooter extends LitElement {
                 </button>
                 
                 <span><a href="https://audiogravity.app" target="_blank" rel="noopener"><span
-                            class="ag-wordmark ag-wordmark--in-text">Audiogravi<sup>ty</sup></span></a> © 2026 — <a
+                            class="ag-wordmark ag-wordmark--in-text">Audiogravi<sup>ty</sup></span></a> © ${copyrightYear()} — <a
                         href="https://audiogravity.app/docs/legal/eula" target="_blank" rel="noopener">Proprietary License</a></span>
 
                 <div style="display: flex; align-items: center; gap: var(--spacing-sm);">
