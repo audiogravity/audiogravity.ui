@@ -52,7 +52,7 @@
  * position; press-and-drag to scrub (touch + mouse). The local elapsed mirrors
  * the finger/cursor position during drag and the ticker is paused so the knob
  * doesn't fight the user. The `seek` event fires once at pointerup with the
- * final position.
+ * final position — not at all when the track changed meanwhile: the bar lets go.
  *
  * @fires seek - Bubbles. detail: { secs: number } — requested playback position.
  *
@@ -177,9 +177,7 @@ export class AgProgressBar extends LitElement {
         if (this.title && this._elapsed > 0) this._remember();
         clearInterval(this._ticker);
         this._ticker = null;
-        window.removeEventListener('pointermove', this._boundDragMove);
-        window.removeEventListener('pointerup',   this._boundDragEnd);
-        window.removeEventListener('pointercancel', this._boundDragEnd);
+        this._letGo();
     }
 
     updated(changed) {
@@ -226,13 +224,17 @@ export class AgProgressBar extends LitElement {
                     this._lastReport = null;
                 }
                 this._seekPending = false;
+                // A knob still held was on the track before: it does not move in this one.
+                this._letGo();
                 return;
             }
         }
 
         if (changed.has('serverElapsed') || changed.has('playing')) {
             const report = this._report();
-            if (this._seekPending) {
+            if (this._dragging) {
+                // Under the finger: a report does not take the knob out of it.
+            } else if (this._seekPending) {
                 // Post-seek: snap to the first answer the source gives — a 0 included,
                 // the answer to a seek to the start. The 0 of a source that gives no
                 // position is never this one: such a source offers no seek (AirPlay:
@@ -314,16 +316,21 @@ export class AgProgressBar extends LitElement {
 
     _onDragEnd(e) {
         if (!this._dragging) return;
-        this._dragging = false;
+        this._letGo();
         const secs = this._secsFromPointer(e.clientX);
         this._elapsed     = secs;
         this._seekPending = true;
-        window.removeEventListener('pointermove',   this._boundDragMove);
-        window.removeEventListener('pointerup',     this._boundDragEnd);
-        window.removeEventListener('pointercancel', this._boundDragEnd);
         this.dispatchEvent(new CustomEvent('seek', {
             bubbles: true, composed: true, detail: { secs },
         }));
+    }
+
+    /** Take the knob out of the finger's hold: what the pointer does next is not the bar's. */
+    _letGo() {
+        this._dragging = false;
+        window.removeEventListener('pointermove',   this._boundDragMove);
+        window.removeEventListener('pointerup',     this._boundDragEnd);
+        window.removeEventListener('pointercancel', this._boundDragEnd);
     }
 
     render() {

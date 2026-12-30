@@ -151,7 +151,7 @@ Every other write route answers **403** to a guest token.
 | DELETE | `/library/playlists?source_id=&playlist_id=` | Delete one of those playlists → `{ deleted: true }`; it leaves `GET /library/playlists` at once. **Do not retry it automatically**: a deletion that went through answers **400** the second time. **400** / **503** / **504** as for `add` |
 | GET | `/library/playlist-tracks?source_id=&playlist_id=` | The tracks of a playlist — the account's own or the service's (HIGHRESAUDIO and Qobuz) → `LibraryTrack[]`, every one of them however long the playlist. Numbered as listed: `track_number - 1` and `id` are the `start_index` and `start_item_id` that play the playlist from that track. **400** for a source whose playlists cannot be opened, and for a playlist that does not exist or no longer does (HIGHRESAUDIO: an account playlist). Open to guests, like the rest of the browse |
 | GET | `/library/stream/{path}?sig=` | **Renderer-facing** (public, HMAC-signed, HTTP Range/206): serves a local-library file for a remote renderer to pull. Not called by the UI. |
-| GET | `/library/signed/{sig}/{path}` | **HQPlayer-facing** (public, HMAC-signed): the same files, with the signature as a path segment so the URL ends with the file's extension — HQPlayer picks its decoder from it. An MP3 is sent without a size and from its first audio frame (HQPlayer keeps neither a sized MP3 nor one opening with its tag). Not called by the UI. |
+| GET | `/library/signed/{sig}/{path}` | **HQPlayer-facing** (public, HMAC-signed): the same files, with the signature as a path segment so the URL ends with the file's extension — HQPlayer picks its decoder from it. An MP3 is sent without a size and from its first audio frame (HQPlayer keeps neither a sized MP3 nor one opening with its tag), and HQPlayer is given its address on [the box's relay](#routes-absent-from-docs). Not called by the UI. |
 | GET | `/library/flac/{sig}/{path}.flac` | **HQPlayer-facing** (public, HMAC-signed, HTTP Range/206): a local-library file in a format HQPlayer cannot decode — ALAC or AAC in an M4A, Ogg, WMA, APE… — converted to FLAC on demand and kept in a bounded on-disk cache. The conversion is a **complete** file, served with its size and byte ranges, so HQPlayer can seek inside it. The signature covers the library path; the URL ends in `.flac` because HQPlayer picks its decoder from there. Answers **415** for a format served as it is (DSD is never converted), **502** when the conversion fails. Not called by the UI. |
 | GET | `/library/remote-flac/{sig}/{res}.flac` | **HQPlayer-facing** (public, HMAC-signed, HTTP Range/206): the same conversion for a track AG does not hold — a media server's own address, quoted whole into one path segment and signed as such. ffmpeg fetches it. Same 415 / 502. Not called by the UI. |
 | POST | `/library/upnp-play` | Play or enqueue a UPnP item — body `{ source_id, res, title?, art_uri?, server_name?, duration?, action }`. ⚠️ `source_id` names the **media server being browsed** (`upnp:<udn>`), not an MPD source: it is registered with the stream so the player state can say which server the audio came from. Anything else still plays — the MPD output is chosen on its own — but the stream then lights no source card, and two servers sharing a friendly name become indistinguishable |
@@ -689,7 +689,9 @@ queue and change while a source plays or sits paused, so read them from every `P
 - `can_seek` — a length is known (`duration`). `false` on a live stream, and on AirPlay, whose
   receiver cannot move within a track. On Roon, Roon's own word for the zone — `false` when Roon
   gives none; a `seek` there succeeds only once Roon confirms it, and `elapsed` follows Roon's
-  position second by second while the zone plays.
+  position second by second while the zone plays. On HQPlayer, `false` too for as long as it
+  cannot move in the track: a Tidal track the box is still preparing — its first seconds, the
+  first time it is played —, or a track whose service does not give its size.
 
 **`can_repeat` / `can_shuffle`** — on the item and on each `sources[]` entry: whether
 `set_repeat` and `set_shuffle` act on what plays. Show the button greyed where they do not.
@@ -867,9 +869,13 @@ only what is running. Same entry shape, different contents.
 | DELETE | `/hqplayer/dsp` | Forget the persisted DSP selection of the HQPlayer chosen in the card; the others keep theirs. **503** while the box's own HQPlayer runs: the saved selection is the card's instance's, kept for when it stops |
 | GET | `/hqplayer/status` | Current DSP status — carries **`length`**, the track duration in seconds as HQPlayer measures it (`null` when it knows none, e.g. a live stream). **`volume_db`** is HQPlayer's volume (`null` when it gives none to read); **`volume_min_db`** / **`volume_max_db`** the range it moves on, for a slider to use as given: the *Volume min* / *Volume max* set in HQPlayer, or −60 / 0 while HQPlayer has not said one; both `null` while **`volume_fixed`** is true — the volume fixed in HQPlayer's settings, which then refuses every change |
 
-**Seeking through HQPlayer.** The player state reports `can_seek: true` whenever a length
-is known, and `POST /player/control` with `action: "seek"` reaches HQPlayer's own seek
-(position in seconds, same payload convention as every other source). `duration` is
+**Seeking through HQPlayer.** `POST /player/control` with `action: "seek"` moves in the track
+(position in seconds, same payload convention as every other source), as `can_seek` allows.
+Where HQPlayer has to open the track again — going back in an MP3, a Tidal track in its first
+play, a track of Qobuz or HIGHRESAUDIO started about an hour ago — the music goes on from the
+place asked after 1 to 1.5 s of silence. Of several seeks sent close together, the last one is
+made, and those it replaces answer `success` too. **503** when the track asked for is no longer
+the one that plays: a seek sent as a track ends does not move in the next. `duration` is
 HQPlayer's own measurement in preference to the source's — it is the only value available
 for a playback started outside Audiogravi<sup>ty</sup>. For a track Audiogravi<sup>ty</sup>
 pushed, the length the source declared stands in when HQPlayer measures none — a local MP3
@@ -877,13 +883,14 @@ without an Xing/Info header, whose length comes from the library.
 
 **Every source reaches HQPlayer**, streaming services included — there is no source-based
 refusal left, only the format deny-list. HQPlayer pulls each track over HTTP from an address
-on the LAN: `/library/signed/` for local files, and the service's own public proxy path for
-Qobuz / Tidal / HIGHRESAUDIO. Those URLs carry **no session** by design (the same reason
-renderer-facing URLs do not), so they must stay in the public-path allow-list. Qobuz and HRA
-are pushed with `?mode=redirect`, which 302s HQPlayer to the CDN so the box relays nothing;
-Tidal has no CDN URL to give and is passed through. A `HEAD` on those addresses — on Tidal's,
-HQPlayer's alone — answers the track's media type, with no length: told it, HQPlayer keeps the
-box's address and asks it again as each track starts, where the service's own would have expired.
+on the LAN: `/library/signed/` for local files — an MP3's on [the box's relay](#routes-absent-from-docs) —,
+and the service's own public proxy path for Qobuz / Tidal / HIGHRESAUDIO. Those URLs carry
+**no session** by design (the same reason renderer-facing URLs do not), so they must stay in the
+public-path allow-list. Qobuz and HRA are pushed with `?mode=redirect`, which 302s HQPlayer to the
+CDN so the box relays nothing; Tidal has no CDN URL to give and is passed through, from the relay
+until the box has the whole track. A `HEAD` on those addresses — on Tidal's, HQPlayer's alone —
+answers the track's media type, and its `Content-Length` with `Accept-Ranges: bytes` once the size
+is known: HQPlayer then keeps the box's address and asks it again as each track starts.
 
 **`use-as-output`** is server-side and persisted, so every client agrees on where
 library playback goes. Enabling answers **503** when no HQPlayer is configured or its
@@ -979,7 +986,7 @@ ends. Never present it as what will be heard.
 | POST | `/tidal/connection` | Start PKCE login flow |
 | POST | `/tidal/connection/submit` | Complete login (paste redirect URL) — same body as `GET /tidal/connection` |
 | DELETE | `/tidal/connection` | Disconnect |
-| GET | `/tidal/stream/{track_id}` | DASH→FLAC proxy stream — **public (no auth)**, used by UPnP renderers on the LAN. **503**, with the reason, when Tidal refuses the play or cannot be reached |
+| GET | `/tidal/stream/{track_id}` | DASH→FLAC proxy stream — **public (no auth)**, used by UPnP renderers on the LAN. HQPlayer alone is sent to [the box's relay](#routes-absent-from-docs) for it (**302**) until the box has the whole track. **503**, with the reason, when Tidal refuses the play or cannot be reached; **404** for a track Tidal does not have |
 
 ### Qobuz — `/qobuz/*`
 | Method | Path | Description |
@@ -1631,11 +1638,16 @@ exist, so hunting for them in Swagger is a dead end.
 | GET | `/library/remote-flac/{sig}/{res}.flac` | HQPlayer fetching a media server's track AG converts to FLAC for it |
 | POST | `/upnp-renderer/{udn}/notify` | The renderer's own GENA callback |
 
-The stations HQPlayer plays are not served by the API: the box's relay serves them on a port
-of its own — `HQPLAYER_RELAY_PORT` in the core's `.env`, 8010 by default — in HTTP/1.0, the
-end of the body being the end of the connection. Two signed paths, GET and HEAD:
-`/radio/relay/{sig}/{uuid}/stream.{mp3|flac}` (the station as it is sent) and
-`/radio/relay/{sig}/{uuid}.flac` (converted to FLAC).
+What HQPlayer is sent without a size does not come from the API: the box's relay serves it on a
+port of its own — `HQPLAYER_RELAY_PORT` in the core's `.env`, 8010 by default — in HTTP/1.0, the
+end of the body being the end of the connection. GET and HEAD, on four paths:
+
+| Path, on the relay's port | What it serves |
+|---|---|
+| `/radio/relay/{sig}/{uuid}/stream.{mp3,flac}` | A station, as it is sent (HMAC-signed) |
+| `/radio/relay/{sig}/{uuid}.flac` | A station converted to FLAC (HMAC-signed) |
+| `/library/signed/{sig}/{path}.mp3` | An MP3 of the library: the API's path, on this port |
+| `/tidal/stream/{track_id}` | A Tidal track while the box prepares it: the API's path, on this port, with the same **403** without Pro |
 
 ---
 
