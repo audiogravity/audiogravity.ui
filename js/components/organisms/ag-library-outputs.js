@@ -6,11 +6,12 @@
  *   feeds (`target_device_label`: "Heed Abacus"), the connector under the name. The one
  *   the playing engine is set on is framed at rest (`current_devices`), not only while a
  *   stream runs through it — unless a network speaker is the player's output: the box
- *   then plays nothing. It says PLAYING or PAUSED while that engine has something in the
- *   player, and the others nothing: a word only when something happens (the library's
- *   rule; READY, which every other connector said, is gone). A tap moves that engine to
- *   the connector (POST /steering/switch-output); for AG's own player (MPD), the core
- *   takes the music back from a network speaker first.
+ *   then plays nothing. An HQPlayer on the network chooses its own output, which the box
+ *   knows while it streams: framed then, none at rest. It says PLAYING or PAUSED while that
+ *   engine has something in the player, and the others nothing: a word only when something
+ *   happens (the library's rule; READY, which every other connector said, is gone). A tap
+ *   moves that engine to the connector (POST /steering/switch-output); for AG's own player
+ *   (MPD), the core takes the music back from a network speaker first.
  * - **HQPlayer** and **Network speakers** — their cards, which stood at the bottom of the
  *   Sources tab: the rest of where AG's queue can play. Only chosen here: which HQPlayer,
  *   and the speakers the box knows, are found and forgotten in Manage
@@ -18,10 +19,15 @@
  * - With Roon as the source, Roon's zones instead (ag-roon-zone-list): a network speaker
  *   plays AG's queue, never Roon, and Roon chooses its own outputs.
  *
- * Which engine the connectors steer is read from the source's kind in the player state
- * (`outputsFor`), never derived from the text of its id: the services, the radio and the
- * media servers play over MPD, an input over its own receiver. Until those kinds have
- * come, the tab says "Loading…": guessed, a tap could move the wrong engine.
+ * Which engine the connectors steer is read from the player state (`outputsFor`), never
+ * derived from the text of the source's id: an input has its own receiver; the services,
+ * the radio and the media servers are AG's queue, which the box's player (MPD) or HQPlayer
+ * plays — the one whose music the player shows, or the one the next play goes to. Turned on
+ * or off in the tab, HQPlayer takes or gives back the connectors. Until the sources' kinds
+ * have come, the tab says "Loading…": guessed, a tap could move the wrong engine.
+ *
+ * Opened from HQPlayer's logo in the app's top bar, it comes up on HQPlayer's section
+ * (showSection): a box with several connectors has it under the mini-player.
  *
  * @element ag-library-outputs
  *
@@ -30,7 +36,8 @@
  * @attr {string} zone-id - The Roon zone chosen: checked among Roon's zones.
  * @attr {boolean} locked - The source is a Pro one (Roon, HQPlayer) on a Starter box: its
  *   outputs are Pro too — the core refuses the switch — so each connector not chosen
- *   carries a padlock, and a tap leads to the licence panel.
+ *   carries a padlock, and a tap leads to the licence panel. Not once the connectors are
+ *   the box's own player's, whose output is free: HQPlayer plays no more (outputsFor).
  * @attr {boolean} visible - Whether the tab is on screen. While it is, it reads the
  *   connectors again each time an engine's output is moved, from another device or app too
  *   (onOutputsMoved): read only as the tab came up, the frame stayed on the output left for
@@ -60,10 +67,11 @@ import { showToast, showConfirm } from '../../ui-helpers.js';
 import { tellTracksLeftBehind } from '../../library-api.js';
 import { openLicensePanel, proState } from '../../license-tiers.js';
 import { LicenseController } from '../../core/LicenseController.js';
-import { onOutputsMoved } from '../../core/pipeline-state.js';
+import { SectionInViewController } from '../../core/SectionInViewController.js';
+import { onOutputsMoved, serviceDevice } from '../../core/pipeline-state.js';
 import { subscribePlayerState } from '../../library-store.js';
 import {
-    activeOutput, isNetworkSpeakerOutput, sourceDiffusion, HQPLAYER_SOURCE_ID, MPD_SOURCE_ID,
+    activeOutput, isInPlayer, isNetworkSpeakerOutput, sourceDiffusion, HQPLAYER_SOURCE_ID, MPD_SOURCE_ID,
 } from '../../player-utils.js';
 import { ROON_IDS, STEERING_ALIASES, SOURCE_ICONS } from '../library-constants.js';
 import { announceOutputChange } from '../molecules/network-speaker-rows.js';
@@ -95,20 +103,28 @@ const CONNECTOR_ICONS = {
  * Read from the source's kind, as the player state gives it. The id alone was read
  * before — `src_qobuz` became the service `qobuz`, which the core does not know, so a
  * switch failed for every streaming service, the radio and a media server; and the
- * AirPlay receiver's id reached the core past the warning its restart deserves.
+ * AirPlay receiver's id reached the core past the warning its restart deserves. Of AG's
+ * queue, which of its two players it is comes from {@link hqplayerPlays}.
  *
  * @param {string} sourceId - The source whose outputs are chosen.
- * @param {Array<{source_id: string, kind?: string, name?: string}>} [sources] - `sources[]`
- *   of the player state; empty until the page has received it.
+ * @param {Array<{source_id: string, kind?: string, name?: string, playback_status?: string}>} [sources] -
+ *   `sources[]` of the player state; empty until the page has received it.
+ * @param {object} [player] - What else the player state says.
+ * @param {string} [player.shown] - The source whose music the player shows, playing or
+ *   paused; '' at rest.
+ * @param {boolean} [player.hqplayerChosen] - AG's queue goes to HQPlayer: it is the output
+ *   (`hqplayer_output`). Not said — no state yet, or a core that does not know the field —,
+ *   it is taken to be for HQPlayer's own id alone.
  * @returns {{roon: true}|{roon: false, pending: true}|{roon: false, service: string, input: string, queue: boolean, engine: string}}
  *   `pending` while the kinds are not known yet. For the connectors: the steering
  *   `service`; the name of the input they are for (`input`, '' for AG's queue); whether
  *   the source is AG's queue (`queue`) — played by MPD or by HQPlayer, which a network
  *   speaker can play instead of the box; and the `source_id` of that engine's own entry
- *   in `sources[]` (`engine`), which says whether it plays: MPD's for every catalogue,
- *   whatever the content.
+ *   in `sources[]` (`engine`), which says whether it plays: MPD's or HQPlayer's for every
+ *   catalogue, whatever the content.
  */
-export function outputsFor(sourceId = '', sources = []) {
+export function outputsFor(sourceId = '', sources = [],
+    { shown = '', hqplayerChosen = sourceId === HQPLAYER_SOURCE_ID } = {}) {
     const entry = sources.find(s => s.source_id === sourceId);
     if (ROON_IDS.has(sourceId) || entry?.kind === 'roon') return { roon: true };
     if (entry?.kind === 'input') {
@@ -118,20 +134,46 @@ export function outputsFor(sourceId = '', sources = []) {
             engine: sourceId,
         };
     }
-    if (sourceId === HQPLAYER_SOURCE_ID) {
-        return { roon: false, service: 'hqplayer', input: '', queue: true, engine: HQPLAYER_SOURCE_ID };
-    }
     // The kinds not received yet — the tab opened from the full-screen player as the page
     // starts: what plays may be an input, and taken for AG's queue, a tap would move MPD
     // and let go of the network speaker playing that queue. The core always lists the
     // box's library — MPD is in the pipeline's fixed list of services, never left out
     // (read in the core, 2026-12-19) — so an empty list is one not received, not a box
     // without sources. Not "a source missing from the list": a media server never is in
-    // it, and is AG's queue.
-    if (sources.length === 0) return { roon: false, pending: true };
-    // A catalogue — the library, a streaming service, the radio, a media server — or a
-    // network speaker's handle: AG's queue, which MPD plays on the box.
-    return { roon: false, service: 'mpd', input: '', queue: true, engine: MPD_SOURCE_ID };
+    // it, and is AG's queue. HQPlayer's id says by itself that it is no input.
+    if (sources.length === 0 && sourceId !== HQPLAYER_SOURCE_ID) return { roon: false, pending: true };
+    // A catalogue — the library, a streaming service, the radio, a media server —,
+    // HQPlayer or a network speaker's handle: AG's queue, which HQPlayer or MPD plays.
+    return hqplayerPlays(sourceId, sources, shown, hqplayerChosen)
+        ? { roon: false, service: 'hqplayer', input: '', queue: true, engine: HQPLAYER_SOURCE_ID }
+        : { roon: false, service: 'mpd', input: '', queue: true, engine: MPD_SOURCE_ID };
+}
+
+/**
+ * Whether the connectors are HQPlayer's, for AG's queue, rather than the box's own player's.
+ *
+ * HQPlayer's while it is the output, unless the music the player shows is the box's own
+ * player's: an HQPlayer on the network, switched on, stops nothing. Read from the source the
+ * tab was opened for, HQPlayer kept the connectors once switched off there: a tap was
+ * answered as done, and the music did not move; and opened for the library with HQPlayer on,
+ * the tab marked and moved the output of the player at rest (both seen with HQPlayer
+ * Embedded, 2026-12-29).
+ *
+ * Without being AG's output, an HQPlayer on the network can play on this box for another
+ * program (Roon): the tab opened for that music is HQPlayer's as long as it lasts. Not read
+ * from HQPlayer's entry in `sources` alone, which the core keeps up to 15 s after its music.
+ *
+ * @param {string} sourceId - The source the tab was opened for.
+ * @param {Array<{source_id: string, playback_status?: string}>} sources - `sources[]` of the
+ *   player state.
+ * @param {string} shown - The source whose music the player shows; '' at rest.
+ * @param {boolean} chosen - HQPlayer is the output of AG's queue.
+ * @returns {boolean}
+ */
+function hqplayerPlays(sourceId, sources, shown, chosen) {
+    if (shown === MPD_SOURCE_ID) return false;
+    return chosen || (!!shown && sourceId === HQPLAYER_SOURCE_ID
+        && !!sourceDiffusion(sources, HQPLAYER_SOURCE_ID));
 }
 
 export class AgLibraryOutputs extends LitElement {
@@ -154,6 +196,8 @@ export class AgLibraryOutputs extends LitElement {
         _outputs: { state: true },
         _currentDevices: { state: true },
         _speakerPlays:   { state: true },
+        _hqplayerChosen: { state: true },
+        _shown:   { state: true },
         _loading: { state: true },
         _switching: { state: true },
         _license: { state: true },
@@ -174,10 +218,24 @@ export class AgLibraryOutputs extends LitElement {
         this._currentDevices = {};
         /** A network speaker is the player's output: no connector of the box plays. */
         this._speakerPlays = false;
+        /**
+         * HQPlayer is the output, as the player state says it.
+         * @type {boolean|undefined}
+         */
+        this._hqplayerChosen = undefined;
+        /** The source whose music the player shows, playing or paused; '' at rest. */
+        this._shown = '';
+        /** The engine the connectors were for at the last update: `service` of `_offer`. */
+        this._steered = undefined;
         this._loading = false;
         this._switching = null;   // id of the output currently being switched to
         /** Keeps `_license`: HQPlayer's card is Pro (LicenseController). */
         this._licenseCtl = new LicenseController(this);
+        /** The section the tab was opened on (showSection), by its `data-outputs` key. */
+        this._section = '';
+        /** Brings that section under the top bar, and keeps it there. */
+        this._inView = new SectionInViewController(
+            this, () => this.querySelector(`[data-outputs="${this._section}"]`));
         this._unsubscribeState = null;
         this._unsubscribeOutputs = null;
     }
@@ -189,6 +247,8 @@ export class AgLibraryOutputs extends LitElement {
         // phone — and the subscription is multiplexed with the page's, not a second stream.
         this._unsubscribeState = subscribePlayerState((state) => {
             this._speakerPlays = isNetworkSpeakerOutput(activeOutput(state));
+            this._hqplayerChosen = state?.hqplayer_output;
+            this._shown = isInPlayer(state) ? state.source_id : '';
         });
         // A switch asked for here reads them once it is over (_activate); hidden, the tab
         // does as it is shown again.
@@ -207,17 +267,38 @@ export class AgLibraryOutputs extends LitElement {
 
     /**
      * Read the connectors again when the tab comes back on screen, and have its cards
-     * (CARDS) read their state again.
+     * (CARDS) read their state again. Read them again too when they pass from one engine to
+     * another on screen: the core says where HQPlayer is set only while it is the output,
+     * and turning it on or off moves no output (onOutputsMoved). Off screen, let go of the
+     * page (showSection), which shows another view.
      *
      * @param {Map<string, unknown>} changed - Lit's changed-properties map.
      * @returns {void}
      */
     updated(changed) {
+        if (changed.has('visible') && !this.visible) this._inView.stop();
+        const { service } = this._offer;
+        const passed = !!this._steered && !!service && service !== this._steered;
+        this._steered = service;
         // From hidden to shown, not the first render: the mount has just read them.
-        if (changed.has('visible') && this.visible && changed.get('visible') === false) {
-            this._load();
-            reloadCards(this, AgLibraryOutputs.CARDS);
-        }
+        const shown = changed.has('visible') && this.visible && changed.get('visible') === false;
+        // A switch asked for here reads them once it is over (_activate).
+        if (shown || (passed && this.visible && !this._switching)) this._load();
+        if (shown) reloadCards(this, AgLibraryOutputs.CARDS);
+    }
+
+    /**
+     * Bring a section of the tab under the library's top bar, as the page opens it there.
+     * Asked again, it comes back there: the reader may have scrolled away.
+     *
+     * @param {string} section - Its `data-outputs` key: `hqplayer`.
+     * @returns {Promise<void>}
+     */
+    async showSection(section) {
+        this._section = section;
+        // The outputs of another source may be on screen still, without that section.
+        await this.updateComplete;
+        this._inView.place();
     }
 
     /** Read the connectors, and where each engine plays (one request); the last asked wins. */
@@ -230,9 +311,23 @@ export class AgLibraryOutputs extends LitElement {
         });
     }
 
-    /** @returns {ReturnType<typeof outputsFor>} What the tab offers for its source. */
+    /**
+     * What the tab offers for its source. HQPlayer and a network speaker can both be
+     * chosen: the connectors are then the box's player's, whose switch is the one that
+     * takes the music back from the speaker.
+     *
+     * @returns {ReturnType<typeof outputsFor>}
+     */
     get _offer() {
-        return outputsFor(this.sourceId, this.sources ?? []);
+        return outputsFor(this.sourceId, this.sources ?? [], {
+            shown: this._shown,
+            hqplayerChosen: this._hqplayerChosen && !this._speakerPlays,
+        });
+    }
+
+    /** @returns {boolean} Whether the connectors carry the padlock (`locked`). */
+    get _padlocked() {
+        return this.locked && this._offer.service !== 'mpd';
     }
 
     /**
@@ -249,11 +344,12 @@ export class AgLibraryOutputs extends LitElement {
      * Whether the engine the connectors steer plays on this one.
      *
      * Where the engine is set, read at rest (`current_devices`, under the service's own
-     * key); without that reading, where a stream runs now (`active`). The core gives
-     * `hqplayer` only while the box's own HQPlayer is the one played through: streaming
-     * to the box's NAA, HQPlayer plays where it chooses, and the box's idle HQPlayer's
-     * setting would mark a connector that plays nothing. None while a network speaker
-     * plays AG's queue: the box plays nothing.
+     * key). The core gives `hqplayer` only while the box's own HQPlayer is the one played
+     * through. One on the network plays where it chooses: on the output the box's NAA holds
+     * for it, none at rest — neither the one the box's idle HQPlayer is set on, nor the one
+     * another program plays on meanwhile, AirPlay or Roon. Without any of these readings,
+     * where a stream runs now (`active`), while the engine has something in the player.
+     * None while a network speaker plays AG's queue: the box plays nothing.
      *
      * @param {object} output - A connector of GET /steering/status.
      * @returns {boolean}
@@ -262,14 +358,17 @@ export class AgLibraryOutputs extends LitElement {
         const offer = this._offer;
         if (offer.roon) return false;
         if (offer.queue && this._speakerPlays) return false;
-        const device = this._currentDevices?.[offer.service];
-        return device ? output.system_device_id === device : !!output.active;
+        const device = this._currentDevices?.[offer.service]
+            ?? (offer.service === 'hqplayer' ? serviceDevice('networkaudiod') : undefined);
+        return device === undefined
+            ? !!output.active && !!this._diffusion
+            : output.system_device_id === device;
     }
 
     async _activate(output) {
         // Guard: ignore clicks on the selected output or while a switch is in flight.
         if (this._switching || this._isSelected(output)) return;
-        if (this.locked) {
+        if (this._padlocked) {
             openLicensePanel();
             return;
         }
@@ -396,7 +495,7 @@ export class AgLibraryOutputs extends LitElement {
             `;
         }
         return html`
-            <div class="lib-hqp-section">
+            <div class="lib-hqp-section" data-outputs="hqplayer">
                 <div class="lib-hqp-header">
                     <span class="lib-src-lbl">HQPlayer</span>
                 </div>
@@ -437,6 +536,7 @@ export class AgLibraryOutputs extends LitElement {
     _renderCard(output) {
         const isActive   = this._isSelected(output);
         const isSwitching = this._switching === output.id;
+        const isLocked   = this._padlocked && !isActive;
         const connector  = output.connector ?? 'default';
         const icon       = CONNECTOR_ICONS[connector] ?? CONNECTOR_ICONS.default;
         // The listener knows the DAC, not the box's optical port: the device it feeds
@@ -457,13 +557,13 @@ export class AgLibraryOutputs extends LitElement {
                 ? html`<span class="lib-out-badge ok">PLAYING</span>`
                 : diffusion === 'paused'
                     ? html`<span class="lib-out-badge line">PAUSED</span>`
-                    : this.locked && !isActive
+                    : isLocked
                         ? html`<ag-pro-lock></ag-pro-lock>`
                         : nothing;
 
         return html`
             <div
-                class="lib-out-card ${isActive ? 'active' : ''} ${isSwitching ? 'switching' : ''} ${this.locked && !isActive && !isSwitching ? 'lib-out-card--locked' : ''}"
+                class="lib-out-card ${isActive ? 'active' : ''} ${isSwitching ? 'switching' : ''} ${isLocked && !isSwitching ? 'lib-out-card--locked' : ''}"
                 @click=${() => this._activate(output)}
             >
                 <div class="lib-out-hd">

@@ -52,7 +52,7 @@
 import { LitElement, html, nothing } from 'lit';
 import { proState } from '../../license-tiers.js';
 import { LicenseController } from '../../core/LicenseController.js';
-import { scrollParent } from '../../core/keep-in-view.js';
+import { SectionInViewController } from '../../core/SectionInViewController.js';
 import { SOURCE_ICONS } from '../library-constants.js';
 import { reloadCards } from '../utils-lit.js';
 import '../molecules/ag-library-browser-topbar.js';
@@ -67,14 +67,6 @@ import '../molecules/ag-cast-renderer-card.js';
 import '../molecules/ag-airplay-renderer-card.js';
 
 export class AgLibraryManage extends LitElement {
-
-    /**
-     * How long, at most, the section asked for is kept under the top bar while the cards
-     * above it are still filling in. Each reads its own state on opening, and a section
-     * placed before they answer was pushed down by them.
-     * @type {number}
-     */
-    static SETTLE_MS = 2000;
 
     /**
      * The cards Manage holds that read their state from the core: each has `reload()`,
@@ -99,13 +91,8 @@ export class AgLibraryManage extends LitElement {
         this.visible = false;
         /** Keeps `_license`: the accounts, the media servers and HQPlayer are Pro. */
         this._licenseCtl = new LicenseController(this);
-        /** Ends the placing under way (_place), if any. */
-        this._settle = null;
-    }
-
-    disconnectedCallback() {
-        super.disconnectedCallback();
-        this._stopPlacing();
+        /** Brings the section asked for under the top bar, and keeps it there. */
+        this._inView = new SectionInViewController(this, () => this._sectionAsked());
     }
 
     /**
@@ -117,17 +104,16 @@ export class AgLibraryManage extends LitElement {
      */
     updated(changed) {
         if (!this.visible) {
-            if (changed.has('visible')) this._stopPlacing();
+            if (changed.has('visible')) this._inView.stop();
             return;
         }
         if (changed.has('visible') && changed.get('visible') === false) this._reloadCards();
-        if (changed.has('section') || changed.has('visible')) this._place();
+        if (changed.has('section') || changed.has('visible')) this._inView.place();
     }
 
-    /** End the placing under way (_place), if any. */
-    _stopPlacing() {
-        this._settle?.abort();
-        this._settle = null;
+    /** @returns {Element|null} The section asked for; null for none, or one not drawn. */
+    _sectionAsked() {
+        return this.section ? this.querySelector(`[data-manage="${this.section}"]`) : null;
     }
 
     /**
@@ -138,55 +124,6 @@ export class AgLibraryManage extends LitElement {
      */
     _reloadCards() {
         reloadCards(this, AgLibraryManage.CARDS);
-    }
-
-    /**
-     * Bring the section asked for under the top bar, and keep it there while the cards
-     * above it fill in — until the reader scrolls or touches the page, or SETTLE_MS has
-     * passed: from then on the page is theirs. Followed by the size of the screen, not by
-     * polling: a ResizeObserver tells when a card above has grown.
-     */
-    _place() {
-        this._settle?.abort();
-        const settle = new AbortController();
-        this._settle = settle;
-        const stop = () => settle.abort();
-        for (const type of ['wheel', 'touchstart', 'pointerdown', 'keydown']) {
-            window.addEventListener(type, stop, { signal: settle.signal, capture: true, passive: true });
-        }
-        const timer = setTimeout(stop, AgLibraryManage.SETTLE_MS);
-        const observer = typeof ResizeObserver === 'function'
-            ? new ResizeObserver(() => this._align())
-            : null;
-        observer?.observe(this);
-        settle.signal.addEventListener('abort', () => {
-            clearTimeout(timer);
-            observer?.disconnect();
-        });
-        this._align();
-    }
-
-    /**
-     * Scroll the page so the section asked for starts under the library's top bar,
-     * by its own `scroll-margin-top`; to the top of the screen when none is.
-     *
-     * By hand rather than `scrollIntoView`, for keep-in-view.js's reason: that one
-     * scrolls every ancestor it can, `.main-content` included, sideways too. The bar is
-     * sticky, so its bottom is where the page shows through: measured, not assumed — on
-     * a wide screen it stands under the app's own top bar.
-     */
-    _align() {
-        const scroller = scrollParent(this, 'y');
-        if (!scroller) return;
-        const target = this.section ? this.querySelector(`[data-manage="${this.section}"]`) : null;
-        if (!target) {
-            scroller.scrollTop = 0;
-            return;
-        }
-        const bar = this.closest('.lib-view')?.querySelector('.lib-topbar');
-        const top = (bar ?? scroller).getBoundingClientRect()[bar ? 'bottom' : 'top'];
-        const margin = parseFloat(getComputedStyle(target).scrollMarginTop) || 0;
-        scroller.scrollTop += target.getBoundingClientRect().top - top - margin;
     }
 
     /** The back arrow: the page returns to the tab Manage was opened from. */

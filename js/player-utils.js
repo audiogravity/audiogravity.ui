@@ -154,7 +154,7 @@ const BOX_OUTPUT_ID = 'local';
  * @param {object|null} state - PlayerState-like object, or one of its `sources[]`.
  * @returns {boolean}
  */
-function isInPlayer(state) {
+export function isInPlayer(state) {
     return state?.playback_status === 'Playing' || state?.playback_status === 'Paused';
 }
 

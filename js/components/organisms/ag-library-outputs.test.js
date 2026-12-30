@@ -4,13 +4,16 @@
  * Covers the honest switch flow (SPEC §10): read the backend success/error, surface
  * failures, re-fetch the real state, and guard against redundant clicks. And the Outputs
  * tab it became: the engine the connectors steer read from the source's kind, never from
- * the text of its id, and nothing steered before those kinds have come; the connector an
- * engine is set on marked at rest — HQPlayer's only where the core says it plays —, and
- * saying PLAYING or PAUSED only while that engine has something in the player; a
- * connector of the box named by the device it feeds; Roon's zones for Roon; HQPlayer and
- * the network speakers for AG's queue only — read again, with the connectors, each time
- * the tab comes back on screen. While it stays there, the connectors are read again each
- * time an output is switched, from another device too.
+ * the text of its id, and nothing steered before those kinds have come; for AG's queue,
+ * the player whose music the player shows, or the one the next play goes to, HQPlayer
+ * turned on or off on the way — with a real one, both ways a tap left the music where it
+ * was; the connector an engine is set on marked at rest — HQPlayer's only where the core
+ * says it plays —, and saying PLAYING or PAUSED only while that engine has something in
+ * the player; a connector of the box named by the device it feeds; Roon's zones for Roon;
+ * HQPlayer and the network speakers for AG's queue only — read again, with the connectors,
+ * each time the tab comes back on screen. While it stays there, the connectors are read
+ * again each time an output is switched, from another device too. Opened from HQPlayer's
+ * logo in the top bar, HQPlayer's section brought under the library's bar.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
@@ -49,7 +52,7 @@ import { subscribePlayerState } from '../../library-store.js';
 import { announceOutputChange } from '../molecules/network-speaker-rows.js';
 import { reloadCards } from '../utils-lit.js';
 import { AgLibraryOutputs, outputsFor } from './ag-library-outputs.js';
-import { flat } from '../../test-utils.js';
+import { cssRuleBody, flat, readStylesheet } from '../../test-utils.js';
 
 /** The sources a player state lists, as the core sends them (kinds included). */
 const SOURCES = [
@@ -85,9 +88,13 @@ function makeEl(overrides = {}) {
     el._outputs = [];
     el._currentDevices = {};
     el._speakerPlays = false;
+    el._hqplayerChosen = undefined;
+    el._shown = '';
+    el._steered = undefined;
     el._loading = false;
     el._switching = null;
     el._license = PRO;
+    el._inView = { place: vi.fn(), stop: vi.fn() };
     el.dispatchEvent = vi.fn();
     el.querySelector = vi.fn(() => null);
     Object.assign(el, overrides);
@@ -143,8 +150,8 @@ describe('ag-library-outputs _activate', () => {
     });
 
     it('clicking the already-active output is a no-op', async () => {
-        const el = makeEl();
-        await el._activate({ id: 'usb', active: true });
+        const el = makeEl({ _currentDevices: { mpd: 'hw:CARD=DAC,DEV=0' } });
+        await el._activate({ id: 'usb', system_device_id: 'hw:CARD=DAC,DEV=0' });
         expect(apiPost).not.toHaveBeenCalled();
     });
 
@@ -248,6 +255,152 @@ describe('the engine the connectors steer, read from the source\'s kind', () => 
     });
 });
 
+describe('the player whose connectors they are, for AG\'s queue', () => {
+    // Read from the source the tab was opened for, HQPlayer switched off there kept the
+    // connectors: a tap was answered as done, and the next track played where it did before.
+    // With HQPlayer on and the tab opened for the library, a tap moved MPD, at rest.
+    /** The player state's sources, HQPlayer's entry saying Playing: as it plays, and up to 15 s after. */
+    const HQP_ENTRY = [...SOURCES, { source_id: 'src_hqplayer', playing: true, playback_status: 'Playing' }];
+    const QUEUE = ['src_mpd', 'src_qobuz', 'src_radio', 'upnp:uuid:minim', ''];
+    const EVERY = ['src_hqplayer', ...QUEUE];
+    /** The services steered, by source the tab is opened for. */
+    const services = (ids, sources, player) => ids.map((id) => outputsFor(id, sources, player).service);
+    const all = (ids, service) => ids.map(() => service);
+
+    it('is at rest the one the next play goes to, whatever the tab was opened for', () => {
+        for (const sources of [SOURCES, HQP_ENTRY]) {
+            expect(services(EVERY, sources, { hqplayerChosen: true })).toEqual(all(EVERY, 'hqplayer'));
+            expect(services(EVERY, sources, { hqplayerChosen: false })).toEqual(all(EVERY, 'mpd'));
+        }
+    });
+
+    it('is HQPlayer, the output, while the player shows its music or another source\'s', () => {
+        for (const shown of ['src_hqplayer', 'src_shairport-sync', 'src_mono-sgen']) {
+            expect(services(EVERY, HQP_ENTRY, { shown, hqplayerChosen: true })).toEqual(all(EVERY, 'hqplayer'));
+        }
+    });
+
+    it('is the box\'s player while the player shows its music, HQPlayer switched on beside it', () => {
+        // On the network, switched on, it stops nothing: what plays moves with the connectors.
+        for (const sources of [SOURCES, HQP_ENTRY]) {
+            expect(services(EVERY, sources, { shown: 'src_mpd', hqplayerChosen: true })).toEqual(all(EVERY, 'mpd'));
+        }
+    });
+
+    it('stays HQPlayer for the music it plays for another program, without being AG\'s output', () => {
+        // Roon through an HQPlayer that streams to this box: a tap has the core say where
+        // that output is chosen, rather than move MPD. Not for AG's queue, which MPD plays.
+        for (const shown of ['src_hqplayer', 'src_mono-sgen']) {
+            expect(services(['src_hqplayer'], HQP_ENTRY, { shown, hqplayerChosen: false })).toEqual(['hqplayer']);
+            expect(services(QUEUE, HQP_ENTRY, { shown, hqplayerChosen: false })).toEqual(all(QUEUE, 'mpd'));
+        }
+        expect(services(['src_hqplayer'], SOURCES, { shown: 'src_mono-sgen', hqplayerChosen: false })).toEqual(['mpd']);
+    });
+
+    it('names that player\'s own entry, which says PLAYING or PAUSED', () => {
+        expect(outputsFor('src_qobuz', HQP_ENTRY, { hqplayerChosen: true }).engine).toBe('src_hqplayer');
+        expect(outputsFor('src_hqplayer', SOURCES, { hqplayerChosen: false }).engine).toBe('src_mpd');
+    });
+
+    it('leaves Roon, an input, and the wait for the kinds as they are', () => {
+        expect(outputsFor('src_mono-sgen', SOURCES, { hqplayerChosen: true })).toEqual({ roon: true });
+        expect(services(['src_shairport-sync'], HQP_ENTRY, { hqplayerChosen: true })).toEqual(['airplay']);
+        expect(outputsFor('src_mpd', [], { hqplayerChosen: true })).toEqual({ roon: false, pending: true });
+    });
+
+    it('is as before with a core that does not say which is the output', () => {
+        expect(services(['src_hqplayer'], SOURCES, { hqplayerChosen: undefined })).toEqual(['hqplayer']);
+        expect(services(QUEUE, HQP_ENTRY, { hqplayerChosen: undefined })).toEqual(all(QUEUE, 'mpd'));
+    });
+});
+
+describe('HQPlayer turned on or off, the tab open', () => {
+    const USB = { id: 'usb', label: 'USB', system_device_id: 'hw:CARD=DAC,DEV=0', active: false };
+    const OPTICAL = { id: 'toslink', label: 'Optical', system_device_id: 'hw:CARD=PCH,DEV=1', active: false };
+    const framed = (el) => [USB, OPTICAL].filter((o) => el._isSelected(o)).map((o) => o.id);
+
+    /** The tab open for a source, HQPlayer on or not: MPD is set on USB, HQPlayer on optical. */
+    let el;
+    function open(sourceId, on) {
+        let listener;
+        subscribePlayerState.mockImplementation((fn) => { listener = fn; return vi.fn(); });
+        el = makeEl({ sourceId, visible: true });
+        el.connectedCallback();
+        // As the core answers: where HQPlayer is set, only while it is the output.
+        const read = (chosen) => status([USB, OPTICAL], {
+            mpd: USB.system_device_id, ...(chosen ? { hqplayer: OPTICAL.system_device_id } : {}),
+        });
+        const says = async (chosen, extra = {}) => {
+            apiGet.mockResolvedValue(read(chosen));
+            listener({ hqplayer_output: chosen, outputs: [{ id: 'local', type: 'local', active: true }], ...extra });
+            el.updated(new Map([['_hqplayerChosen', !chosen]]));
+            await new Promise((resolve) => { setTimeout(resolve); });
+        };
+        return { says, start: () => says(on) };
+    }
+    afterEach(() => el.disconnectedCallback());
+
+    it('off: the frame passes to the box\'s player, and a tap moves that one', async () => {
+        apiPost.mockResolvedValue({ success: true });
+        const { says, start } = open('src_hqplayer', true);
+        await start();
+        await el._load();
+        expect(framed(el)).toEqual(['toslink']);
+        await says(false);
+        expect(framed(el)).toEqual(['usb']);
+        await el._activate(OPTICAL);
+        expect(apiPost).toHaveBeenCalledWith('/steering/switch-output', { service: 'mpd', output: 'toslink' });
+        expect(announceOutputChange).toHaveBeenCalledTimes(1);
+    });
+
+    it('on: where HQPlayer is set is read then, not before the core could say it', async () => {
+        apiPost.mockResolvedValue({ success: true });
+        const { says, start } = open('src_qobuz', false);
+        await start();
+        await el._load();
+        expect(framed(el)).toEqual(['usb']);
+        apiGet.mockClear();
+        await says(true);
+        expect(apiGet.mock.calls).toEqual([['/steering/status']]);
+        expect(framed(el)).toEqual(['toslink']);
+        await el._activate(USB);
+        expect(apiPost).toHaveBeenCalledWith('/steering/switch-output', { service: 'hqplayer', output: 'usb' });
+    });
+
+    it('asks nothing more as states come, nor while hidden, nor during a switch asked for here', async () => {
+        const { says, start } = open('src_mpd', false);
+        await start();
+        apiGet.mockClear();
+        await says(false);                      // the first states, and the next ones
+        el.visible = false;
+        await says(true);
+        el.visible = true;
+        el._switching = 'usb';
+        await says(false);
+        expect(apiGet).not.toHaveBeenCalled();
+    });
+
+    it('on, an HQPlayer on the network beside the box\'s player: the connectors stay the player\'s until it stops', async () => {
+        const { says, start } = open('src_mpd', false);
+        const shows = (playback_status) => ({ source_id: 'src_mpd', playback_status });
+        await start();
+        for (const status_ of ['Playing', 'Paused']) {
+            await says(true, shows(status_));
+            expect([status_, el._offer.service]).toEqual([status_, 'mpd']);
+        }
+        await says(true, shows('Stopped'));   // the source stays named at rest
+        expect(el._offer.service).toBe('hqplayer');
+    });
+
+    it('stays with the box\'s player while a network speaker is chosen too: its switch lets the speaker go', async () => {
+        const { says } = open('src_mpd', false);
+        await says(true, { active_output_id: 'uuid:r1', outputs: [{ id: 'uuid:r1', type: 'upnp_renderer' }] });
+        expect(el._offer.service).toBe('mpd');
+        await says(true);
+        expect(el._offer.service).toBe('hqplayer');
+    });
+});
+
 describe('This box: the connectors', () => {
     const OPTICAL = {
         id: 'toslink', label: 'Optical Output', connector: 'toslink', alsa_card_name: 'PCH',
@@ -314,11 +467,44 @@ describe('This box: the connectors', () => {
         // gives no `hqplayer`, and hqplayerd's setting marked a connector playing nothing
         // while the one playing went unmarked.
         const el = makeEl({
-            sourceId: 'src_hqplayer',
+            sourceId: 'src_hqplayer', sources: withStatus('src_hqplayer', 'Playing'),
             _currentDevices: { mpd: 'hw:CARD=PCH,DEV=0', hqplayerd: 'hw:CARD=PCH,DEV=0' },
         });
         expect(el._isSelected(ANALOG)).toBe(false);
         expect(el._isSelected({ ...OPTICAL, active: true })).toBe(true);
+    });
+
+    it('marks none for that HQPlayer at rest, whoever plays on the box: AirPlay, Roon', async () => {
+        apiPost.mockResolvedValue({ success: true });
+        const el = makeEl({
+            sourceId: 'src_hqplayer', _hqplayerChosen: true, _outputs: [{ ...OPTICAL, active: true }],
+            sources: withStatus('src_shairport-sync', 'Playing'), _shown: 'src_shairport-sync',
+        });
+        expect(cards(el)[0].startsWith(' active')).toBe(false);
+        await el._activate(el._outputs[0]);          // asked for, as any connector not marked
+        expect(apiPost).toHaveBeenCalledWith('/steering/switch-output', { service: 'hqplayer', output: 'toslink' });
+    });
+
+    describe('beside another program, which plays on the optical output', () => {
+        /** The audio chain, the box's NAA holding an output of a sound card, or none. */
+        const naaOn = (device, id = 'networkaudiod') => window.dispatchEvent(new CustomEvent('audio-pipeline-update', {
+            detail: { nodes: [{ id: 'streamer_01', internal_services: [{ id, current_device: device }] }] } }));
+        const marked = (status) => {
+            const el = makeEl({ sourceId: 'src_hqplayer', _hqplayerChosen: true, sources: withStatus('src_hqplayer', status) });
+            return [ANALOG, OPTICAL].map((output) => el._isSelected({ ...output, active: true }));
+        };
+        afterEach(() => naaOn(null, 'mpd'));          // a chain without a NAA, as before
+
+        it('marks the one HQPlayer plays on, which its NAA holds, paused too', () => {
+            naaOn('hw:CARD=PCH,DEV=0');
+            expect([marked('Playing'), marked('Paused')]).toEqual([[true, false], [true, false]]);
+        });
+
+        it('marks none once HQPlayer has stopped, still shown paused for a while', () => {
+            // Seen with the real app: the other program's output framed, with PAUSED.
+            naaOn(null);
+            expect(marked('Paused')).toEqual([false, false]);
+        });
     });
 
     it('marks none while a network speaker plays AG\'s queue, and a tap brings it back', async () => {
@@ -388,6 +574,54 @@ describe('This box: the connectors', () => {
         el.visible = false;
         el.updated(new Map([['visible', true]]));
         expect(reloadCards).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('opened from HQPlayer\'s logo in the top bar', () => {
+    it('brings HQPlayer\'s section under the bar, once its own outputs are drawn', async () => {
+        // Roon's zones may be on screen until then, without that section.
+        let drawn;
+        const el = makeEl({ updateComplete: new Promise((resolve) => { drawn = resolve; }) });
+        const done = el.showSection('hqplayer');
+        await Promise.resolve();
+        expect(el._inView.place).not.toHaveBeenCalled();
+        drawn();
+        await done;
+        expect(el._inView.place).toHaveBeenCalledTimes(1);
+        // Tapped again: the reader may have scrolled away.
+        await el.showSection('hqplayer');
+        expect(el._inView.place).toHaveBeenCalledTimes(2);
+    });
+
+    it('finds that section by the key it is drawn with', async () => {
+        const el = new AgLibraryOutputs();
+        el._inView.place = vi.fn();
+        const card = {};
+        el.querySelector = vi.fn((sel) => (sel === '[data-outputs="hqplayer"]' ? card : null));
+        await el.showSection('hqplayer');
+        expect(el._inView._find()).toBe(card);
+        const sections = flat(makeEl().render()).split('<div class="lib-hqp-section"');
+        expect(sections.filter((s) => s.startsWith(' data-outputs="hqplayer">') && s.includes('<ag-hqplayer-output')))
+            .toHaveLength(1);
+    });
+
+    it('leaves the page where it is when the tab is opened by itself, and lets go of it once hidden', () => {
+        const el = makeEl({ _load: vi.fn(), visible: true });
+        el.updated(new Map([['visible', false]]));
+        expect(el._inView.place).not.toHaveBeenCalled();
+        expect(el._inView.stop).not.toHaveBeenCalled();
+        el.visible = false;
+        el.updated(new Map([['visible', true]]));
+        expect(el._inView.stop).toHaveBeenCalledTimes(1);
+    });
+
+    it('is a block, whose growth the observer can see, and lands it where Manage lands its own', () => {
+        const outputs = readStylesheet('css', 'components', 'library-outputs.css');
+        const manage = readStylesheet('css', 'components', 'library-manage.css');
+        expect(cssRuleBody(outputs, 'ag-library-outputs')).toMatch(/display:\s*block/);
+        const margin = /scroll-margin-top:\s*([^;]+);/;
+        expect(cssRuleBody(outputs, 'ag-library-outputs [data-outputs]').match(margin)[1])
+            .toBe(cssRuleBody(manage, 'ag-library-manage [data-manage]').match(margin)[1]);
     });
 });
 
@@ -606,7 +840,10 @@ describe('Roon: its zones', () => {
 describe('the outputs of a Pro source on a Starter box', () => {
     // HQPlayer's output is Pro: the core refuses the switch (review, 2026-10-15), so the
     // panel leads to the licence panel instead.
-    const OUTPUTS = [{ id: 'usb', label: 'USB', active: true }, { id: 'toslink', label: 'Optical', active: false }];
+    const OUTPUTS = [{ id: 'usb', label: 'USB', system_device_id: 'hw:CARD=DAC,DEV=0', active: true },
+        { id: 'toslink', label: 'Optical', system_device_id: 'hw:CARD=PCH,DEV=1', active: false }];
+    /** Set on the USB one, at rest too. */
+    const SET_ON_USB = { hqplayer: 'hw:CARD=DAC,DEV=0' };
 
     it('leads a tap to the licence panel, and switches nothing', async () => {
         const el = makeEl({ sourceId: 'src_hqplayer', locked: true });
@@ -617,7 +854,9 @@ describe('the outputs of a Pro source on a Starter box', () => {
     });
 
     it('puts a padlock on each connector not chosen, none on the chosen one', () => {
-        const el = makeEl({ locked: true, _outputs: OUTPUTS });
+        const el = makeEl({
+            sourceId: 'src_hqplayer', locked: true, _outputs: OUTPUTS, _currentDevices: SET_ON_USB,
+        });
         const [usb, optical] = flat(el.render()).split('class="lib-out-card').slice(1);
         expect(usb).not.toContain('<ag-pro-lock>');
         expect(optical).toContain('<ag-pro-lock></ag-pro-lock>');
@@ -635,10 +874,24 @@ describe('the outputs of a Pro source on a Starter box', () => {
     });
 
     it('gives the cards that show the padlock the Pro tint, not the active one', () => {
-        const out = flat(makeEl({ locked: true, _outputs: OUTPUTS }).render());
+        const out = flat(makeEl({
+            sourceId: 'src_hqplayer', locked: true, _outputs: OUTPUTS, _currentDevices: SET_ON_USB,
+        }).render());
         const cards = out.split('class="lib-out-card').slice(1);
         expect(cards[0]).not.toContain('lib-out-card--locked');   // USB, active
         expect(cards[1]).toContain('lib-out-card--locked');       // Optical, padlocked
+    });
+
+    it('lets the box\'s own player\'s connectors go free once HQPlayer plays no more', async () => {
+        // Opened for what Roon plays through HQPlayer: that music over, they are MPD's.
+        apiPost.mockResolvedValue({ success: true });
+        const el = makeEl({ sourceId: 'src_hqplayer', locked: true, _hqplayerChosen: false, _outputs: OUTPUTS });
+        const out = flat(el.render());
+        expect(out).not.toContain('<ag-pro-lock>');
+        expect(out).not.toContain('lib-out-card--locked');
+        await el._activate(OUTPUTS[1]);
+        expect(openLicensePanel).not.toHaveBeenCalled();
+        expect(apiPost).toHaveBeenCalledWith('/steering/switch-output', { service: 'mpd', output: 'toslink' });
     });
 
     it('shows no padlock, and no word at rest, when the source is free', () => {

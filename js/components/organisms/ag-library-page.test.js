@@ -1623,13 +1623,62 @@ describe('ag-library-page — what the seventh review caught', () => {
     });
 });
 
+describe('ag-library-page — the outputs opened on a section, from HQPlayer\'s logo in the top bar', () => {
+    const tabs = { selectTab: vi.fn(), closeSidebar: vi.fn() };
+    const TAPPED = { detail: { view: 'outputs', source_id: 'src_mpd', section: 'hqplayer' } };
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        document.querySelector = (sel) => (sel === 'ag-tabs' ? tabs : null);
+    });
+
+    /** A page, and the outputs it holds. */
+    function page(over = {}) {
+        const outputs = { showSection: vi.fn() };
+        const el = makeEl({ querySelector: (sel) => (sel === 'ag-library-outputs' ? outputs : null), ...over });
+        return { el, outputs };
+    }
+
+    it('shows AG\'s outputs on that section, with Roon as the library\'s source too, and keeps that source', async () => {
+        const { el, outputs } = page({ _sourceId: 'src_mono-sgen', _outputsSourceId: 'src_mono-sgen' });
+        await el._onLibGoto(TAPPED);
+        expect(tabs.selectTab).toHaveBeenCalledWith('library');
+        expect([el._view, el._outputsSourceId, el._sourceId]).toEqual(['outputs', 'src_mpd', 'src_mono-sgen']);
+        expect(outputs.showSection).toHaveBeenCalledWith('hqplayer');
+    });
+
+    it('once the page shows them, not before', async () => {
+        let drawn;
+        const { el, outputs } = page({ updateComplete: new Promise((resolve) => { drawn = resolve; }) });
+        const done = el._onLibGoto(TAPPED);
+        await Promise.resolve();
+        expect(outputs.showSection).not.toHaveBeenCalled();
+        drawn();
+        await done;
+        expect(outputs.showSection).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves the page where it is for the full-screen player, which names no section', async () => {
+        const { el, outputs } = page();
+        await el._onLibGoto({ detail: { view: 'outputs', source_id: 'src_mpd' } });
+        expect(el._view).toBe('outputs');
+        expect(outputs.showSection).not.toHaveBeenCalled();
+    });
+
+    it('closes the tab menu, open over the page when Library was already shown', async () => {
+        // A change of tab closes it, and there is none then.
+        await page().el._onLibGoto(TAPPED);
+        expect(tabs.closeSidebar).toHaveBeenCalledTimes(1);
+    });
+});
+
 describe('ag-library-page — the copy of its tab bar in the tab menu', () => {
     let selectTab;
 
     beforeEach(() => {
         vi.clearAllMocks();
         selectTab = vi.fn();
-        document.querySelector = (sel) => (sel === 'ag-tabs' ? { selectTab } : null);
+        document.querySelector = (sel) => (sel === 'ag-tabs' ? { selectTab, closeSidebar: vi.fn() } : null);
     });
 
     /**

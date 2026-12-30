@@ -144,6 +144,7 @@ import './components/molecules/ag-radio-card.js';
 import './components/molecules/ag-hqplayer-output.js';
 import './components/molecules/ag-hqplayer-connection.js';
 import './components/molecules/ag-hqplayer-left-off.js';
+import './components/molecules/ag-hqplayer-marker.js';
 import './components/molecules/ag-upnp-servers-card.js';
 import './components/molecules/ag-upnp-renderer-card.js';
 import './components/molecules/ag-cast-renderer-card.js';

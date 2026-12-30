@@ -13,6 +13,7 @@
  * 3. an older pipeline, from either side, never replaces a newer one
  * 4. a failed reading is not kept
  * 5. an output switched, by whoever did it, is told — once, and from no older pipeline
+ * 6. the output a service plays on, told apart from none and from a service nobody names
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -184,6 +185,28 @@ describe('where the services play', () => {
         const { outputsSignature } = await fresh();
         expect(outputsSignature({ nodes: [{ id: 'dac_01' }] })).toBe('');
         expect(outputsSignature(null)).toBe('');
+    });
+});
+
+describe('the output a service plays on', () => {
+    const naaOn = (device, time) => ({ ...AT(time), nodes: [{ id: 'dac_01' },
+        { id: 'streamer_01', internal_services: [{ id: 'mpd', current_device: 'hw:CARD=PCH,DEV=0' }, device] }] });
+
+    it('is the one the newest pipeline names, null for a service at rest', async () => {
+        const { serviceDevice } = await fresh();
+        live(naaOn({ id: 'networkaudiod', current_device: 'hw:CARD=PCH,DEV=1' }, '40:01'));
+        expect(serviceDevice('networkaudiod')).toBe('hw:CARD=PCH,DEV=1');
+        live(naaOn({ id: 'networkaudiod', current_device: null }, '40:02'));
+        expect(serviceDevice('networkaudiod')).toBeNull();
+        live(naaOn({ id: 'networkaudiod' }, '40:03'));
+        expect(serviceDevice('networkaudiod')).toBeNull();
+    });
+
+    it('is unknown before the first pipeline, and for a service the chain does not have', async () => {
+        const { serviceDevice } = await fresh();
+        expect(serviceDevice('networkaudiod')).toBeUndefined();
+        live(naaOn({ id: 'roon' }, '40:01'));
+        expect(serviceDevice('networkaudiod')).toBeUndefined();
     });
 });
 

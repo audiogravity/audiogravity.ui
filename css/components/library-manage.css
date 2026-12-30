@@ -8,9 +8,9 @@
 
 /* A block, not the inline box a custom element gets by default. Manage keeps the
    section it was opened on under the top bar while the cards above it fill in, told
-   by a ResizeObserver on this element (_place) — and an inline box reports no size to
-   one: the section stayed where the first layout left it, 765 px under the bar instead
-   of 12 (measured in Chromium at 375 px, 2026-12-19). */
+   by a ResizeObserver on this element (SectionInViewController) — and an inline box
+   reports no size to one: the section stayed where the first layout left it, 765 px under
+   the bar instead of 12 (measured in Chromium at 375 px, 2026-12-19). */
 ag-library-manage {
     display: block;
 }
@@ -26,8 +26,8 @@ ag-library-manage {
 }
 
 /* Where a section, or an account's card, lands when Manage opens on it: a little
-   under the library's sticky bar rather than against its edge. ag-library-manage
-   (_align) reads it. A space, not a compensation for the bar: its bottom is measured
+   under the library's sticky bar rather than against its edge. SectionInViewController
+   reads it. A space, not a compensation for the bar: its bottom is measured
    there, so nothing here depends on its height. */
 ag-library-manage [data-manage] {
     scroll-margin-top: var(--spacing-md);
