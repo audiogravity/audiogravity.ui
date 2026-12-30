@@ -19,6 +19,7 @@
  * 5. the source goes back: followed; lagging reports and a lone 0 are not
  * 6. a new track: at its beginning on the same source, where it was on another one
  * 7. created again: where the last bar left the source's track, and only that track
+ * 8. the knob held: under the finger, and in the track it was taken in
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { readStylesheet, cssRuleBody } from '../../test-utils.js';
@@ -343,5 +344,73 @@ describe('a bar created again', () => {
         onB.remove();
         const onA = await bar({ source: 'src_roon', title: 'Track A', duration: 240, playing: true, serverElapsed: 0 });
         expect(onA._elapsed).toBe(0);
+    });
+});
+
+describe('the knob held', () => {
+    const PLAYING = { source: 'src_mpd', title: 'Track A', duration: 200, playing: true, canSeek: true };
+
+    beforeEach(() => { vi.useFakeTimers(); });
+
+    /**
+     * A bar one pixel a second wide, pressed at a place, and what it asks for from there.
+     * @param {number} x - Where the pointer goes down.
+     */
+    async function pressed(x) {
+        const el = await bar({ ...PLAYING, serverElapsed: 195 });
+        const track = el.querySelector('.ag-pb-track');
+        track.getBoundingClientRect = () => ({ left: 0, width: 200 });
+        const asked = [];
+        el.addEventListener('seek', (e) => asked.push(e.detail.secs));
+        track.dispatchEvent(new MouseEvent('pointerdown', { clientX: x, bubbles: true, cancelable: true }));
+        await el.updateComplete;
+        return { el, asked };
+    }
+
+    /**
+     * Do something with the pointer, wherever it is on the page.
+     * @param {string} what - `pointermove` or `pointerup`.
+     * @param {number} x - Where.
+     */
+    const pointer = (what, x) => window.dispatchEvent(new MouseEvent(what, { clientX: x }));
+
+    it('asks once for where it is let go', async () => {
+        const { el, asked } = await pressed(50);
+        pointer('pointermove', 80);
+        expect(asked).toEqual([]);
+        pointer('pointerup', 90);
+        pointer('pointerup', 120);
+        expect(asked).toEqual([90]);
+        expect(el._elapsed).toBe(90);
+    });
+
+    it('does not move in the next track', async () => {
+        // The track ended under the finger: let go, the next one started half-way.
+        const { el, asked } = await pressed(100);
+        await update(el, { title: 'Track B', duration: 300, serverElapsed: 1 });
+        pointer('pointermove', 120);
+        pointer('pointerup', 120);
+        expect(asked).toEqual([]);
+        expect(el._elapsed).toBe(1);
+        vi.advanceTimersByTime(2000);
+        expect(el._elapsed).toBe(3);
+    });
+
+    it('stays under the finger when the source reports where the music is', async () => {
+        // Held still behind the music, it went back there at each report, every 2 s.
+        const { el, asked } = await pressed(50);
+        await update(el, { serverElapsed: 197 });
+        expect(el._elapsed).toBe(50);
+        pointer('pointerup', 50);
+        expect(asked).toEqual([50]);
+        await update(el, { serverElapsed: 50.3 });
+        expect(el._elapsed).toBe(50.3);
+    });
+
+    it('is no longer held once the bar is gone', async () => {
+        const { el, asked } = await pressed(50);
+        el.remove();
+        pointer('pointerup', 50);
+        expect(asked).toEqual([]);
     });
 });

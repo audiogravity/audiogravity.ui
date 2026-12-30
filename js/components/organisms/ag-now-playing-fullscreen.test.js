@@ -1179,6 +1179,33 @@ describe('AgNowPlayingFullscreen — its bar after Next, through a 0, reopened',
         expect(bar._elapsed).toBe(63);
     });
 
+    it('locks its bar while the track cannot be moved in, and frees it as soon as it can', async () => {
+        // HQPlayer cannot move in a Tidal track that the box is still preparing: it said that
+        // it had, and the music played on where it was (user's report, 2026-12-30). The core
+        // says when it can, seconds into the track.
+        const HQPLAYER = { ...ROON, source_id: 'src_hqplayer', control_id: 'src_hqplayer', origin: 'tidal',
+            title: 'Song', sources: [{ source_id: 'src_hqplayer', playing: true }] };
+        const seeks = () => apiPost.mock.calls.filter(([, body]) => body?.action === 'seek');
+        const dragToTheMiddle = (bar) => {
+            const track = bar.querySelector('.ag-pb-track');
+            track.getBoundingClientRect = () => ({ left: 0, width: 400 });    // jsdom lays nothing out
+            track.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, clientX: 40 }));
+            window.dispatchEvent(new PointerEvent('pointermove', { clientX: 200 }));
+            window.dispatchEvent(new PointerEvent('pointerup', { clientX: 200 }));
+        };
+        apiPost.mockReset();
+        apiPost.mockResolvedValue({});
+        el._openPlayer('src_hqplayer');
+        const bar = await show({ ...HQPLAYER, elapsed: 3, can_seek: false });
+        dragToTheMiddle(bar);
+        expect(bar._elapsed).toBe(3);
+        expect(seeks()).toEqual([]);
+        await show({ ...HQPLAYER, elapsed: 6, can_seek: true });
+        dragToTheMiddle(bar);
+        expect(bar._elapsed).toBe(283);
+        expect(seeks()).toEqual([['/player/control', expect.objectContaining({ value: 283 })]]);
+    });
+
     it('reopened, picks the track up where its bar left it', async () => {
         el._openPlayer('src_airplay');
         const first = await show({ ...AIRPLAY, title: 'Song', elapsed: 0 });
