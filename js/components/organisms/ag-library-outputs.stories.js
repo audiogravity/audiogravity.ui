@@ -76,10 +76,12 @@ const CURRENT = { mpd: 'hw:CARD=PCH,DEV=1', airplay: 'hw:CARD=PCH,DEV=0' };
  * @param {object} [opts.current] - /steering/status `current_devices`.
  * @param {boolean} [opts.speakerPlays=false] - A network speaker is the player's output.
  * @param {boolean} [opts.locked=false] - The source is a Pro one on a Starter box.
+ * @param {boolean} [opts.hqplayer=false] - HQPlayer is the player's output.
  * @returns {HTMLElement} Wrapped, ready-to-render element.
  */
 const mount = ({
     sourceId = 'src_mpd', outputs = OUTPUTS, current = CURRENT, speakerPlays = false, locked = false,
+    hqplayer = false,
 } = {}) => {
     injectLibStyles();
     const el = document.createElement('ag-library-outputs');
@@ -90,6 +92,7 @@ const mount = ({
     el._outputs = outputs;
     el._currentDevices = current;
     el._speakerPlays = speakerPlays;
+    el._hqplayerChosen = hqplayer;
     const wrap = document.createElement('div');
     wrap.style.cssText =
         'background: var(--bg-primary); color: var(--text-primary); '
@@ -104,6 +107,16 @@ export const Default = { render: () => mount() };
 /** A network speaker plays AG's queue: no connector of the box is marked; a tap on one
  *  brings the music back. */
 export const SpeakerPlaying = { render: () => mount({ speakerPlays: true }) };
+
+/** The box's own HQPlayer is the output: the connectors are its own, the HDMI one it is set
+ *  on marked, and no longer MPD's. */
+export const HQPlayerAsOutput = {
+    render: () => mount({ hqplayer: true, current: { ...CURRENT, hqplayer: 'hw:CARD=HDMI,DEV=3' } }),
+};
+
+/** An HQPlayer on the network is the output: it chooses where it plays, so none is marked
+ *  while it streams nothing. */
+export const HQPlayerOnTheNetwork = { render: () => mount({ hqplayer: true }) };
 
 /** AirPlay received from a phone: the connectors of its receiver, and nothing else. */
 export const AirPlayInput = { render: () => mount({ sourceId: 'src_shairport-sync' }) };

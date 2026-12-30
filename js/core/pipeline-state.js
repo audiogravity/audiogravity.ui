@@ -73,9 +73,11 @@ export function isNewerPipeline(candidate, held) {
 }
 
 /**
- * Where each service of the pipeline is set to play: changes when an output is switched,
- * from this page, from another device or another app. The port and the device: a box may
- * have outputs its audio chain does not describe, which no port names.
+ * Where each service of the pipeline plays: the output it is set to, or the one it holds
+ * when HQPlayer chooses it, on another computer. Changes when an output is switched, from
+ * this page, from another device or another app, and when that HQPlayer starts to stream to
+ * the box, or stops. The port and the device: a box may have outputs its audio chain does
+ * not describe, which no port names.
  *
  * @param {{nodes?: object[]}|null} pipeline - A pipeline from the core.
  * @returns {string} Each device's services and their output, in a stable order.
@@ -90,12 +92,30 @@ export function outputsSignature(pipeline) {
     return parts.sort().join('|');
 }
 
+/**
+ * The output one of the box's services plays on, as the newest pipeline held says it.
+ *
+ * @param {string} id - The service's id in the audio chain, `networkaudiod`.
+ * @returns {string|null|undefined} Named as GET /steering/status names its outputs
+ *   ("hw:CARD=PCH,DEV=1"); null when it has none, as HQPlayer's NAA at rest; undefined
+ *   when no pipeline says anything of that service.
+ */
+export function serviceDevice(id) {
+    for (const node of latest?.nodes ?? []) {
+        const service = node.internal_services?.find((svc) => svc.id === id);
+        if (service) return service.current_device ?? null;
+    }
+    return undefined;
+}
+
 /** Told each time an output was switched (onOutputsMoved). */
 const movedListeners = new Set();
 
 /**
  * Be told each time a service of the box was moved to another output, whoever did it: the
  * core publishes the pipeline at every switch, and nothing is asked while nothing changes.
+ * Told as well when an HQPlayer on the network starts to stream to the box, or stops: the
+ * output it plays on, which it chooses, is known only in between.
  *
  * @param {() => void} listener - Called once the pipeline that says so is held.
  * @returns {() => void} Stop being told.
