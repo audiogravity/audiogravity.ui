@@ -10,7 +10,8 @@
  * connector of the box named by the device it feeds; Roon's zones for Roon; HQPlayer and
  * the network speakers for AG's queue only — read again, with the connectors, each time
  * the tab comes back on screen. While it stays there, the connectors are read again each
- * time an output is switched, from another device too.
+ * time an output is switched, from another device too. Opened from HQPlayer's logo in the
+ * top bar, HQPlayer's section brought under the library's bar.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
@@ -49,7 +50,7 @@ import { subscribePlayerState } from '../../library-store.js';
 import { announceOutputChange } from '../molecules/network-speaker-rows.js';
 import { reloadCards } from '../utils-lit.js';
 import { AgLibraryOutputs, outputsFor } from './ag-library-outputs.js';
-import { flat } from '../../test-utils.js';
+import { cssRuleBody, flat, readStylesheet } from '../../test-utils.js';
 
 /** The sources a player state lists, as the core sends them (kinds included). */
 const SOURCES = [
@@ -88,6 +89,7 @@ function makeEl(overrides = {}) {
     el._loading = false;
     el._switching = null;
     el._license = PRO;
+    el._inView = { place: vi.fn(), stop: vi.fn() };
     el.dispatchEvent = vi.fn();
     el.querySelector = vi.fn(() => null);
     Object.assign(el, overrides);
@@ -388,6 +390,54 @@ describe('This box: the connectors', () => {
         el.visible = false;
         el.updated(new Map([['visible', true]]));
         expect(reloadCards).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('opened from HQPlayer\'s logo in the top bar', () => {
+    it('brings HQPlayer\'s section under the bar, once its own outputs are drawn', async () => {
+        // Roon's zones may be on screen until then, without that section.
+        let drawn;
+        const el = makeEl({ updateComplete: new Promise((resolve) => { drawn = resolve; }) });
+        const done = el.showSection('hqplayer');
+        await Promise.resolve();
+        expect(el._inView.place).not.toHaveBeenCalled();
+        drawn();
+        await done;
+        expect(el._inView.place).toHaveBeenCalledTimes(1);
+        // Tapped again: the reader may have scrolled away.
+        await el.showSection('hqplayer');
+        expect(el._inView.place).toHaveBeenCalledTimes(2);
+    });
+
+    it('finds that section by the key it is drawn with', async () => {
+        const el = new AgLibraryOutputs();
+        el._inView.place = vi.fn();
+        const card = {};
+        el.querySelector = vi.fn((sel) => (sel === '[data-outputs="hqplayer"]' ? card : null));
+        await el.showSection('hqplayer');
+        expect(el._inView._find()).toBe(card);
+        const sections = flat(makeEl().render()).split('<div class="lib-hqp-section"');
+        expect(sections.filter((s) => s.startsWith(' data-outputs="hqplayer">') && s.includes('<ag-hqplayer-output')))
+            .toHaveLength(1);
+    });
+
+    it('leaves the page where it is when the tab is opened by itself, and lets go of it once hidden', () => {
+        const el = makeEl({ _load: vi.fn(), visible: true });
+        el.updated(new Map([['visible', false]]));
+        expect(el._inView.place).not.toHaveBeenCalled();
+        expect(el._inView.stop).not.toHaveBeenCalled();
+        el.visible = false;
+        el.updated(new Map([['visible', true]]));
+        expect(el._inView.stop).toHaveBeenCalledTimes(1);
+    });
+
+    it('is a block, whose growth the observer can see, and lands it where Manage lands its own', () => {
+        const outputs = readStylesheet('css', 'components', 'library-outputs.css');
+        const manage = readStylesheet('css', 'components', 'library-manage.css');
+        expect(cssRuleBody(outputs, 'ag-library-outputs')).toMatch(/display:\s*block/);
+        const margin = /scroll-margin-top:\s*([^;]+);/;
+        expect(cssRuleBody(outputs, 'ag-library-outputs [data-outputs]').match(margin)[1])
+            .toBe(cssRuleBody(manage, 'ag-library-manage [data-manage]').match(margin)[1]);
     });
 });
 

@@ -127,7 +127,12 @@ describe('ag-top-bar — machine metrics', () => {
 
 describe('ag-top-bar — how the figures read (layout.css)', () => {
     const CSS = readStylesheet('css', 'layout.css');
-
+    /** Too little room for them inline: each name over its figure, on most phones. */
+    const STACKED = mediaBlock(CSS, /@container topbar-middle \(width\s*<\s*292px\)/);
+    /** The narrowest phones, HQPlayer's logo beside them: they share what is left. */
+    const NARROWEST = mediaBlock(CSS, /@container topbar-middle \(width\s*<\s*182px\)/);
+    /** Everywhere else. */
+    const INLINE = CSS.replace(STACKED, '').replace(NARROWEST, '');
 
     it('gives a figure in its normal range no colour — it comes past a threshold', () => {
         // Green on all three figures all the time told nothing (user's choice, 2026-10-04).
@@ -144,8 +149,7 @@ describe('ag-top-bar — how the figures read (layout.css)', () => {
         expect(cssRuleBody(CSS, '.metric')).toMatch(/align-items:\s*baseline/);
         expect(cssRuleBody(CSS, '.topbar .system-metrics .metric-label')).toMatch(/margin:\s*0/);
         // Only the stacked phone layout centres a figure, under its name.
-        const phone = mediaBlock(CSS, /@media\s*\(width\s*<\s*430px\)/);
-        expect(CSS.replace(phone, '')).not.toMatch(/\.metric\s*\{[^}]*align-items:\s*center/);
+        expect(INLINE).not.toMatch(/\.metric\s*\{[^}]*align-items:\s*center/);
     });
 
     it('puts the same space between every name and its figure, the uptime included', async () => {
@@ -159,8 +163,7 @@ describe('ag-top-bar — how the figures read (layout.css)', () => {
         expect(cssRuleBody(CSS, '.topbar .topbar-value')).toMatch(/padding:\s*2px var\(--spacing-xs\)/);
         expect(cssRuleBody(CSS, '.metric')).toMatch(/gap:\s*var\(--spacing-xs\)/);
         // At every inline width: a small-phone block had cut it to 2px.
-        const phone = mediaBlock(CSS, /@media\s*\(width\s*<\s*430px\)/);
-        const gaps = [...CSS.replace(phone, '').matchAll(/(?:^|[\s}])\.metric\s*\{([^}]*)\}/g)]
+        const gaps = [...INLINE.matchAll(/(?:^|[\s}])\.metric\s*\{([^}]*)\}/g)]
             .filter(([, body]) => /gap:/.test(body));
         expect(gaps).toHaveLength(1);
     });
@@ -169,28 +172,43 @@ describe('ag-top-bar — how the figures read (layout.css)', () => {
         // 8px inside a pair, 16px between two: the phone and tablet blocks had cut
         // the second to 8 and 10px, so a figure read with the next name.
         expect(cssRuleBody(CSS, '.system-metrics')).toMatch(/gap:\s*var\(--spacing-md\)/);
-        const phone = mediaBlock(CSS, /@media\s*\(width\s*<\s*430px\)/);
-        const inline = CSS.replace(phone, '');
-        expect(inline.match(/(^|[\s}])\.system-metrics\s*\{/g)).toHaveLength(1);
+        expect(INLINE.match(/(^|[\s}])\.system-metrics\s*\{/g)).toHaveLength(1);
     });
 
     it('keeps the stacked phone layout\'s spacing', () => {
-        const phone = mediaBlock(CSS, /@media\s*\(width\s*<\s*430px\)/);
-        expect(cssRuleBody(phone, '.system-metrics')).toMatch(/gap:\s*var\(--spacing-xs\)/);
-        expect(cssRuleBody(phone, '.topbar .system-metrics .topbar-value')).toMatch(/padding-inline:\s*var\(--spacing-sm\)/);
+        expect(cssRuleBody(STACKED, '.system-metrics')).toMatch(/gap:\s*var\(--spacing-xs\)/);
+        expect(cssRuleBody(STACKED, '.topbar .system-metrics .topbar-value')).toMatch(/padding-inline:\s*var\(--spacing-sm\)/);
     });
 
     it('reads each name inline on a computer: "CPU: 12%"', () => {
         expect(cssRuleBody(CSS, '.topbar .system-metrics .metric-label::after')).toMatch(/content:\s*':'/);
     });
 
-    it('puts each name over its figure on a phone under 430px, without the colon', () => {
+    it('puts each name over its figure where they do not fit inline, without the colon', () => {
         // Inline, the three figures take 246px of the 246 to 252px a 375 or 390px
         // phone leaves between the menu and the buttons (measured, 2026-10-04).
-        const phone = mediaBlock(CSS, /@media\s*\(width\s*<\s*430px\)/);
-        expect(cssRuleBody(phone, '.system-metrics .metric')).toMatch(/flex-direction:\s*column/);
-        expect(cssRuleBody(phone, '.topbar .system-metrics .metric-label::after')).toMatch(/content:\s*none/);
-        expect(cssRuleBody(phone, '.system-metrics .metric-label')).not.toMatch(/display:\s*none/);
+        expect(cssRuleBody(STACKED, '.system-metrics .metric')).toMatch(/flex-direction:\s*column/);
+        expect(cssRuleBody(STACKED, '.topbar .system-metrics .metric-label::after')).toMatch(/content:\s*none/);
+        expect(cssRuleBody(STACKED, '.system-metrics .metric-label')).not.toMatch(/display:\s*none/);
+    });
+
+    it('judges that by the room left between the ends of the bar, not by the screen', () => {
+        // HQPlayer's logo takes 34px of it: judged by the screen's width, from 430px, the
+        // figures stayed inline and squeezed the menu button to 18px (measured with the
+        // logo in the bar, 2026-12-29). A phone of 430px leaves them those 292px without it.
+        expect(cssRuleBody(CSS, '.topbar-middle')).toMatch(/flex:\s*1;/);
+        expect(cssRuleBody(CSS, '.topbar-middle')).toMatch(/container:\s*topbar-middle \/ inline-size/);
+        // Read by the room of the bar's middle, which a width of their own would not give.
+        expect(cssRuleBody(INLINE, '\n.system-metrics')).not.toMatch(/flex:/);
+    });
+
+    it('has them share what the logo leaves on the narrowest phones', () => {
+        // At 320px, an iPhone set to larger text, ordinary figures ran 6px into the menu
+        // button and into the logo (measured, 2026-12-29). It comes after the block it
+        // corrects, at the same weight.
+        expect(cssRuleBody(NARROWEST, '.system-metrics')).toMatch(/gap:\s*0;\s*justify-content:\s*space-evenly/);
+        expect(cssRuleBody(NARROWEST, '.topbar .system-metrics .topbar-value')).toMatch(/padding-inline:\s*2px/);
+        expect(CSS.indexOf(NARROWEST)).toBeGreaterThan(CSS.indexOf(STACKED));
     });
 
     it('reads them inline wherever there is room: a large phone, a tablet, a computer', () => {
@@ -199,10 +217,8 @@ describe('ag-top-bar — how the figures read (layout.css)', () => {
         // 27px; from 769px, where the words come back as well, 68px. With the pairs
         // evened out (2026-10-06), 3.8px at 430px — three figures at 100 — then 24px
         // from 481px and 81px from 769px.
-        const phone = mediaBlock(CSS, /@media\s*\(width\s*<\s*430px\)/);
-        const elsewhere = CSS.replace(phone, '');
-        expect(elsewhere).not.toMatch(/\.metric\s*\{[^}]*flex-direction:\s*column/);
-        expect(elsewhere).not.toMatch(/metric-label[^{]*\{[^}]*display:\s*none/);
+        expect(INLINE).not.toMatch(/\.metric\s*\{[^}]*flex-direction:\s*column/);
+        expect(INLINE).not.toMatch(/metric-label[^{]*\{[^}]*display:\s*none/);
     });
 
     it('keeps the dot without its words on a phone layout, and neither under 481px', () => {
@@ -253,6 +269,32 @@ describe('ag-top-bar — how the figures read (layout.css)', () => {
     });
 });
 
+describe('ag-top-bar — HQPlayer\'s logo, while it is the output', () => {
+    it('stands right before the Library button', async () => {
+        const el = await mount();
+        const marker = el.querySelector('.topbar > ag-hqplayer-marker');
+        expect(marker.previousElementSibling.className).toBe('topbar-middle');
+        expect(marker.nextElementSibling.querySelector('[aria-label="Open Library"]')).not.toBeNull();
+    });
+
+    it('is as large as the glyphs of the buttons, and as far from them as they are apart', () => {
+        const css = readStylesheet('css', 'layout.css');
+        const logo = cssRuleBody(css, '.topbar-hqplayer');
+        const glyph = cssRuleBody(css, '.topbar .icon-btn').match(/font-size:\s*([^;]+);/)[1];
+        expect([logo.match(/width:\s*([^;]+);/)[1], logo.match(/height:\s*([^;]+);/)[1]]).toEqual([glyph, glyph]);
+        // Between the two buttons: Library's margin, and the 4px around the settings glyph.
+        expect(logo).toMatch(/margin-right:\s*calc\(var\(--spacing-sm\) \+ var\(--spacing-xs\)\)/);
+    });
+
+    it('takes the finger over 44px while drawn at 24, without moving anything', () => {
+        // The touch rule's square, by an invisible margin: 10px on each side, which is as far
+        // as the Library button on its right.
+        const css = readStylesheet('css', 'layout.css');
+        expect(cssRuleBody(css, '.topbar-hqplayer')).toMatch(/position:\s*relative;/);
+        expect(cssRuleBody(css, '.topbar-hqplayer::before')).toMatch(/content:\s*'';[\s\S]*position:\s*absolute;[\s\S]*inset:\s*-10px;/);
+    });
+});
+
 describe('ag-top-bar — the connection state, as an attribute', () => {
     // layout.css hides the indicator under a column by `[state="up"]`: a property
     // binding (`.state=`) would leave no attribute, and the rule would never match —
@@ -292,9 +334,10 @@ describe('ag-top-bar — the "Top Bar Metrics" setting', () => {
         AppState.topBarMetrics = false;
         const el = await mount();
 
-        const middle = el.querySelector('.topbar > .system-metrics');
+        const middle = el.querySelector('.topbar > .topbar-middle');
         expect(middle).not.toBeNull();
-        expect(middle.nextElementSibling.querySelector('[aria-label="Open Library"]')).not.toBeNull();
+        expect(middle.compareDocumentPosition(el.querySelector('[aria-label="Open Library"]')))
+            .toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     });
 
     it('hides the figures and stops handling readings when switched off', async () => {

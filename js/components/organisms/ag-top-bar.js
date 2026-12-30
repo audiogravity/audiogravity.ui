@@ -13,6 +13,7 @@
  * @attr {Object} user - Current user data
  *
  * @dependency ag-status-indicator
+ * @dependency ag-hqplayer-marker - HQPlayer's logo beside the Library button, while it is the output
  * @dependency css/layout.css, css/components/metrics.css - Topbar layout and metric styles
  * @dependency EventEmitter - For listening to 'sysinfo-update' and 'connection-status'
  *
@@ -27,6 +28,7 @@ import { getLastSystemMetrics } from '../../sse.js';
 import { safeToFixed, formatUptime } from '../utils-lit.js';
 import { iconSettings, iconTabLibrary } from '../../ag-icons.js';
 import '../atoms/ag-status-indicator.js';
+import '../molecules/ag-hqplayer-marker.js';
 
 /** The metrics before any reading: every figure unknown, each shown as a dash. */
 const NO_METRICS = Object.freeze({
@@ -204,31 +206,34 @@ export class AgTopBar extends LitElement {
                 <!-- Kept when empty: it is the flexible middle that holds the Library
                      and Settings buttons at the right-hand end. -->
                 <!-- Each figure has its label: inline ("CPU: 12%") wherever there is room,
-                     over the figure on a phone under 430px; it used to be hidden under
-                     1025px, which left three numbers nobody could name (layout.css). Short
-                     words, for the phone's width. -->
-                <div class="system-metrics">
-                    ${this.showMetrics ? html`
-                    <div class="metric metric--uptime">
-                        <span class="metric-label">Uptime</span>
-                        <span class="metric-value topbar-value">
-                            ${this.metrics.uptime !== undefined ? formatUptime(this.metrics.uptime) : '--'}
-                        </span>
+                     over the figure where there is not, on most phones; it used to be hidden
+                     under 1025px, which left three numbers nobody could name (layout.css).
+                     Short words, for the phone's width. -->
+                <div class="topbar-middle">
+                    <div class="system-metrics">
+                        ${this.showMetrics ? html`
+                        <div class="metric metric--uptime">
+                            <span class="metric-label">Uptime</span>
+                            <span class="metric-value topbar-value">
+                                ${this.metrics.uptime !== undefined ? formatUptime(this.metrics.uptime) : '--'}
+                            </span>
+                        </div>
+                        <div class="metric">
+                            <span class="metric-label">CPU</span>
+                            <span class=${cpuClass}>${this._formatMetricValue(this.metrics.cpu_percent, '%')}</span>
+                        </div>
+                        <div class="metric">
+                            <span class="metric-label">Temp</span>
+                            <span class=${tempClass}>${this._formatMetricValue(this.metrics.temp, '°C')}</span>
+                        </div>
+                        <div class="metric">
+                            <span class="metric-label">RAM</span>
+                            <span class=${memClass}>${this._formatMetricValue(this.metrics.memory_percent, '%')}</span>
+                        </div>` : ''}
                     </div>
-                    <div class="metric">
-                        <span class="metric-label">CPU</span>
-                        <span class=${cpuClass}>${this._formatMetricValue(this.metrics.cpu_percent, '%')}</span>
-                    </div>
-                    <div class="metric">
-                        <span class="metric-label">Temp</span>
-                        <span class=${tempClass}>${this._formatMetricValue(this.metrics.temp, '°C')}</span>
-                    </div>
-                    <div class="metric">
-                        <span class="metric-label">RAM</span>
-                        <span class=${memClass}>${this._formatMetricValue(this.metrics.memory_percent, '%')}</span>
-                    </div>` : ''}
                 </div>
 
+                <ag-hqplayer-marker></ag-hqplayer-marker>
                 <div style="margin-right: var(--spacing-sm);">
                     <button class="icon-btn" @click=${() => this._emitAction('library-click')} aria-label="Open Library">
                         <svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${iconTabLibrary}</svg>

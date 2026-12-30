@@ -1033,23 +1033,28 @@ export class AgLibraryPage extends LitElement {
      * `view`, Browse reloaded its grid on every tap (`_navigate`), which a tab switch
      * must never do, and the banner vanished until the next player state put it back.
      *
-     * @param {CustomEvent<{view?: string, source_id?: string, tab?: string}>} e -
-     *   'lib-goto'. `view` (with an optional `source_id`) navigates; `tab` is a tap.
+     * @param {CustomEvent<{view?: string, source_id?: string, section?: string, tab?: string}>} e -
+     *   'lib-goto'. `view` navigates, with an optional `source_id` and, for the outputs, the
+     *   `section` to open them on; `tab` is a tap.
      * @returns {Promise<void>}
      */
     async _onLibGoto(e) {
-        const { view, source_id, tab } = e.detail ?? {};
+        const { view, source_id, section, tab } = e.detail ?? {};
         if (!tab) this._pendingSource = null;
         if (!tab && !view) return;
-        document.querySelector('ag-tabs')?.selectTab('library');
+        const tabs = document.querySelector('ag-tabs');
+        tabs?.selectTab('library');
+        // A change of tab closes the menu; with Library already shown, it would stay open
+        // over what opens here.
+        tabs?.closeSidebar();
         if (tab) {
             this._onTabChange({ detail: { tab } });
             return;
         }
-        // Honour an explicit source_id passed by the caller — today that is the
-        // fullscreen player opening the OUTPUTS view for the source it is showing,
-        // which may differ from the library's. What it hands over is a TRANSPORT
-        // (`state.source_id`), so it goes to the outputs view and NOT to the browsed
+        // Honour an explicit source_id passed by the caller: the fullscreen player opens
+        // the OUTPUTS view for the source it is showing (`state.source_id`), HQPlayer's
+        // logo in the top bar for the box's player. Either may differ from the library's,
+        // and both are a TRANSPORT, so it goes to the outputs view and NOT to the browsed
         // source: writing it there turned a correctly-adopted `src_radio` back into
         // `src_mpd`, and the next state re-raised the very banner this page now
         // suppresses. For Roon we still resolve a zone_id — several views read it.
@@ -1059,6 +1064,10 @@ export class AgLibraryPage extends LitElement {
             this._outputsSourceId = source_id;
         }
         this._navigate(view);
+        if (view === 'outputs' && section) {
+            await this.updateComplete;
+            this.querySelector('ag-library-outputs')?.showSection(section);
+        }
     }
 
     /**

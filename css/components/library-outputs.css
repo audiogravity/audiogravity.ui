@@ -6,6 +6,16 @@
  * styled in library-sources.css, where they stood before the tab existed.
  */
 
+/* A block, for Manage's reason (library-manage.css): opened on HQPlayer's section, the tab
+   keeps it under the library's bar while the cards fill in, as Manage does with its own. */
+ag-library-outputs {
+    display: block;
+}
+
+ag-library-outputs [data-outputs] {
+    scroll-margin-top: var(--spacing-md);
+}
+
 .lib-out-list { padding: 14px 20px; }
 
 .lib-out-card {

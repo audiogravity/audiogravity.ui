@@ -23,6 +23,9 @@
  * media servers play over MPD, an input over its own receiver. Until those kinds have
  * come, the tab says "Loading…": guessed, a tap could move the wrong engine.
  *
+ * Opened from HQPlayer's logo in the app's top bar, it comes up on HQPlayer's section
+ * (showSection): a box with several connectors has it under the mini-player.
+ *
  * @element ag-library-outputs
  *
  * @attr {string} source-id - The source whose outputs are chosen: what plays on arrival,
@@ -60,6 +63,7 @@ import { showToast, showConfirm } from '../../ui-helpers.js';
 import { tellTracksLeftBehind } from '../../library-api.js';
 import { openLicensePanel, proState } from '../../license-tiers.js';
 import { LicenseController } from '../../core/LicenseController.js';
+import { SectionInViewController } from '../../core/SectionInViewController.js';
 import { onOutputsMoved } from '../../core/pipeline-state.js';
 import { subscribePlayerState } from '../../library-store.js';
 import {
@@ -178,6 +182,11 @@ export class AgLibraryOutputs extends LitElement {
         this._switching = null;   // id of the output currently being switched to
         /** Keeps `_license`: HQPlayer's card is Pro (LicenseController). */
         this._licenseCtl = new LicenseController(this);
+        /** The section the tab was opened on (showSection), by its `data-outputs` key. */
+        this._section = '';
+        /** Brings that section under the top bar, and keeps it there. */
+        this._inView = new SectionInViewController(
+            this, () => this.querySelector(`[data-outputs="${this._section}"]`));
         this._unsubscribeState = null;
         this._unsubscribeOutputs = null;
     }
@@ -207,17 +216,33 @@ export class AgLibraryOutputs extends LitElement {
 
     /**
      * Read the connectors again when the tab comes back on screen, and have its cards
-     * (CARDS) read their state again.
+     * (CARDS) read their state again. Off screen, let go of the page (showSection), which
+     * shows another view.
      *
      * @param {Map<string, unknown>} changed - Lit's changed-properties map.
      * @returns {void}
      */
     updated(changed) {
+        if (changed.has('visible') && !this.visible) this._inView.stop();
         // From hidden to shown, not the first render: the mount has just read them.
         if (changed.has('visible') && this.visible && changed.get('visible') === false) {
             this._load();
             reloadCards(this, AgLibraryOutputs.CARDS);
         }
+    }
+
+    /**
+     * Bring a section of the tab under the library's top bar, as the page opens it there.
+     * Asked again, it comes back there: the reader may have scrolled away.
+     *
+     * @param {string} section - Its `data-outputs` key: `hqplayer`.
+     * @returns {Promise<void>}
+     */
+    async showSection(section) {
+        this._section = section;
+        // The outputs of another source may be on screen still, without that section.
+        await this.updateComplete;
+        this._inView.place();
     }
 
     /** Read the connectors, and where each engine plays (one request); the last asked wins. */
@@ -396,7 +421,7 @@ export class AgLibraryOutputs extends LitElement {
             `;
         }
         return html`
-            <div class="lib-hqp-section">
+            <div class="lib-hqp-section" data-outputs="hqplayer">
                 <div class="lib-hqp-header">
                     <span class="lib-src-lbl">HQPlayer</span>
                 </div>
