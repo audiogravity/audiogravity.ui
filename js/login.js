@@ -18,6 +18,7 @@ import { isWebAuthnAvailable, loginWithPasskey, registerPasskey } from './webaut
 import { applyOrientationLock } from './orientation-lock.js';
 import { applyStoredAppearance } from './appearance.js';
 import { watchAppBadge } from './core/app-badge.js';
+import { copyrightYear } from './core/copyright-year.js';
 import { signInFailureMessage } from './net-errors.js';
 
 // Honour the persisted portrait lock on the login screen too — the app's
@@ -414,10 +415,10 @@ async function loadLicenseBadge() {
 }
 
 /**
- * Load API version
+ * Write the line under the form: the brand, the year of its copyright, the licence.
  */
 function loadVersion() {
-    elements.versionInfo.innerHTML = `<a class="version-link" href="https://audiogravity.app" target="_blank" rel="noopener"><span class="ag-wordmark ag-wordmark--in-text">Audiogravi<sup>ty</sup></span></a> &copy; 2026 — <a class="version-link" href="https://audiogravity.app/docs/legal/eula" target="_blank" rel="noopener">Proprietary License</a>`;
+    elements.versionInfo.innerHTML = `<a class="version-link" href="https://audiogravity.app" target="_blank" rel="noopener"><span class="ag-wordmark ag-wordmark--in-text">Audiogravi<sup>ty</sup></span></a> &copy; ${copyrightYear()} — <a class="version-link" href="https://audiogravity.app/docs/legal/eula" target="_blank" rel="noopener">Proprietary License</a>`;
 }
 
 // =====================
