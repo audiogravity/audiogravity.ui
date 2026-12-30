@@ -346,6 +346,11 @@ the local entry of `outputs[]` leave `PLAYING`, and the active item become the r
 — badged by its content, `played_on` naming the speaker. Nothing has to be stopped by the
 caller first.
 
+**So does starting playback on HQPlayer**, by a `play` here, a track of its list
+(`POST /library/queue/output/{position}/play`) or `play` on `/player/control` once it has
+stopped. MPD is stopped as HQPlayer starts, and only if it plays: paused, it keeps its place.
+A play HQPlayer cannot answer leaves MPD playing.
+
 **When the push went to HQPlayer**, the response carries `routed_to: "hqplayer"` alongside
 the usual `{ ok, action, item_type, tracks }`. The field is absent on every other path, so
 its presence is the signal — a client must not infer the destination from the selected
