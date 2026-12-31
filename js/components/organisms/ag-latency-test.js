@@ -24,7 +24,7 @@ import { apiGet, apiPost, EventEmitter, showToast, handleError, addToHistory } f
 import { saveLatencyResult, getTestHistory, clearTestHistory } from '../../test-history.js';
 import { fmtDateTime } from '../utils-lit.js';
 import { iconHistory } from '../../ag-icons.js';
-import { LATENCY_BANDS, latencyBand } from '../../core/link-bands.js';
+import { LATENCY_BANDS, latencyBand } from '../../core/latency-bands.js';
 import '../atoms/ag-stat-box.js';
 import '../atoms/ag-switch.js';
 
@@ -284,7 +284,7 @@ export class AgLatencyTest extends LitElement {
 
         // The bars under 200 µs read their roles (css/themes.css): a figure at rest, which
         // Minimal draws in its greys, keeping colour for the delays that matter (user's
-        // choice, 2026-10-26). The Pipeline writes a latency as text, in --latency-text-*.
+        // choice, 2026-10-26).
         const rootStyle = getComputedStyle(document.body);
         const latencyColors = {
             excellent: rootStyle.getPropertyValue('--latency-bar-excellent').trim() || '#22c55e',

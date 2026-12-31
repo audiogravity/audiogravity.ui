@@ -1,8 +1,6 @@
 import { svg } from 'lit';
 import { cache } from 'lit/directives/cache.js';
-import { guard } from 'lit/directives/guard.js';
 import { resolutionLabel } from '../../player-utils.js';
-import { bufferBand, latencyBand } from '../../core/link-bands.js';
 
 /**
  * @module AgPipelineLink
@@ -18,17 +16,13 @@ import { bufferBand, latencyBand } from '../../core/link-bands.js';
  * @param {string} [link.link_type] - Type of link (software, alsa, physical, internal).
  * @param {string} [link.connector] - Physical connector type (toslink, rca, etc.).
  * @param {string} [link.flow_color] - Override for the link color.
- * @param {number} [link.latency_us] - Latency in microseconds.
- * @param {number} [link.buffer_fill_percent] - Buffer fill percentage (0-100).
- * @param {boolean} [link.showLatency] - Whether to show latency badge.
- * @param {boolean} [link.showBuffer] - Whether to show buffer badge.
  * @param {boolean} [link.showBitrate] - Whether to show bitrate badge.
  * @param {boolean} [link.showBitPerfect] - Whether to show bit-perfect badge.
  * @param {Object} [sourceNode] - The source node data (used for audio format info).
  * @returns {import('lit').TemplateResult} SVG fragment representing the link.
  */
 export const renderPipelineLink = (link, sourceNode) => {
-    const { sourceX, sourceY, targetX, targetY, active, bitPerfect, link_type, connector, flow_color, latency_us, buffer_fill_percent, showLatency = true, showBuffer = true, showBitrate = true, showBitPerfect = true, animationsEnabled = true, link_id } = link;
+    const { sourceX, sourceY, targetX, targetY, active, bitPerfect, link_type, connector, flow_color, showBitrate = true, showBitPerfect = true, animationsEnabled = true, link_id } = link;
     const sampleRate = sourceNode?.format?.sample_rate;
     const sampleBits = sourceNode?.format?.sample_bits;
 
@@ -105,24 +99,6 @@ export const renderPipelineLink = (link, sourceNode) => {
     // Particle configuration - speed based on sample rate
     const particleSpeed = duration; // Use the same duration calculation as flow speed
     const particleColor = baseColor;
-    // Latency/Buffer display logic
-    const hasLatencyInfo = latency_us !== undefined && latency_us !== null;
-    const hasBufferInfo = buffer_fill_percent !== undefined && buffer_fill_percent !== null;
-
-    // The latency is written as text: a text colour of its band (css/themes.css). It took
-    // the histogram's bar colours, 2.0 to 3.8:1 on its pill in every light theme (measured
-    // 2026-10-26); Minimal writes the bands under 200 µs in grey and ink, as its histogram
-    // draws them (user's choice the same day).
-    const latencyColor = `var(--latency-text-${latencyBand(latency_us)})`;
-
-    // Format latency for display
-    const latencyText = latency_us ? `${latency_us.toFixed(0)}µs` : '';
-
-    // The buffer fill, written as text too: a text colour of its band. At rest it is a figure
-    // at rest, which Minimal writes in ink beside the latency (UI guidelines rule 10).
-    const bufferColor = `var(--buffer-text-${bufferBand(buffer_fill_percent)})`;
-
-    const bufferText = (buffer_fill_percent !== undefined && buffer_fill_percent !== null) ? `${buffer_fill_percent.toFixed(0)}%` : '';
 
     // Sanitize link_id for use as SVG element ID (no spaces or special chars)
     const motionPathId = `mp-${(link_id || `${sourceX}-${sourceY}`).replace(/[^a-zA-Z0-9_-]/g, '-')}`;
@@ -176,35 +152,6 @@ export const renderPipelineLink = (link, sourceNode) => {
                     <text y="3" style="fill: var(--pipeline-node-text); font-size: 7px; font-weight: bold; text-anchor: middle;">${link.resamplingInfo}</text>
                 </g>
             ` : null)}
-
-            <!-- OPTIMIZATION: Latency/Buffer stats badge with granular rendering -->
-            <!-- Only re-render this badge if latency_us or buffer_fill_percent change -->
-            ${(active && ((hasLatencyInfo && showLatency) || (hasBufferInfo && showBuffer))) ?
-                guard([latency_us, buffer_fill_percent, showLatency, showBuffer], () => svg`
-                    <g transform="translate(${(sourceX + targetX)/2}, ${(sourceY + targetY)/2 + 18})">
-                        <!-- Background badge -->
-                        <rect x="${(hasLatencyInfo && showLatency) && (hasBufferInfo && showBuffer) ? -30 : -20}" y="-8"
-                              width="${(hasLatencyInfo && showLatency) && (hasBufferInfo && showBuffer) ? 60 : 40}" height="16" rx="8"
-                              style="fill: var(--bg-secondary); stroke: var(--border-color); stroke-width: 1; fill-opacity: 0.95;" />
-
-                        ${(hasLatencyInfo && showLatency) ? svg`
-                            <!-- Latency value -->
-                            <text x="${(hasBufferInfo && showBuffer) ? -15 : 0}" y="2"
-                                  style="fill: ${latencyColor}; font-size: 8px; font-weight: bold; text-anchor: ${(hasBufferInfo && showBuffer) ? 'end' : 'middle'}; font-family: var(--font-mono, monospace);">
-                                ${latencyText}
-                            </text>
-                        ` : ''}
-
-                        ${(hasBufferInfo && showBuffer) ? svg`
-                            <!-- Buffer percentage -->
-                            <text x="${(hasLatencyInfo && showLatency) ? 15 : 0}" y="2"
-                                  style="fill: ${bufferColor}; font-size: 8px; font-weight: bold; text-anchor: ${(hasLatencyInfo && showLatency) ? 'start' : 'middle'}; font-family: var(--font-mono, monospace);">
-                                ${bufferText}
-                            </text>
-                        ` : ''}
-                    </g>
-                `)
-            : null}
 
             <!-- Audio flow particles - only show on active non-control links and when animations enabled -->
             ${(active && animationsEnabled && !isControl) ? svg`

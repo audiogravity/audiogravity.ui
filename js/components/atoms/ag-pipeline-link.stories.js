@@ -19,9 +19,7 @@ export default {
         sourceX: { control: 'number' },
         sourceY: { control: 'number' },
         targetX: { control: 'number' },
-        targetY: { control: 'number' },
-        latency_us: { control: 'number' },
-        buffer_fill_percent: { control: 'number' }
+        targetY: { control: 'number' }
     },
 };
 
@@ -34,9 +32,7 @@ const Template = (args) => {
         active: args.active !== undefined ? args.active : true,
         bitPerfect: args.bitPerfect || false,
         link_type: args.link_type || 'physical',
-        connector: args.connector || 'toslink',
-        latency_us: args.latency_us,
-        buffer_fill_percent: args.buffer_fill_percent
+        connector: args.connector || 'toslink'
     };
 
     const sourceNode = {
@@ -105,63 +101,6 @@ BitPerfectXLR.args = {
     bitPerfect: true,
     sampleRate: 192000,
     sampleBits: 24,
-    sourceX: 50,
-    sourceY: 100,
-    targetX: 350,
-    targetY: 100
-};
-
-// New stories with latency/buffer stats
-export const WithExcellentLatency = Template.bind({});
-WithExcellentLatency.args = {
-    active: true,
-    link_type: 'alsa',
-    sampleRate: 96000,
-    sampleBits: 24,
-    latency_us: 35,
-    buffer_fill_percent: 45,
-    sourceX: 50,
-    sourceY: 100,
-    targetX: 350,
-    targetY: 100
-};
-
-export const WithGoodLatency = Template.bind({});
-WithGoodLatency.args = {
-    active: true,
-    link_type: 'software',
-    sampleRate: 48000,
-    sampleBits: 16,
-    latency_us: 125,
-    buffer_fill_percent: 68,
-    sourceX: 50,
-    sourceY: 100,
-    targetX: 350,
-    targetY: 100
-};
-
-export const WithAverageLatency = Template.bind({});
-WithAverageLatency.args = {
-    active: true,
-    link_type: 'alsa',
-    sampleRate: 44100,
-    sampleBits: 16,
-    latency_us: 350,
-    buffer_fill_percent: 85,
-    sourceX: 50,
-    sourceY: 100,
-    targetX: 350,
-    targetY: 100
-};
-
-export const WithCriticalLatency = Template.bind({});
-WithCriticalLatency.args = {
-    active: true,
-    link_type: 'software',
-    sampleRate: 44100,
-    sampleBits: 16,
-    latency_us: 720,
-    buffer_fill_percent: 95,
     sourceX: 50,
     sourceY: 100,
     targetX: 350,
