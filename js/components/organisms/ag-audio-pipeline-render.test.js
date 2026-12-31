@@ -18,8 +18,8 @@
  * methods. Interpolations in a tagged template are evaluated before the tag function runs,
  * so a mocked `html` is enough to make an undefined name throw.
  */
-import { describe, it, expect, vi } from 'vitest';
-import { readStylesheet } from '../../test-utils.js';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { flat, readStylesheet } from '../../test-utils.js';
 
 vi.mock('lit', () => ({
     LitElement: class {},
@@ -38,7 +38,7 @@ vi.mock('../atoms/ag-pipeline-node.js', () => ({ renderPipelineNode: () => '' })
 vi.mock('../atoms/ag-pipeline-link.js', () => ({ renderPipelineLink: () => '' }));
 
 const { AgAudioPipeline, steerableServices, isAddedOutputNode } = await import('./ag-audio-pipeline.js');
-const { apiPost } = await import('../../api.js');
+const { apiGet, apiPost } = await import('../../api.js');
 const { showToast } = await import('../../ui-helpers.js');
 
 /**
@@ -196,6 +196,72 @@ describe('the node detail panel renders', () => {
         // It read "16bit/44kHz".
         expect(streamer({ sample_bits: 16, sample_rate: 44100 })).toContain('"16bit / 44.1kHz"');
         expect(streamer({ sample_bits: 16 })).not.toContain('16bit');
+    });
+});
+
+describe('a network connection\'s figures, at the click', () => {
+    const WIFI = { id: 'wifi', label: 'Wi-Fi', connector: 'antenna', active: true, wifi_ssid: 'Home',
+        wifi_rssi: -58, speed_mbps: 90 };
+    const WIRED = { id: 'ethernet', label: 'Ethernet', connector: 'rj45', active: true, speed_mbps: 1000 };
+    /** The pipeline of a box with these connections, as the core sends it. */
+    const box = (second, ...interfaces) => ({
+        timestamp: `2026-12-31T15:30:${second}Z`,
+        nodes: [{ id: 'streamer_01', name: 'Streamer', status: 'active', type: 'device', network_interfaces: interfaces }],
+    });
+    const shown = (...interfaces) => el({ pipeline: box('01', ...interfaces), _selectedNode: null });
+    const click = (diagram, ni) => diagram._openNetworkPopover(
+        { ni, nodeId: 'streamer_01', nodeName: 'Streamer', screenX: 10, screenY: 10 });
+    /** What the core answers to the next reading; the diagram takes it as a live update. */
+    const coreSays = (diagram, pipeline) => {
+        apiGet.mockResolvedValueOnce(pipeline);
+        window.addEventListener('audio-pipeline-update',
+            (event) => { diagram.pipeline = event.detail; }, { once: true });
+    };
+
+    beforeEach(() => apiGet.mockReset());
+
+    it('are read again over Wi-Fi: the core sends no pipeline for a rate that fell', async () => {
+        const diagram = shown(WIFI);
+        coreSays(diagram, box('09', { ...WIFI, wifi_rssi: -60, speed_mbps: 24 }));
+        click(diagram, WIFI);
+        expect(flat(diagram._renderNetworkPopover())).toContain('90 Mbps');
+        await vi.waitFor(() => expect(flat(diagram._renderNetworkPopover())).toContain('24 Mbps'));
+        expect(flat(diagram._renderNetworkPopover())).toContain('-60 dBm');
+        expect(apiGet).toHaveBeenCalledExactlyOnceWith('/audio_pipeline/current');
+    });
+
+    it('are read again for the device\'s panel too, as it opens and not as it closes', async () => {
+        const diagram = shown(WIRED, WIFI);
+        coreSays(diagram, box('09', WIRED, { ...WIFI, speed_mbps: 24 }));
+        diagram._toggleNodeDetail('streamer_01');
+        await vi.waitFor(() => expect(flat(diagram._renderNodeDetailPanel())).toContain('24 Mbps'));
+        diagram._toggleNodeDetail('streamer_01');
+        expect(apiGet).toHaveBeenCalledTimes(1);
+    });
+
+    it('are those held for a wired one: the core sends the pipeline when its speed changes', () => {
+        const diagram = shown(WIRED, WIFI);
+        click(diagram, WIRED);
+        expect(flat(diagram._renderNetworkPopover())).toContain('1000 Mbps');
+        expect(apiGet).not.toHaveBeenCalled();
+    });
+
+    it('stay as clicked when the connection has gone since', async () => {
+        const diagram = shown(WIFI);
+        coreSays(diagram, box('09'));
+        click(diagram, WIFI);
+        await vi.waitFor(() => expect(diagram.pipeline).toEqual(box('09')));
+        expect(flat(diagram._renderNetworkPopover())).toContain('-58 dBm');
+    });
+
+    it('stay as they were when the core cannot be read', async () => {
+        const said = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const diagram = shown(WIFI);
+        apiGet.mockRejectedValueOnce(new Error('unreachable'));
+        click(diagram, WIFI);
+        await vi.waitFor(() => expect(said).toHaveBeenCalledOnce());
+        said.mockRestore();
+        expect(flat(diagram._renderNetworkPopover())).toContain('90 Mbps');
     });
 });
 

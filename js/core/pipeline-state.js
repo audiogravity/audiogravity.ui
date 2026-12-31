@@ -16,10 +16,10 @@
  * Every pipeline carries the moment the core started computing it, `timestamp`: a
  * pipeline older than the one already held changes nothing. This module holds the newest
  * one for the page, also while no component shows it, and reads the core only when it
- * holds none — the core hands the last pipeline to a screen joining its stream, too. It
- * is loaded at startup (main.js) for that one: imported only by the components, which
- * load with the Pipeline tab, it was not there yet to hear it (measured in Chromium,
- * 2026-10-05).
+ * holds none — the core hands the last pipeline to a screen joining its stream, too — or
+ * when somebody looks at a WiFi link's figures (readPipelineAgain). It is loaded at startup
+ * (main.js) for the first: imported only by the components, which load with the Pipeline
+ * tab, it was not there yet to hear it (measured in Chromium, 2026-10-05).
  *
  * It tells, too, when an output is switched (onOutputsMoved): the steering has no event of
  * its own, and whoever shows where the box plays read it as it opened, and not again.
@@ -155,4 +155,25 @@ export function currentPipeline() {
         .then(keep)
         .finally(() => { reading = null; });
     return reading;
+}
+
+/** The reading readPipelineAgain asked for, while it is on its way. */
+let readingAgain = null;
+
+/**
+ * Read the pipeline from the core once more, whatever is held, and tell every component.
+ *
+ * For what the core sends no pipeline for: a WiFi link's rate and signal are other at each
+ * reading, and drawn only once somebody clicks the connection. That click opens two things
+ * that show them, the connection's figures and its device's panel: one reading serves both.
+ *
+ * @returns {Promise<void>} Once told; rejects when the core could not be read.
+ */
+export function readPipelineAgain() {
+    readingAgain ??= apiGet('/audio_pipeline/current')
+        .then((pipeline) => {
+            window.dispatchEvent(new CustomEvent('audio-pipeline-update', { detail: pipeline }));
+        })
+        .finally(() => { readingAgain = null; });
+    return readingAgain;
 }

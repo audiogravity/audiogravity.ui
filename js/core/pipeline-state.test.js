@@ -14,6 +14,7 @@
  * 4. a failed reading is not kept
  * 5. an output switched, by whoever did it, is told — once, and from no older pipeline
  * 6. the output a service plays on, told apart from none and from a service nobody names
+ * 7. a reading asked for again reaches every component, whatever is held
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -250,5 +251,45 @@ describe('an output switched', () => {
         leave();
         live(mpdOn('usb', '40:41'));
         expect([list.mock.calls.length, tab.mock.calls.length]).toEqual([1, 2]);
+    });
+});
+
+describe('the pipeline read again', () => {
+    it('is told to every component, though one is held already', async () => {
+        const { currentPipeline, readPipelineAgain } = await fresh();
+        live(AT('40:06'));
+        apiGet.mockResolvedValueOnce(AT('41:12'));
+        const heard = vi.fn();
+        window.addEventListener('audio-pipeline-update', heard);
+
+        await readPipelineAgain();
+
+        window.removeEventListener('audio-pipeline-update', heard);
+        expect(heard.mock.calls.map(([event]) => event.detail)).toEqual([AT('41:12')]);
+        expect(await currentPipeline()).toEqual(AT('41:12'));
+        expect(apiGet).toHaveBeenCalledExactlyOnceWith('/audio_pipeline/current');
+    });
+
+    it('is one reading for the callers of the moment, told once, and another one later', async () => {
+        const { readPipelineAgain } = await fresh();
+        const heard = vi.fn();
+        window.addEventListener('audio-pipeline-update', heard);
+        apiGet.mockResolvedValueOnce(AT('41:12')).mockResolvedValueOnce(AT('42:30'));
+
+        await Promise.all([readPipelineAgain(), readPipelineAgain()]);
+        expect([apiGet.mock.calls.length, heard.mock.calls.length]).toEqual([1, 1]);
+        await readPipelineAgain();
+
+        window.removeEventListener('audio-pipeline-update', heard);
+        expect([apiGet.mock.calls.length, heard.mock.calls.length]).toEqual([2, 2]);
+    });
+
+    it('rejects when the core cannot be read, and tells nothing', async () => {
+        const { currentPipeline, readPipelineAgain } = await fresh();
+        live(AT('40:06'));
+        apiGet.mockRejectedValueOnce(new Error('unreachable'));
+
+        await expect(readPipelineAgain()).rejects.toThrow('unreachable');
+        expect(await currentPipeline()).toEqual(AT('40:06'));
     });
 });
