@@ -1410,6 +1410,14 @@ describe('formatSupportReport — where the music goes, and what answers on the 
         expect(system).toMatch(/Memory\s+42% used of 3\.71 GB/);
     });
 
+    it('says which build of its version the core is, as for the interface', () => {
+        const box = fields => section({ box: { ag_version: '1.1.0', ...fields } }, 'BOX');
+        expect(box({ build: { build_date: '2026-12-30T21:36:12Z', git_commit: 'ad8580d' } }))
+            .toMatch(/Version\s+1\.1\.0 · built 2026-12-30T21:36:12Z · commit ad8580d\n/);
+        expect(box({ build: null })).toMatch(/Version\s+1\.1\.0 · build not known/);
+        expect(box({})).toMatch(/Version\s+1\.1\.0\n/);  // an older core does not say
+    });
+
     it('says "no carrier" only when the box was asked and has none', () => {
         const link = fields => section({ report_version: 2, network: { links: [{ name: 'br0', type: 'wired', mtu: 1500, up: true, ...fields }] } }, 'NETWORK');
         expect(link({ carrier: false })).toContain('wired · no carrier');
@@ -1423,5 +1431,36 @@ describe('formatSupportReport — where the music goes, and what answers on the 
         expect(text).toMatch(/qobuz\s+signed in\n/);
         expect(text).toMatch(/highresaudio\s+not signed in(\n|$)/);
         expect(text).not.toContain('no_subscription');
+    });
+});
+
+describe('formatSupportReport — which program has the sound card', () => {
+    const live = fields => section({
+        report_version: 2,
+        audio_live: {
+            cards: [], cpu_governor: null,
+            active_streams: [{ stream: 'card1/pcm0p/sub0', direction: 'playback', format: '', rate: '', channels: '', ...fields }],
+        },
+    }, 'AUDIO LIVE');
+    const dsd = { format: 'DSD_U32_BE', rate: '88200 (88200/1)', channels: '2' };
+
+    it('names the one that plays', () => {
+        expect(live({ ...dsd, state: 'RUNNING', held_by: 'Music Player Daemon' }))
+            .toMatch(/playback\s+card1\/pcm0p\/sub0 · DSD_U32_BE · 88200 \(88200\/1\) Hz · 2 ch · held by Music Player Daemon\n/);
+    });
+
+    it('names the one that keeps the card and plays nothing', () => {
+        // HQPlayer Embedded keeps its DAC from its start: no format is set, and the line
+        // read " ·  ·  Hz ·  ch".
+        expect(live({ state: 'OPEN', held_by: 'HQPlayer Embedded' }))
+            .toMatch(/playback\s+card1\/pcm0p\/sub0 · NOT PLAYING \(open\) · held by HQPlayer Embedded\n/);
+        expect(live({ ...dsd, state: 'PAUSED', held_by: 'Music Player Daemon' }))
+            .toContain('2 ch · NOT PLAYING (paused) · held by Music Player Daemon');
+        expect(live({ ...dsd, state: 'DRAINING', held_by: 'aplay' })).not.toContain('NOT PLAYING');
+    });
+
+    it('says when nobody can tell, and nothing for a core that was not asked', () => {
+        expect(live({ ...dsd, state: 'RUNNING', held_by: null })).toContain('held by a program the kernel does not name');
+        expect(live(dsd)).toMatch(/2 ch\n/);
     });
 });

@@ -138,6 +138,39 @@ function humanSize(bytes) {
 }
 
 /**
+ * A version, and which build of it: under preparation, one number is published again and
+ * again.
+ * @param {string} version - Its number.
+ * @param {Object|null} [build] - What the build wrote of itself (`build.json`): null when
+ *   the core has no such file, undefined from a core too old to say.
+ * @returns {string} The value of its line.
+ */
+function versionText(version, build) {
+    if (build === undefined) return version;
+    if (!build) return `${version} · build not known (no build file beside the core)`;
+    return `${version} · built ${build.build_date || '—'} · commit ${build.git_commit || '—'}`;
+}
+
+/** What the kernel calls a stream music goes through, to its last note. */
+const PLAYING = ['RUNNING', 'DRAINING'];
+
+/**
+ * What goes through a stream open on a sound card, and the program that has it open.
+ *
+ * That program refuses the card to every other, playing or not: the one that holds it and
+ * plays nothing is what explains a silence.
+ * @param {Object} stream - One entry of the report's `audio_live.active_streams`.
+ * @returns {string} The value of its line.
+ */
+function streamText(stream) {
+    const text = [stream.stream];
+    if (stream.format) text.push(`${stream.format} · ${stream.rate} Hz · ${stream.channels} ch`);
+    if (stream.state && !PLAYING.includes(stream.state)) text.push(`NOT PLAYING (${stream.state.toLowerCase()})`);
+    if (stream.held_by !== undefined) text.push(`held by ${stream.held_by || 'a program the kernel does not name'}`);
+    return text.join(' · ');
+}
+
+/**
  * What a folder of the music library is, and whether the disk it should come from is there.
  *
  * A share that did not mount leaves an empty folder that exists and can be read: said
@@ -215,7 +248,7 @@ export function formatSupportReport(report) {
     if (boxError) {
         out.push(boxError);
     } else {
-        out.push(line('Version', box.ag_version));
+        out.push(line('Version', versionText(box.ag_version, box.build)));
         if (box.machine) out.push(line('Machine', box.machine));
         out.push(line('Architecture', box.architecture));
         out.push(line('Hostname', box.hostname));
@@ -414,7 +447,7 @@ export function formatSupportReport(report) {
         }
         const build = web.ui_build || {};
         if (build.version) {
-            out.push(line('UI version', `${build.version} · built ${build.build_date || '—'} · commit ${build.git_commit || '—'}`));
+            out.push(line('UI version', versionText(build.version, build)));
         }
         const cert = web.certificate;
         if (cert) {
@@ -694,9 +727,7 @@ export function formatSupportReport(report) {
         } else {
             // The bit-perfect proof: what is actually crossing ALSA, not what the
             // config asked for.
-            for (const stream of streams) {
-                out.push(line(stream.direction, `${stream.stream} · ${stream.format} · ${stream.rate} Hz · ${stream.channels} ch`));
-            }
+            for (const stream of streams) out.push(line(stream.direction, streamText(stream)));
         }
         // A Raspberry Pi short of power runs slower than Linux's figure says: the core
         // sends no figure then, and cpu_slowed (support_report._cpu_speed).
