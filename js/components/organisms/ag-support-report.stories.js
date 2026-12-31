@@ -16,6 +16,7 @@ const SAMPLE = {
     generated_at: '2026-12-31T06:24:47+00:00',
     box: {
         ag_version: '1.1.0',
+        build: { version: '1.1.0', arch: 'aarch64', build_date: '2026-12-30T21:52:41Z', git_commit: 'def5678', git_branch: 'main' },
         machine: 'Raspberry Pi 4 Model B Rev 1.5',
         architecture: 'aarch64',
         hostname: 'lounge',
@@ -91,7 +92,7 @@ const SAMPLE = {
     },
     audio_live: {
         cards: [{ index: 0, id: 'Headphones', description: 'bcm2835_headpho - bcm2835 Headphones' }],
-        active_streams: [],
+        active_streams: [{ stream: 'card0/pcm0p/sub0', direction: 'playback', format: '', rate: '', channels: '', state: 'OPEN', held_by: 'HQPlayer NAA' }],
         cpu_governor: 'ondemand',
         cpu_mhz: null,
         cpu_slowed: true,
