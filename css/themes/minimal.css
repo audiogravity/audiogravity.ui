@@ -106,12 +106,6 @@
     --installed-mark: var(--text-primary);        /* stripe of an installed package */
     --latency-bar-excellent: var(--text-tertiary); /* the latency histogram under 50 µs: grey, */
     --latency-bar-good: var(--text-primary);       /* then ink to 200 µs — colour only above (2026-10-26) */
-    --latency-text-excellent: var(--text-secondary); /* a latency written under 50 µs: grey, */
-
-    /* Ink on purpose to 200 µs: Minimal's info colour, the default, is ink today too, and
-       this stays ink if that changes. */
-    --latency-text-good: var(--text-primary);        /* then ink to 200 µs, as the histogram */
-    --buffer-text-healthy: var(--text-primary);      /* a buffer fill at rest, under 80 % */
 
     /* The Stats view's sound quality and week's hours in the latency histogram's four
        classes, its look included: the colour at 70 % inside, itself as the edge (the

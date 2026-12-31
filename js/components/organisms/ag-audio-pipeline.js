@@ -6,13 +6,12 @@ import pressCss from '../../../css/components/press.css?inline';
 import compactBoxCss from '../../../css/components/compact-box.css?inline';
 import { apiPost } from '../../api.js';
 import { tellTracksLeftBehind } from '../../library-api.js';
-import { currentPipeline, isNewerPipeline } from '../../core/pipeline-state.js';
+import { currentPipeline, isNewerPipeline, readPipelineAgain } from '../../core/pipeline-state.js';
 import { latestThrottle } from '../../core/latest-throttle.js';
 import { iconMusicNote, iconCrosshair, iconZoomIn, iconZoomOut } from '../../ag-icons.js';
 import { renderPipelineNode } from '../atoms/ag-pipeline-node.js';
 import { renderPipelineLink } from '../atoms/ag-pipeline-link.js';
 import { resolutionLabel } from '../../player-utils.js';
-import { BUFFER_BANDS, LATENCY_BANDS, bufferBand, latencyBand } from '../../core/link-bands.js';
 
 /**
  * Whether a node of the pipeline is a player that is playing right now.
@@ -1210,8 +1209,31 @@ export class AgAudioPipeline extends LitElement {
         `;
     }
 
+    /**
+     * Open a network connection's figures, at the click on its icon.
+     *
+     * @param {{ni: object, nodeId: string, nodeName: string, screenX: number, screenY: number}} detail
+     */
+    _openNetworkPopover({ ni, nodeId, nodeName, screenX, screenY }) {
+        this._networkPopover = { ni, nodeId, nodeName, x: screenX, y: screenY };
+        this._readWifiAgain([ni]);
+    }
+
+    /**
+     * Have a WiFi link's rate and signal read again before they are looked at: they change all
+     * the time, and the core sends the pipeline for a signal that clearly moved, not for them.
+     *
+     * @param {object[]|undefined} interfaces - The connections about to be shown.
+     */
+    _readWifiAgain(interfaces) {
+        if (!interfaces?.some((ni) => ni.wifi_rssi != null)) return;
+        readPipelineAgain().catch((error) => console.error('Failed to read the WiFi link again:', error));
+    }
+
     _renderNetworkPopover() {
-        const { ni, nodeName, x, y } = this._networkPopover;
+        const { ni: clicked, nodeId, nodeName, x, y } = this._networkPopover;
+        const ni = this.pipeline?.nodes?.find((node) => node.id === nodeId)
+            ?.network_interfaces?.find((held) => held.id === clicked.id) ?? clicked;
         const popX = Math.min(x + 14, window.innerWidth - 220);
         const popY = Math.max(y - 8, 10);
         const fmt = v => (v != null && v !== '') ? String(v) : '--';
@@ -1238,6 +1260,7 @@ export class AgAudioPipeline extends LitElement {
             this._selectedNode = null;
         } else {
             this._selectedNode = (this.pipeline.nodes || []).find(n => n.id === nodeId) || null;
+            this._readWifiAgain(this._selectedNode?.network_interfaces);
         }
         this._linkBubble = null;
     }
@@ -1427,13 +1450,6 @@ export class AgAudioPipeline extends LitElement {
         const typeLabel = { alsa: 'ALSA', physical: 'Physical', software: 'Software', internal: 'Internal', network: 'Network', control: 'Control' };
         const title = `${typeLabel[link.link_type] || link.link_type}${link.connector ? ' · ' + link.connector.toUpperCase() : ''}`;
 
-        // Written as text: its band's text colour, as on the link (ag-pipeline-link.js).
-        const latencyColor = `var(--latency-text-${latencyBand(link.latency_us)})`;
-
-        // Reading variants: this value is drawn as text, and the base tokens are
-        // 1.7:1 to 3.8:1 on a light theme. Its band's text colour, as on the link.
-        const bufferColor = `var(--buffer-text-${bufferBand(link.buffer_fill_percent)})`;
-
         return html`
             <div class="link-bubble" style="left: ${popX}px; top: ${popY}px;"
                 @mousedown=${(e) => e.stopPropagation()}>
@@ -1446,8 +1462,6 @@ export class AgAudioPipeline extends LitElement {
                 ${link.active && link.is_bit_perfect ? html`<div class="link-bubble-row"><span>Quality</span><span style="color: var(--color-success-text);">FULL RES</span></div>` : ''}
                 ${formatStr ? html`<div class="link-bubble-row"><span>Format</span><span style="color: var(--color-success-text);">${formatStr}</span></div>` : ''}
                 ${link.resampling_info ? html`<div class="link-bubble-row"><span>Resampling</span><span style="color: var(--color-error-text);">${link.resampling_info}</span></div>` : ''}
-                ${link.latency_us != null ? html`<div class="link-bubble-row"><span>Latency</span><span style="color: ${latencyColor};">${link.latency_us.toFixed(0)}µs</span></div>` : ''}
-                ${link.buffer_fill_percent != null ? html`<div class="link-bubble-row"><span>Buffer</span><span style="color: ${bufferColor};">${link.buffer_fill_percent.toFixed(0)}%</span></div>` : ''}
             </div>
         `;
     }
@@ -1775,10 +1789,7 @@ export class AgAudioPipeline extends LitElement {
                 </div>
 
                 <svg class="svg-canvas" viewBox="0 0 ${canvasWidth} ${canvasHeight}" preserveAspectRatio="xMidYMid meet"
-                    @network-interface-click=${(e) => {
-                        const { ni, nodeId, nodeName, screenX, screenY } = e.detail;
-                        this._networkPopover = { ni, nodeId, nodeName, x: screenX, y: screenY };
-                    }}
+                    @network-interface-click=${(e) => this._openNetworkPopover(e.detail)}
                     @click=${(e) => { if (!e.target.closest('[data-ni]')) this._networkPopover = null; }}>
                     <g transform="translate(${this.offsetX}, ${this.offsetY}) scale(${this.zoom})">
                         <!-- Network links (behind audio links) -->
@@ -1892,8 +1903,6 @@ export class AgAudioPipeline extends LitElement {
                                 connector: link.connector,
                                 flow_color: link.flow_color,
                                 service_name: link.service_name,
-                                latency_us: link.latency_us,
-                                buffer_fill_percent: link.buffer_fill_percent,
                                 // OPTIMIZATION: Pass visibility state for animation control
                                 animationsEnabled: this._isVisible,
                                 link_id: `${link.source_id}__${link.target_id}__${link.link_type}`
@@ -2002,9 +2011,6 @@ export class AgAudioPipeline extends LitElement {
                             <div class="legend-section-title">Active Link Badges</div>
                             <div style="font-size: var(--font-size-xxs); color: var(--text-secondary); line-height: 1.6;">
                                 • <strong style="color: var(--color-success-text);">32bit / 96kHz</strong> — sample format on the link<br>
-                                • <strong style="color: var(--latency-text-excellent);">XXXµs</strong> — ALSA latency<br>
-                                &nbsp;&nbsp;<strong style="color: var(--latency-text-excellent);">&lt;${LATENCY_BANDS.good}µs</strong> · <strong style="color: var(--latency-text-good);">${LATENCY_BANDS.good}–${LATENCY_BANDS.average}µs</strong> · <strong style="color: var(--latency-text-average);">${LATENCY_BANDS.average}–${LATENCY_BANDS.critical}µs</strong> · <strong style="color: var(--latency-text-critical);">≥${LATENCY_BANDS.critical}µs</strong><br>
-                                • <strong style="color: var(--buffer-text-healthy);">XX%</strong> — buffer fill (warning ≥${BUFFER_BANDS.warning}% · critical ≥${BUFFER_BANDS.critical}%)<br>
                                 • Animated particles — real-time audio flow, speed ∝ sample rate
                             </div>
                         </div>

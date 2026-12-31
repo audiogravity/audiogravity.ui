@@ -315,10 +315,10 @@ export class NetworkSpeakerCard extends LitElement {
      *
      * The box plays again on the output it had, the connector the Outputs tab marks:
      * selecting a speaker leaves MPD's outputs as they are. Disconnect used to enable
-     * the FIRST of MPD's outputs (PUT /player/mpd-output) — the box's only one when it
-     * was written, but a box set up by AG has one per connector, enabled one at a time,
-     * and the music came back on the first, not on the one in use (read in the code,
-     * 2026-12-19: build_mpd, enable_mpd_output).
+     * the FIRST of MPD's outputs — the box's only one when it was written, but a box set
+     * up by AG has one per connector, enabled one at a time, and the music came back on
+     * the first, not on the one in use (read in the code, 2026-12-19: build_mpd,
+     * enable_mpd_output).
      * @param {string} id - The selected speaker.
      */
     async _disconnect(id) {

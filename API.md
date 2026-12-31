@@ -39,9 +39,9 @@ and what devices pull without a header — `/qobuz/stream/*`, `/tidal/stream/*`,
 `/library/flac/*`, `/library/remote-flac/*` and `/audio_pipeline/library-cover/*`,
 `/qobuz/oauth/*`, and the UPnP event callback `/upnp-renderer/{udn}/notify`.
 
-**Event streams** — `/sse/{channel}`, `/monitoring/dashboard`, `/player/state`,
-`/player/levels` — take their session in the address, `?token=<JWT>` (GET only), because an
-EventSource sends no header; no other path reads a token from the address. The session is
+**Event streams** — `/sse/dashboard`, `/player/state`, `/player/levels` — take their session in
+the address, `?token=<JWT>` (GET only), because an EventSource sends no header; no other path
+reads a token from the address. The session is
 checked when the stream opens, so an open stream outlives it, and an EventSource never shows
 the status it was refused with: when a stream fails, the interface asks `GET /auth/session`.
 
@@ -647,7 +647,6 @@ longer list are left out — how many, the answers say as for a Cast speaker.
 | DELETE | `/player/sleep-timer` | Cancel the sleep timer |
 | GET | `/player/origins` | Canonical `origin → label` map, merged into the client's static fallback at startup |
 | GET | `/player/outputs` | Selector catalogue — every selectable output |
-| PUT | `/player/mpd-output/{output_id}` | Enable one MPD output exclusively and disconnect any active renderer. The switch is atomic and enable-**first**: if MPD refuses the target (device busy), the previous output keeps playing and the response is **503 carrying MPD's reason** |
 
 **Transport actions**: `play`, `pause`, `toggle`, `next`, `prev`, `seek`, `set_volume`,
 `set_repeat`, `set_shuffle` — the same on `/audio_pipeline/control`. Route with
@@ -1008,7 +1007,7 @@ ends. Never present it as what will be heard.
 ### Services — `/services/*`
 | Method | Path | Description |
 |---|---|---|
-| GET | `/services/{name}` | Service details + metrics |
+| GET | `/services/{name}` | What the service is and how it is set: its states, its main process, since when it runs, whether it starts with the box, its unit's properties. Its live figures come with the `services_metrics` event |
 | POST | `/services/{name}/start` | Start |
 | POST | `/services/{name}/stop` | Stop |
 | POST | `/services/{name}/restart` | Restart |
@@ -1236,8 +1235,8 @@ configuration file is missing — and a profile with nothing to start or stop.
 For `validate-topology`, structural problems are blocking `errors`: an unknown device type, a
 missing required field, a value of another type than the topology's model gives — anywhere in
 the file, a device's services, connection, network interfaces and input ports and the pinned
-`outputs` / `selected_output` included (the core leaves such a value out when it reads the file,
-and draws the rest). Numbers and yes/no are read leniently: `"1"` is the number 1, `"true"` a yes.
+`outputs` included (the core leaves such a value out when it reads the file, and draws the
+rest). Numbers and yes/no are read leniently: `"1"` is the number 1, `"true"` a yes.
 Broken references (`target_device_id`/`target_input_id`) and unmappable streamer connectors are
 non-blocking `warnings` (the topology only feeds the signal-path view). The UI runs it before
 saving from the topology editor — errors block the save, warnings ask for confirmation.
@@ -1339,7 +1338,7 @@ A few packages are **held to a major line**, because their major has to match so
 
 Because the line can come from elsewhere, the version offered may be **older** than the one installed: that is how a machine that drifted onto the wrong line is brought back. **`available_is_older`** says so — true when the offered version is the older of the two, null when either is missing or cannot be ordered. Clients must not work the direction out by comparing the two strings: ordering Debian versions is not a string comparison, and a display that assumed it called a downgrade an update.
 
-`GET /packages/` and `GET /packages/{package_id}` also return **`availability`** and **`availability_reason`**. `availability` is one of `available`, `unsupported` (the source genuinely publishes nothing for this box — permanent), `unknown` (the source could not be reached and has given no answer for this box in the last five days — worth retrying; until then its last answer stands, so `available` and `unsupported` can be up to five days old) or `blocked` (another installed package forbids it, e.g. Roon Server next to Roon Bridge). `availability_reason` is a short sentence for display, `null` when nothing is wrong. `is_supported` keeps its meaning — can this box install it — and is now derived from the same facts; the two extra fields exist because a greyed-out button needs to say **why**, and because "no build for your machine" and "we could not ask" are not the same answer. A **vendor verdict outranks a local one**: a package with no build for this architecture reports `unsupported` even when a conflicting package is also installed, since removing the other one would not make it installable. Package ids are `airplay`, `mpd`, `naa`, `hqplayerd`, `upmpdcli`, `roon` and `roonserver`. `naa` is the Signalyst Network Audio Adaptor (`networkaudiod`), the local daemon — **it was called `hqplayer` until 0.9.59**, which collided with `/hqplayer/*`, the remote player. The two are different machines. The `is_test_package` flag stays in the response model, but no shipped package sets it: the no-op `test-dummy` entry that exercised the install workflow is no longer declared in the registry, so it is no longer resolved into a box's config. A **`required`** flag marks a package the box cannot work without: `POST /packages/{id}/uninstall` refuses it, and the interface offers no button for it. Only `mpd` sets it today — the local library, the queue, internet radio and all three streaming services play through MPD, so a box that lost it would keep an interface and lose the product. Stopping the service is still allowed, and is the way to run a box purely as a Roon endpoint or an HQPlayer NAA.
+`GET /packages/` and `GET /packages/{package_id}` also return **`availability`** and **`availability_reason`**. `availability` is one of `available`, `unsupported` (the source genuinely publishes nothing for this box — permanent), `unknown` (the source could not be reached and has given no answer for this box in the last five days — worth retrying; until then its last answer stands, so `available` and `unsupported` can be up to five days old) or `blocked` (another installed package forbids it, e.g. Roon Server next to Roon Bridge). `availability_reason` is a short sentence for display, `null` when nothing is wrong. `is_supported` keeps its meaning — can this box install it — and is now derived from the same facts; the two extra fields exist because a greyed-out button needs to say **why**, and because "no build for your machine" and "we could not ask" are not the same answer. A **vendor verdict outranks a local one**: a package with no build for this architecture reports `unsupported` even when a conflicting package is also installed, since removing the other one would not make it installable. Package ids are `airplay`, `mpd`, `naa`, `hqplayerd`, `upmpdcli`, `roon` and `roonserver`. `naa` is the Signalyst Network Audio Adaptor (`networkaudiod`), the local daemon — **it was called `hqplayer` until 0.9.59**, which collided with `/hqplayer/*`, the remote player. The two are different machines. A **`required`** flag marks a package the box cannot work without: `POST /packages/{id}/uninstall` refuses it, and the interface offers no button for it. Only `mpd` sets it today — the local library, the queue, internet radio and all three streaming services play through MPD, so a box that lost it would keep an interface and lose the product. Stopping the service is still allowed, and is the way to run a box purely as a Roon endpoint or an HQPlayer NAA.
 
 **`trial_notice`** is one sentence, in the vendor's own terms, naming what they limit until a licence key is entered — `null` for a package with no such limit. It is declared by the package, so a client shows it without knowing which package it is: before the install, and on the card afterwards. It exists because the core can **read** such a limit nowhere: HQPlayer Embedded without a licence stops taking commands 30 minutes after **the service starts** — not after the first note — while it keeps running and holds the DAC, and it writes nothing about that in any log, so `/hqplayer/status` reports it unavailable with no reason to give. Measured twice (2026-09-22), the second run playing nothing at all: last command accepted at 31.85 min of service uptime, refused at 32.19 min. Inferring the state from its signature is possible and tracked, not done.
 
@@ -1547,8 +1546,7 @@ Both refusals name the license, as the ones above do: their words are meant for 
 ### Output steering — `/steering/*`
 | Method | Path | Description |
 |---|---|---|
-| GET | `/steering/status` | Which service drives which ALSA device — for MPD on several outputs, the one it has enabled, not the first of its configuration. `current_devices` gives each as the output lists give it, `hw:CARD=<id>,DEV=<n>`: equal to the `system_device_id` of the output it plays on. It also holds `hqplayer` — HQPlayer as the output —, the device of `hqplayerd`, only while HQPlayer plays through the box's own HQPlayer (as `POST /steering/switch-output` resolves `hqplayer`); absent while it streams to the NAA, whose output is the `current_device` of `networkaudiod` in `GET /audio_pipeline/current`. Each output of `available_outputs` is as in `/steering/outputs`. `steerability` is `true` for each service whose output can be changed, among those the box declares: `mpd`, `airplay`, `hqplayerd`, `upmpdcli` — whose output is MPD's, and whose current device is MPD's — and `roonbridge`; never `naa` |
-| GET | `/steering/outputs` | Outputs a service can be switched to; each `system_device_id` is `hw:CARD=<id>,DEV=<n>`. `target_device_label` is the label the topology gives the device the output feeds (`"Heed Abacus"`), `""` when it feeds none or that device has no label |
+| GET | `/steering/status` | Which service drives which ALSA device — for MPD on several outputs, the one it has enabled, not the first of its configuration. `current_devices` gives each as the output lists give it, `hw:CARD=<id>,DEV=<n>`: equal to the `system_device_id` of the output it plays on. It also holds `hqplayer` — HQPlayer as the output —, the device of `hqplayerd`, only while HQPlayer plays through the box's own HQPlayer (as `POST /steering/switch-output` resolves `hqplayer`); absent while it streams to the NAA, whose output is the `current_device` of `networkaudiod` in `GET /audio_pipeline/current`. Each output of `available_outputs` is one a service can be switched to: its `system_device_id` is `hw:CARD=<id>,DEV=<n>`, and its `target_device_label` the label the topology gives the device the output feeds (`"Heed Abacus"`), `""` when it feeds none or that device has no label. `steerability` is `true` for each service whose output can be changed, among those the box declares: `mpd`, `airplay`, `hqplayerd`, `upmpdcli` — whose output is MPD's, and whose current device is MPD's — and `roonbridge`; never `naa` |
 | POST | `/steering/switch-output` | Point a service at another output. For `mpd`, once the switch is applied, the network speaker selected as the output, if any, is deselected: the music plays on the box again; a switch refused or failed leaves it selected. What that speaker plays moves to the box first: from the track playing, at its place, paused if it was — taken up in the box's queue when the queue holds that track, what it lacks added after what they share. Refused by the box's player, the switch answers `success: false`, `error` *The music could not move there: …* with the reason, and the speaker stays selected and plays on. The answer carries `left_behind`, as the selection of a speaker does ([UPnP Renderer](#upnp-renderer--upnp-renderer)). `upmpdcli` moves MPD. `hqplayer` — HQPlayer as the output — moves `hqplayerd` while the box's own HQPlayer runs, else it is the NAA's (`naa`), which answers **400** *The NAA's output is chosen in the HQPlayer that streams to it, not on this box*. `hqplayerd` is changed as by `POST /audio-stack/output`: it keeps its volume and its filters, and the same refusals answer **400**. HQPlayer's and Roon's (`roonbridge`) are Pro: **403** without it ([Editions](#editions--what-a-box-without-pro-is-refused)) |
 
 ### Service config editor — `/audio_app_config/*`
@@ -1618,9 +1616,7 @@ service can have no file yet — writing one creates it.
 | GET | `/health` | Backend health check |
 | GET | `/status` | Backend status |
 | GET | `/stats/tabs` | Per-tab counters, keyed by tab id: `profiles`, `services` and `audio-software`, each `{num, den}`. A tab whose source is unavailable carries no key at all — read every key as optional. No `admin` key: the connected-users counter it fed is gone from the sidebar |
-| GET | `/monitoring/dashboard` | Same stream as `/sse/dashboard` (alias) |
 | GET | `/sse/dashboard` | SSE stream the UI opens — every real-time update |
-| GET | `/sse/{channel}` | One bus channel — `dashboard`, `player`, `system`, `services`, `profiles`, `performance`, `audio_config`, `steering`. **404** on any other name: `{channel}` is a channel, not an event type (`/sse/sysinfo` is not "the `sysinfo` events" — that event rides on `dashboard`) |
 
 
 ### Routes absent from `/docs`
@@ -1655,14 +1651,14 @@ end of the body being the end of the connection. GET and HEAD, on four paths:
 ## SSE events
 
 Every SSE stream stays open while its client listens. After `SSE_KEEPALIVE_INTERVAL` seconds
-without an event (30 by default), `/sse/dashboard`, `/sse/{channel}` and `/player/state` write a
-`: ping` comment line; `/player/levels` writes one every 15 s. An SSE client ignores comment lines.
+without an event (30 by default), `/sse/dashboard` and `/player/state` write a `: ping` comment
+line; `/player/levels` writes one every 15 s. An SSE client ignores comment lines.
 
 The SSE stream at `/sse/dashboard` emits JSON events. Key event types:
 
 | Event type | Payload |
 |---|---|
-| `audio_pipeline` | Full pipeline topology update — same node shape as `GET /audio_pipeline/current`, `unmatched_outputs` included. Published when the pipeline changes and right after a command or an output switch, changed or not; a client joining the stream receives the last one published as its first event. `timestamp` is when it was computed, in universal time with its offset — `…Z` from `GET /audio_pipeline/current`, `…+00:00` on the stream: order two pipelines by the instant it names, never by its text |
+| `audio_pipeline` | Full pipeline topology update — same node shape as `GET /audio_pipeline/current`, `unmatched_outputs` included. Published when the pipeline changes and right after a command or an output switch, changed or not; a client joining the stream receives the last one published as its first event. A track that plays on is no change: its position and the bitrate a lossless file is read at move without a new event, and so do the signal and the rate of a Wi-Fi link, until the signal is 6 dB or more from the last one published; an event carries them all as they were when it was computed. `timestamp` is when it was computed, in universal time with its offset — `…Z` from `GET /audio_pipeline/current`, `…+00:00` on the stream: order two pipelines by the instant it names, never by its text |
 | `services_metrics` | CPU/memory/IO per service. Five figures can be `null` — **absent, not zero** — for a **running** service whose counter is off: `memory_mb` when the kernel exposes no memory cgroup controller (the event's `memory_accounting` flag says which case the box is in), and `io_read_rate` / `io_write_rate` / `network_rx_rate` / `network_tx_rate` until *IO Accounting* / *IP Accounting* are enabled on the unit. `cpu_percent` and `tasks` are always measured. A **stopped** unit reports `0` for all of them — that silence is real. |
 | `profile_metrics` | Profile activation result |
 | `sysinfo` | CPU, memory, disk, network. **`cpu_throttled`**: one flag per entry of `cpu_per_core`, true when that CPU was slowed down since the previous event — for heat (Intel's throttle counters), or on a Raspberry Pi for an under-powered supply, which marks every core. `null` when the box measures neither, or on a Pi while its supply is fine: not measured, never "not throttled" |

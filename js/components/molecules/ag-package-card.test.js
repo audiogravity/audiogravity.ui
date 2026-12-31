@@ -114,10 +114,10 @@ describe('ag-package-card — availability', () => {
         expect(badges).toContain('Not Supported');
     });
 
-    it('draws Not Supported and Test Package as tints, beside the buttons of the same row', async () => {
-        el = await mount({ ...basePkg, is_supported: false, availability: 'available', is_test_package: true });
+    it('draws Not Supported as a tint, beside the buttons of the same row', async () => {
+        el = await mount({ ...basePkg, is_supported: false, availability: 'available' });
         const tinted = [...el.querySelectorAll('.software-meta span.badge:not(.clickable)')].map(b => b.textContent.trim());
-        expect(tinted).toEqual(['Test Package', 'Not Supported']);
+        expect(tinted).toEqual(['Not Supported']);
     });
 
     it('falls back to a generic sentence when the core sends no reason', async () => {
