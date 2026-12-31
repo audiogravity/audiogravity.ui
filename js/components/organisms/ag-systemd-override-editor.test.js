@@ -22,6 +22,7 @@ vi.mock('../molecules/ag-config-diff.js', () => ({}));
 vi.mock('../../ag-icons.js', () => ({ iconMusicNote: '', iconUndo: '' }));
 vi.mock('./ag-modal.js', () => ({}));
 
+import { showConfirm } from '../../ui-helpers.js';
 import { AgSystemdOverrideEditor, outranksSound } from './ag-systemd-override-editor.js';
 
 /** Flatten a mocked template to its text, strings interleaved with values. */
@@ -228,5 +229,130 @@ describe('ag-systemd-override-editor — a new form on each opening', () => {
         const key = formKey(el);
         el._outranksSound = true;          // what typing a high priority causes
         expect(formKey(el)).toBe(key);
+    });
+});
+
+describe('ag-systemd-override-editor — drawn again over settings changed elsewhere', () => {
+    /** The settings the window opened on. */
+    const OPENED = { cpu_affinity: '2', nice: -10, tasks_max: 512, memory_max: '2G', io_accounting: true };
+    const TYPES = { nice: 'number', tasks_max: 'number', cpu_scheduling_priority: 'number',
+        io_accounting: 'checkbox', ip_accounting: 'checkbox', apply_immediately: 'checkbox' };
+
+    /** A form of the browser's own, as the window draws it: these settings, then what the user typed. */
+    function drawnForm(settings, typed) {
+        const form = document.createElement('form');
+        for (const name of ['cpu_affinity', 'cpu_scheduling_policy', 'memory_max', ...Object.keys(TYPES)]) {
+            const field = Object.assign(document.createElement('input'), { name, type: TYPES[name] ?? 'text' });
+            form.append(field);
+            for (const values of [{ apply_immediately: true, ...settings }, typed]) {
+                if (!(name in values)) continue;
+                if (field.type === 'checkbox') field.checked = values[name];
+                else field.value = values[name];
+            }
+        }
+        return form;
+    }
+
+    /** The window opened on `opened`, the user typing `typed`, then drawn again over `inPlace`. */
+    function drawnOver(opened, typed, inPlace) {
+        const el = Object.assign(makeEl(MPD, drawnForm(opened, typed)), { dispatchEvent: vi.fn() });
+        el.open({ ...MPD, properties: opened });
+        el.drawOver({ ...MPD, properties: inPlace });
+        return el;
+    }
+
+    /** What the form shows in a field: the value bound right after its name. */
+    const shown = (el, name) => {
+        let found;
+        const walk = (node) => {
+            if (!node || typeof node !== 'object') return;
+            if (Array.isArray(node)) return node.forEach(walk);
+            if ('keyed' in node) return walk(node.value);
+            (node.strings ?? []).forEach((s, i) => {
+                const after = s.split(`name="${name}"`)[1];
+                if (after !== undefined && /^[^<>]*[.?](value|checked)=$/.test(after)) found = node.values[i];
+            });
+            (node.values ?? []).forEach(walk);
+        };
+        walk(el.render());
+        return found;
+    };
+
+    it('shows the settings in place, with what the form holds of the user\'s on top', () => {
+        const el = drawnOver(OPENED, { nice: '-5', apply_immediately: false }, { ...OPENED, cpu_affinity: '3' });
+        expect(shown(el, 'cpu_affinity')).toBe('3');
+        expect(shown(el, 'nice')).toBe(-5);
+        expect(shown(el, 'io_accounting')).toBe(true);
+        expect(shown(el, 'apply_immediately')).toBe(false);   // as the user left it
+        expect(el.service.properties).toEqual({ ...OPENED, cpu_affinity: '3' });
+    });
+
+    it('keeps the user\'s changes when it is drawn again a second time', () => {
+        const el = drawnOver(OPENED, { nice: '-5' }, { ...OPENED, cpu_affinity: '3' });
+        el.querySelector = () => drawnForm({ ...OPENED, cpu_affinity: '3' }, { nice: '-5' });
+        el.drawOver({ ...MPD, properties: { ...OPENED, cpu_affinity: '1' } });
+        expect(shown(el, 'cpu_affinity')).toBe('1');
+        expect(shown(el, 'nice')).toBe(-5);
+    });
+
+    it('follows the box for a limit set to infinity, which its number field showed as nothing', () => {
+        // Taken for a field the user had emptied, it was shown empty, then erased by the save.
+        const el = drawnOver({ ...OPENED, tasks_max: 'infinity' }, { nice: '-5' }, { ...OPENED, tasks_max: 300 });
+        expect(shown(el, 'tasks_max')).toBe(300);
+    });
+
+    it('keeps a field the user emptied empty, one that says infinity in words included', () => {
+        const el = drawnOver({ ...OPENED, memory_max: 'infinity' }, { tasks_max: '', memory_max: '' }, { ...OPENED, memory_max: 'infinity', cpu_affinity: '3' });
+        expect(shown(el, 'tasks_max')).toBe('');
+        expect(shown(el, 'memory_max')).toBe('');
+    });
+
+    it('shows the settings in place at the next opening, applied at once by default', () => {
+        const el = drawnOver(OPENED, { nice: '-5', apply_immediately: false }, { ...OPENED, cpu_affinity: '3' });
+        el.open({ ...MPD, properties: OPENED });
+        expect(shown(el, 'nice')).toBe(-10);
+        expect(shown(el, 'apply_immediately')).toBe(true);
+    });
+
+    it('warns of a priority above the sound threads that only the user\'s changes hold', () => {
+        const el = drawnOver(OPENED, { cpu_scheduling_policy: 'fifo', cpu_scheduling_priority: '80' }, { ...OPENED, cpu_affinity: '3' });
+        el.willUpdate(new Map([['service', null]]));
+        expect(el._outranksSound).toBe(true);
+    });
+
+    it('compares with the settings in place before saving, and saves over them', async () => {
+        const inPlace = { ...OPENED, cpu_affinity: '3' };
+        const el = drawnOver(OPENED, { nice: '-5' }, inPlace);
+        el.querySelector = () => drawnForm(inPlace, { nice: '-5', apply_immediately: false });
+        showConfirm.mockResolvedValueOnce(true);
+        await el._handleSave();
+        const [before, after] = showConfirm.mock.calls[0][1].values;
+        expect(before).toContain('Nice=-10');
+        expect(before).toContain('CPUAffinity=3');
+        expect(after).toContain('Nice=-5');
+        const { type, detail } = el.dispatchEvent.mock.calls.at(-1)[0];
+        expect(type).toBe('save');
+        expect(detail.service.properties).toBe(inPlace);
+        expect(detail.properties).toMatchObject({ cpu_affinity: '3', nice: -5, io_accounting: true });
+        expect(detail.apply_immediately).toBe(false);
+    });
+});
+
+describe('ag-systemd-override-editor — closing', () => {
+    it.each([
+        ['cancelled', (el) => el._handleClose()],
+        ['saved', (el) => el.close()],
+    ])('says so once %s', (_how, close) => {
+        const el = Object.assign(makeEl(MPD), { isOpen: true, dispatchEvent: vi.fn() });
+        close(el);
+        expect(el.isOpen).toBe(false);
+        expect(el.dispatchEvent.mock.calls.map(([event]) => event.type)).toEqual(['editor-closed']);
+    });
+
+    it('stays open during a save', () => {
+        const el = Object.assign(makeEl(MPD), { isOpen: true, isSaving: true, dispatchEvent: vi.fn() });
+        el._handleClose();
+        expect(el.isOpen).toBe(true);
+        expect(el.dispatchEvent).not.toHaveBeenCalled();
     });
 });

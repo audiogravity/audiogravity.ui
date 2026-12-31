@@ -1662,7 +1662,6 @@ The SSE stream at `/sse/dashboard` emits JSON events. Key event types:
 
 | Event type | Payload |
 |---|---|
-| `now_playing` | Current track, source, format |
 | `audio_pipeline` | Full pipeline topology update — same node shape as `GET /audio_pipeline/current`, `unmatched_outputs` included. Published when the pipeline changes and right after a command or an output switch, changed or not; a client joining the stream receives the last one published as its first event. `timestamp` is when it was computed, in universal time with its offset — `…Z` from `GET /audio_pipeline/current`, `…+00:00` on the stream: order two pipelines by the instant it names, never by its text |
 | `services_metrics` | CPU/memory/IO per service. Five figures can be `null` — **absent, not zero** — for a **running** service whose counter is off: `memory_mb` when the kernel exposes no memory cgroup controller (the event's `memory_accounting` flag says which case the box is in), and `io_read_rate` / `io_write_rate` / `network_rx_rate` / `network_tx_rate` until *IO Accounting* / *IP Accounting* are enabled on the unit. `cpu_percent` and `tasks` are always measured. A **stopped** unit reports `0` for all of them — that silence is real. |
 | `profile_metrics` | Profile activation result |

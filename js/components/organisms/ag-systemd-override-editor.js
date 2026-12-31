@@ -14,11 +14,13 @@
  * @dependency css/components/forms.css, css/components/modal.css
  *
  * @fires save - Dispatched after diff confirmation, with {properties, apply_immediately, service} detail
+ * @fires editor-closed - Dispatched when the window closes, cancelled or saved
  */
 
 import { LitElement, html, nothing } from 'lit';
 import { keyed } from 'lit/directives/keyed.js';
 import { showConfirm } from '../../ui-helpers.js';
+import { withOwnChanges } from '../../core/systemd-settings.js';
 import '../molecules/ag-config-diff.js';
 import { iconMusicNote, iconUndo } from '../../ag-icons.js';
 import './ag-modal.js';
@@ -81,6 +83,8 @@ export class AgSystemdOverrideEditor extends LitElement {
         this.service = null;
         this.isSaving = false;
         this._outranksSound = false;
+        /** What the form starts from when it is not the service's settings (see drawOver). */
+        this._draft = null;
         /**
          * Which opening the form belongs to. Lit writes a bound field only when its value
          * changes, so a field edited and then cancelled survived into the next opening —
@@ -101,8 +105,35 @@ export class AgSystemdOverrideEditor extends LitElement {
      */
     open(service) {
         this.service = service;
+        this._draft = null;
         this._opening += 1;
         this.isOpen = true;
+    }
+
+    /**
+     * Draw the open window again over the settings in place now, which changed since it opened.
+     * What the user changed stays on top, as the form holds it at this moment: they may have
+     * typed while the box was answering.
+     *
+     * @param {Object} service - The service the window shows, as the box has it now: what the
+     *   changes are shown against before saving.
+     */
+    drawOver(service) {
+        const form = this.querySelector('#propertiesForm');
+        if (!form) return;
+        const { properties, apply_immediately } = this._readForm(form);
+        // A number field shows nothing for a limit set to infinity: the user did not empty it.
+        const shown = { ...this.service.properties };
+        for (const { type, name } of form.elements) {
+            if (type === 'number' && shown[name] === 'infinity') shown[name] = null;
+        }
+        this.open(service);
+        this._draft = { properties: withOwnChanges(service.properties, shown, properties), apply_immediately };
+    }
+
+    /** The settings the form starts from. */
+    get _formSettings() {
+        return this._draft?.properties ?? this.service?.properties ?? {};
     }
 
     /**
@@ -113,7 +144,7 @@ export class AgSystemdOverrideEditor extends LitElement {
      */
     willUpdate(changed) {
         if (changed.has('service')) {
-            const props = this.service?.properties || {};
+            const props = this._formSettings;
             this._outranksSound = outranksSound(this.service?.own_sound_rt_priority,
                 props.cpu_scheduling_policy, props.cpu_scheduling_priority);
         }
@@ -134,11 +165,12 @@ export class AgSystemdOverrideEditor extends LitElement {
 
     close() {
         this.isOpen = false;
+        this.dispatchEvent(new CustomEvent('editor-closed'));
     }
 
     _handleClose() {
         if (this.isSaving) return;
-        this.isOpen = false;
+        this.close();
     }
 
     /**
@@ -217,14 +249,11 @@ export class AgSystemdOverrideEditor extends LitElement {
     }
 
     /**
-     * Collect form data, show diff preview, then dispatch save event on confirmation.
-     * @returns {Promise<void>}
+     * What the form holds now: the fields that are filled, as the core takes them.
+     * @param {HTMLFormElement} form
+     * @returns {{properties: Object, apply_immediately: boolean}}
      */
-    async _handleSave() {
-        if (this.isSaving || !this.service) return;
-
-        const form = this.querySelector('#propertiesForm');
-        if (!form) return;
+    _readForm(form) {
         const formData = new FormData(form);
 
         // BACKLOG: every filled field is sent, factory values included, not only what the
@@ -256,7 +285,19 @@ export class AgSystemdOverrideEditor extends LitElement {
         properties.io_accounting = formData.get('io_accounting') === 'on';
         properties.ip_accounting = formData.get('ip_accounting') === 'on';
 
-        const apply_immediately = formData.get('apply_immediately') === 'on';
+        return { properties, apply_immediately: formData.get('apply_immediately') === 'on' };
+    }
+
+    /**
+     * Collect form data, show diff preview, then dispatch save event on confirmation.
+     * @returns {Promise<void>}
+     */
+    async _handleSave() {
+        if (this.isSaving || !this.service) return;
+
+        const form = this.querySelector('#propertiesForm');
+        if (!form) return;
+        const { properties, apply_immediately } = this._readForm(form);
 
         const oldContent = this._generateOverrideContent(this.service.properties || {});
         const newContent = this._generateOverrideContent(properties);
@@ -278,7 +319,7 @@ export class AgSystemdOverrideEditor extends LitElement {
     render() {
         if (!this.service) return html``;
 
-        const props = this.service.properties || {};
+        const props = this._formSettings;
         const title = `Edit Properties: ${this.service.name}`;
 
         return html`
@@ -459,7 +500,7 @@ export class AgSystemdOverrideEditor extends LitElement {
 
                         <div class="form-field checkbox-field">
                             <label>
-                                <input type="checkbox" name="apply_immediately" checked>
+                                <input type="checkbox" name="apply_immediately" ?checked=${this._draft?.apply_immediately ?? true}>
                                 Apply changes immediately (reload service)
                             </label>
                         </div>

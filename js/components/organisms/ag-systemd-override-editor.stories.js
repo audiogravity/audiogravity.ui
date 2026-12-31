@@ -1,4 +1,5 @@
 import { html } from 'lit';
+import { expect } from 'storybook/test';
 import './ag-systemd-override-editor.js';
 import './ag-modal.js';
 
@@ -67,3 +68,30 @@ MpdAboveItsSound.args = {
     isSaving: false
 };
 
+/**
+ * The settings changed on another device while the window was open, and the save was not made:
+ * the window shows the ones in place now, CPU 2 and 3, with the user's own changes on top —
+ * nice -5, and the service left running as it is.
+ */
+export const ChangedElsewhere = Template.bind({});
+ChangedElsewhere.args = {
+    isOpen: true,
+    service: serviceMock,
+    isSaving: false
+};
+ChangedElsewhere.play = async ({ canvasElement }) => {
+    const editor = canvasElement.querySelector('ag-systemd-override-editor');
+    const fields = async () => {
+        await editor.updateComplete;
+        await editor.querySelector('ag-modal').updateComplete;
+        return editor.querySelector('#propertiesForm').elements;
+    };
+    const opened = await fields();
+    opened.nice.value = '-5';
+    opened.apply_immediately.checked = false;
+    editor.drawOver({ ...serviceMock, properties: { ...serviceMock.properties, cpu_affinity: '2,3' } });
+    const { cpu_affinity, nice, apply_immediately } = await fields();
+    await expect(cpu_affinity.value).toBe('2,3');
+    await expect(nice.value).toBe('-5');
+    await expect(apply_immediately.checked).toBe(false);
+};
