@@ -114,7 +114,7 @@ describe('formatSupportReport', () => {
     it('gives each managed service its state and whether it starts at boot', () => {
         const out = formatSupportReport(fullReport());
         expect(out).toMatch(/mpd\s+active\/running\s+enabled at boot: no/);
-        expect(out).toMatch(/shairport-sync\s+failed\/failed\s+enabled at boot: yes/);
+        expect(out).toMatch(/shairport-sync\s+⚠ failed\/failed\s+enabled at boot: yes/);
     });
 
     it('says whether each config is AG-managed or hand-written', () => {
@@ -369,8 +369,8 @@ describe('formatSupportReport — v2 sections', () => {
 
     it('renders journal lines, and silence as a real answer', () => {
         expect(formatSupportReport(v2)).toContain('mpd[1]: something failed');
-        const quiet = { ...v2, journal: { window: '7 days', lines: [] } };
-        expect(formatSupportReport(quiet)).toContain('logged no error in this window');
+        const quiet = { ...v2, journal: { priority: 'warning', window: '7 days', lines: [] } };
+        expect(formatSupportReport(quiet)).toContain('none — no error nor warning, from the AG-managed units or the programs they run.');
     });
 
     it('renders an idle stream list as a statement, not an absence', () => {
@@ -660,7 +660,7 @@ describe('formatSupportReport — a failed measurement is never a negative diagn
         expect(text).not.toContain('no default route');
         expect(text).not.toContain('No PCM stream open');
         expect(text).not.toContain('none found on this network segment');
-        expect(text).not.toContain('logged no error in this window');
+        expect(text).not.toContain('none — ');
     });
 
     it('a failed gateway or DNS read is shown as a failed read', () => {
@@ -1123,5 +1123,305 @@ describe('formatSupportReport — the facts a certificate incident turns on', ()
             library: { mpd_stats: { mpd_error: 'Failed to decode http://127.0.0.1:8000/...' } },
         });
         expect(out).toContain('undated');
+    });
+});
+
+/** The text of one section, its title left out. */
+function section(report, title) {
+    const text = formatSupportReport(report);
+    const start = text.indexOf(`\n${title}`);
+    expect(start, `no section ${title}`).toBeGreaterThan(-1);
+    const next = text.slice(start + 1).search(/\n\n[A-Z][^a-z\n]+\n─/);
+    return text.slice(start + 1, next === -1 ? undefined : start + 1 + next);
+}
+
+describe('formatSupportReport — the journal says what it holds, and what it does not', () => {
+    const journal = {
+        priority: 'warning', window: '7 days', units: ['mpd.service'],
+        lines: ['2026-12-30T21:33:12+01:00 box main.bin[8]: ERROR:m:package_install_failed', '    the reason'],
+        left_out: 0, read_since: null, kernel: [], kernel_left_out: 0, kernel_read_since: null,
+        kept_since: null, boots: { total: 4, recent: [] },
+    };
+    const shown = changes => section({ report_version: 2, journal: { ...journal, ...changes } }, 'RECENT ERRORS');
+
+    it('announces errors and warnings, and shows the reason below the message', () => {
+        const text = shown({});
+        expect(text).toMatch(/^RECENT ERRORS AND WARNINGS \(JOURNAL, 7 DAYS\)/);
+        expect(text).toContain('package_install_failed\n      the reason');
+        expect(text).not.toContain('left out');
+        expect(text).not.toContain('This journal starts');
+    });
+
+    it('says a silence is only that of the week when the journal covers it', () => {
+        const text = shown({ lines: [], kept_since: '2026-12-31T06:00:00+01:00' });
+        expect(text).toContain('This journal starts at 2026-12-31T06:00:00+01:00 — nothing is known of what came before.');
+    });
+
+    it('counts what did not fit, apart for the units and the kernel', () => {
+        const text = shown({ left_out: 12, kernel: ['usb 1-2: USB disconnect'], kernel_left_out: 3 });
+        expect(text).toContain('  … 12 more message(s), older or alike, left out');
+        expect(text).toContain('    … 3 more message(s), older or alike, left out');
+    });
+
+    it('says when there was too much to read, apart for the units and the kernel', () => {
+        const text = shown({ read_since: '2026-12-30T10:00:00+01:00', kernel: ['x'], kernel_read_since: '2026-12-29T09:00:00+01:00' });
+        expect(text).toContain('  ⚠ too many messages to read them all — only those since 2026-12-30T10:00:00+01:00 were');
+        expect(text).toContain('    ⚠ too many messages to read them all — only those since 2026-12-29T09:00:00+01:00 were');
+    });
+
+    it('shows what one reading brought when the other failed', () => {
+        const text = shown({ error: 'timed out', kernel: ['usb 1-2: USB disconnect'], kernel_error: 'no pcre2' });
+        expect(text).toContain('unit errors could not all be read — timed out');
+        expect(text).toContain('package_install_failed');
+        expect(text).toContain('kernel journal could not all be read — no pcre2');
+        expect(text).toContain('usb 1-2: USB disconnect');
+    });
+
+    it('does not lend an older core what it never read', () => {
+        // It asked for `-p err`: systemd's own errors, never the programs'.
+        const text = section({ report_version: 2, journal: { priority: 'err', window: '7 days', lines: [] } }, 'RECENT ERRORS');
+        expect(text).toMatch(/^RECENT ERRORS \(JOURNAL/);
+        expect(text).toContain('what the programs print themselves is not read by this core');
+        expect(text).not.toContain('the programs they run');
+    });
+});
+
+describe('formatSupportReport — a library whose disk is not there', () => {
+    const mount = { path: '/mnt/nas', source: '//nas/music', fstype: 'cifs' };
+    const shown = root => section({
+        library: { has_local_library: true, roots_detail: [{ path: '/mnt/nas', exists: true, readable: true, ...root }] },
+    }, 'MUSIC LIBRARY');
+
+    it('names what a folder in good order is served from', () => {
+        const text = shown({ empty: false, mount });
+        expect(text).toContain('exists: yes · readable: yes · on //nas/music (cifs)');
+        expect(text).not.toContain('⚠');
+    });
+
+    it('says a share is not mounted, which "exists, readable" hid', () => {
+        const text = shown({
+            empty: true, mount: { path: '/', source: '/dev/root', fstype: 'ext4' },
+            not_mounted: { path: '/mnt/nas', source: '//nas/music', state: 'failed, exit-code' },
+        });
+        expect(text).toContain('⚠ NOT MOUNTED — //nas/music should be on /mnt/nas (failed, exit-code)');
+        expect(text).toContain('⚠ EMPTY');
+        expect(text).not.toContain('/dev/root');
+    });
+
+    it('says a share does not answer, which is neither present nor missing', () => {
+        const text = shown({ exists: null, readable: null, no_answer: '5 s', mount });
+        expect(text).toContain('⚠ NO ANSWER after 5 s — its disk or its server is gone · on //nas/music (cifs)');
+        expect(text).not.toContain('exists:');
+    });
+
+    it('gives the reason a folder could not be read', () => {
+        expect(shown({ exists: null, readable: null, error: 'Input/output error' })).toContain('⚠ could not be read — Input/output error');
+    });
+
+    // Mounted on demand, its server off: opening the folder is what fails, and the disk
+    // under it is the box's own.
+    it.each([
+        [{ no_answer: '5 s' }, '⚠ NO ANSWER after 5 s — its disk or its server is gone'],
+        [{ error: 'No such device' }, '⚠ could not be read — No such device'],
+    ])('gives the address of a share that would not mount, not the disk of the box: %o', (failure, said) => {
+        const text = shown({
+            exists: null, readable: null, ...failure, mount: { path: '/', source: '/dev/root', fstype: 'ext4' },
+            not_mounted: { path: '/mnt/nas', source: '//nas/music', state: 'inactive' },
+        });
+        expect(text).toContain(`${said} · //nas/music should be on /mnt/nas (inactive)`);
+        expect(text).not.toContain('/dev/root');
+    });
+
+    it('does not name a disk for a folder that is not on it', () => {
+        const text = shown({ exists: false, readable: false, mount: { path: '/', source: '/dev/root', fstype: 'ext4' } });
+        expect(text).toContain('exists: no · readable: no');
+        expect(text).not.toContain('/dev/root');
+    });
+
+    it('reads as before from a core that says no more', () => {
+        expect(shown({})).toMatch(/exists: yes · readable: yes\n/);
+    });
+
+    it('gives MPD\'s state and its volume, zero included', () => {
+        const mpd = stats => section({ library: { has_local_library: false, mpd_stats: { songs: '1', ...stats } } }, 'MUSIC LIBRARY');
+        expect(mpd({ state: 'play', volume: '0' })).toMatch(/MPD\s+play · volume 0%/);
+        // MPD without a volume of its own: no figure rather than an invented one.
+        expect(mpd({ state: 'stop', volume: '-1' })).toMatch(/MPD\s+stop\n/);
+        expect(mpd({ state: 'stop' })).toMatch(/MPD\s+stop\n/);
+        expect(mpd({})).not.toMatch(/MPD\s+undefined/);
+    });
+});
+
+describe('formatSupportReport — services and packages', () => {
+    const shown = services => section({ services }, 'SERVICES');
+
+    it('marks a failed service, and says a masked one is', () => {
+        const text = shown({
+            managed: [
+                { name: 'mpd', state: 'failed', sub_state: 'failed', enabled: true, masked: false },
+                { name: 'roonbridge', state: 'inactive', sub_state: 'dead', enabled: false, masked: true },
+                { name: 'upmpdcli', state: 'inactive', sub_state: 'dead', enabled: false, masked: false },
+            ],
+            failed_elsewhere: [], total_units: 107,
+        });
+        expect(text).toMatch(/mpd\s+⚠ failed\/failed\s+enabled at boot: yes/);
+        expect(text).toMatch(/roonbridge\s+inactive\/dead\s+MASKED/);
+        expect(text).toMatch(/upmpdcli\s+inactive\/dead\s+enabled at boot: no/);
+        expect(text).toContain('107 services in total');
+    });
+
+    it('says what a failed unit is, once', () => {
+        const text = shown({ managed: [], failed_elsewhere: [
+            { name: 'mnt-nas.mount', state: 'failed', sub_state: 'failed', description: '/mnt/nas' },
+            { name: 'x.service', state: 'failed', sub_state: 'failed', description: 'x.service' },
+            { name: 'old', state: 'failed', sub_state: 'failed' },
+        ] });
+        expect(text).toContain('mnt-nas.mount — /mnt/nas\n');
+        expect(text).toContain('    x.service\n');
+        expect(text).toContain('    old\n');
+    });
+
+    it('says what systemd did not answer, and shows what it did', () => {
+        const managed = [{ name: 'mpd', state: 'failed', sub_state: 'failed', enabled: true, masked: null }];
+        const text = shown({
+            managed, failed_elsewhere: [], total_units: 107,
+            unit_files_error: 'timed out', failed_units_error: 'Failed to connect to bus',
+        });
+        expect(text).toMatch(/mpd\s+⚠ failed\/failed\s+enabled at boot: yes/);
+        expect(text).toContain('what is installed could not be read — timed out. A stopped service may be missing');
+        expect(text).toContain('the other failed units could not be read — Failed to connect to bus');
+        expect(text).toContain('107 services in total');
+        expect(shown({ managed, failed_elsewhere: [], total_units: 107 })).not.toContain('could not be read');
+    });
+
+    it('says a package installed and not running yet needs a restart', () => {
+        const packages = [
+            { id: 'mpd', label: 'MPD', status: 'installed', installed_version: '0.24.6', restart_needed: true },
+            { id: 'roon', label: 'Roon Bridge', status: 'installed', installed_version: '2.71', restart_needed: false },
+        ];
+        const text = section({ packages }, 'AUDIO PACKAGES');
+        expect(text).toMatch(/MPD\s+installed 0\.24\.6 · ⚠ restart needed/);
+        expect(text).toMatch(/Roon Bridge\s+installed 2\.71(\n|$)/);
+    });
+});
+
+describe('formatSupportReport — an output that is not there', () => {
+    const abacus = { card_name: 'Abacus', device_id: 0, usb_id: '20b1:30ab' };
+    const shown = (services, extra = {}) => section({
+        audio_stack: { selected_output: abacus, outputs: [], services, library_sources: [], ...extra },
+    }, 'AUDIO STACK');
+
+    it('says the chosen DAC is not detected', () => {
+        const text = shown([{ service_id: 'mpd', configured: true, output: abacus, pinned_device: null }]);
+        expect(text).toMatch(/Selected output\s+Abacus \(device 0\) · ⚠ NOT DETECTED now/);
+        expect(text).toMatch(/mpd\s+AG-managed · Abacus \(device 0\), not detected now/);
+    });
+
+    it('says nothing of the kind when it is there, or when the core does not tell', () => {
+        for (const service of [{ pinned_device: 'hw:CARD=Abacus,DEV=0' }, {}]) {
+            const text = shown([{ service_id: 'mpd', configured: true, output: abacus, ...service }]);
+            expect(text.toLowerCase()).not.toContain('not detected');
+        }
+    });
+
+    it('reads the service the selection comes from: AirPlay\'s when MPD has none', () => {
+        const text = shown([
+            { service_id: 'mpd', configured: true, output: null, pinned_device: null },
+            { service_id: 'hqplayerd', configured: true, output: { card_name: 'Other', device_id: 0 }, pinned_device: 'hw:CARD=Other,DEV=0' },
+            { service_id: 'airplay', configured: true, output: abacus, pinned_device: null },
+        ]);
+        expect(text).toContain('⚠ NOT DETECTED now');
+        expect(text).toMatch(/mpd\s+AG-managed · not pinned/);
+    });
+
+    it('says a source of music is not mounted', () => {
+        const text = shown([], { library_sources: [
+            { kind: 'partition', path: '/dev/sdb1', label: 'MUSIC', mounted: false },
+            { kind: 'mount', path: '/mnt/nas', label: 'nas', mounted: true },
+        ] });
+        expect(text).toContain('partition /dev/sdb1 MUSIC (not mounted)');
+        expect(text).toMatch(/mount \/mnt\/nas nas(\n|$)/);
+    });
+
+    it('does not present as running what a stopped service would run with', () => {
+        const configured = { nice: '0', cpu_sched: 'rr', cpu_sched_priority: '35', drop_ins: [] };
+        const units = [
+            { unit: 'upmpdcli.service', load_state: 'loaded', active: 'inactive', configured },
+            { unit: 'mpd.service', load_state: 'loaded', active: 'active', configured },
+        ];
+        const text = section({ report_version: 2, audio_tuning: { units } }, 'AUDIO TUNING');
+        expect(text).toMatch(/upmpdcli\s+inactive — would run with rr prio 35/);
+        expect(text).toMatch(/mpd\s+rr prio 35/);
+    });
+});
+
+describe('formatSupportReport — where the music goes, and what answers on the network', () => {
+    const shown = peers => section({ report_version: 2, av_peers: { hqplayer: {}, roon: {}, ...peers } }, 'AV NETWORK');
+
+    it('names the output the library plays on', () => {
+        expect(shown({ output: { kind: 'box' } })).toMatch(/Library plays on\s+this box/);
+        expect(shown({ output: { kind: 'hqplayer', name: 'HQPlayer Desktop' } })).toMatch(/Library plays on\s+HQPlayer Desktop/);
+        expect(shown({ output: { kind: 'speaker', name: 'Kitchen', protocol: 'cast', connected: true } }))
+            .toMatch(/Library plays on\s+Kitchen \(cast speaker\) · connected/);
+        expect(shown({ output: { kind: 'speaker', name: 'Kitchen', protocol: 'airplay', connected: false } }))
+            .toContain('Kitchen (airplay speaker) · ⚠ NOT CONNECTED');
+        expect(shown({ output_error: 'RuntimeError: x' })).toMatch(/Library plays on\s+could not be read — RuntimeError: x/);
+        expect(shown({})).not.toContain('Library plays on');
+    });
+
+    it('lists the Cast and AirPlay speakers with their model', () => {
+        const text = shown({
+            cast_speakers: [{ name: 'Kitchen', model: 'Nest Mini', host: '192.0.2.9' }],
+            airplay_speakers: [{ name: 'Bedroom', model: '', host: '192.0.2.10' }],
+        });
+        expect(text).toMatch(/Cast speaker\s+Kitchen \(Nest Mini\) @ 192\.0\.2\.9/);
+        expect(text).toMatch(/AirPlay speaker\s+Bedroom @ 192\.0\.2\.10/);
+    });
+
+    it('tells none found, not searched and could not search apart', () => {
+        const text = shown({ cast_speakers: [], airplay_speakers_error: 'RuntimeError: avahi' });
+        expect(text).toMatch(/Cast speakers\s+none found on this network segment/);
+        expect(text).toMatch(/AirPlay speakers\s+could not scan — RuntimeError: avahi/);
+        expect(text).not.toContain('UPnP');  // this report never searched for them
+    });
+
+    it('gives Roon the state its card shows', () => {
+        const roon = fields => shown({ roon: fields });
+        // Found by itself: no address set by hand, and it read "not configured".
+        const found = roon({ configured_host: null, in_use: true, state: 'connected', zones: 2, found_on_network: null });
+        expect(found).toMatch(/Roon Core\s+paired · no address set by hand · connected \(2 zone\(s\)\)/);
+        expect(found).not.toMatch(/Roon Core\s+not configured/);
+        expect(roon({ configured_host: '127.0.0.1', in_use: false, state: 'waiting_authorization', zones: 0 }))
+            .toContain('never paired · waiting for the extension to be enabled in Roon');
+        expect(roon({ configured_host: '192.0.2.4', in_use: true, state: 'core_not_found', probe: { reachable: false, port: 9330, error: 'TimeoutError' } }))
+            .toContain('192.0.2.4:9330 UNREACHABLE (TimeoutError) · no Roon Core answers');
+        expect(roon({ configured_host: null, in_use: true, state: 'brand_new' })).toContain('· brand_new');
+        expect(roon({ configured_host: null, in_use: true })).toMatch(/Roon Core\s+paired · no address set by hand(\n|$)/);
+    });
+
+    it('names the machine, its processor and its memory', () => {
+        const report = {
+            box: { ag_version: '1.1.0', machine: 'Raspberry Pi 4 Model B Rev 1.5' },
+            system: { cpu: { model: 'Cortex-A72', physical_cores: 4, logical_cores: 4 }, memory: { percent: 42, total_gb: 3.71 } },
+        };
+        expect(section(report, 'BOX')).toMatch(/Machine\s+Raspberry Pi 4 Model B Rev 1\.5/);
+        const system = section(report, 'SYSTEM');
+        expect(system).toMatch(/CPU\s+Cortex-A72 · 4 cores, 4 threads/);
+        expect(system).toMatch(/Memory\s+42% used of 3\.71 GB/);
+    });
+
+    it('says "no carrier" only when the box was asked and has none', () => {
+        const link = fields => section({ report_version: 2, network: { links: [{ name: 'br0', type: 'wired', mtu: 1500, up: true, ...fields }] } }, 'NETWORK');
+        expect(link({ carrier: false })).toContain('wired · no carrier');
+        expect(link({ carrier: true })).toContain('wired · speed not given');
+        expect(link({})).toContain('wired · speed not given');
+    });
+
+    it('names the account that has no subscription, and lists it as nothing else', () => {
+        const text = section({ streaming: { qobuz: true, tidal: true, highresaudio: false, no_subscription: ['tidal'] } }, 'STREAMING ACCOUNTS');
+        expect(text).toMatch(/tidal\s+signed in · ⚠ NO SUBSCRIPTION on this account/);
+        expect(text).toMatch(/qobuz\s+signed in\n/);
+        expect(text).toMatch(/highresaudio\s+not signed in(\n|$)/);
+        expect(text).not.toContain('no_subscription');
     });
 });

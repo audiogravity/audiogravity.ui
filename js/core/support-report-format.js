@@ -34,6 +34,19 @@ const LOAD_STATE_TEXT = {
 };
 
 /**
+ * Where the Roon setup stands, by the state its own card shows
+ * (`core/roon_client.py`, `ROON_STATE_*`). A state not listed here is printed raw.
+ */
+const ROON_STATE_TEXT = {
+    connected: 'connected',
+    waiting_authorization: 'waiting for the extension to be enabled in Roon → Settings → Extensions',
+    core_not_found: 'no Roon Core answers',
+    no_endpoint: 'neither Roon Bridge nor Roon Server runs on this box',
+    checking: 'an attempt to connect is under way',
+    unknown: 'no connection tried yet',
+};
+
+/**
  * Why the box cannot install a package, in the words the software card uses.
  *
  * Read from `availability` when the core sends it. `supported_here` alone says "not
@@ -125,6 +138,63 @@ function humanSize(bytes) {
 }
 
 /**
+ * What a folder of the music library is, and whether the disk it should come from is there.
+ *
+ * A share that did not mount leaves an empty folder that exists and can be read: said
+ * alone, those two words describe a library in good order.
+ * @param {Object} root - One entry of the report's `library.roots_detail`.
+ * @returns {string} The value of its line.
+ */
+function libraryRootText(root) {
+    const missing = root.not_mounted;
+    const share = missing ? `${missing.source} should be on ${missing.path} (${missing.state})` : '';
+    const served = root.mount && root.exists !== false ? `on ${root.mount.source} (${root.mount.fstype})` : '';
+    // The share first: where it is not mounted, what is served from there is the box's own
+    // disk, and naming that one would accuse it.
+    const from = share || served ? ` · ${share || served}` : '';
+    if (root.no_answer) {
+        return `⚠ NO ANSWER after ${root.no_answer} — its disk or its server is gone${from}`;
+    }
+    if (root.error) return `⚠ could not be read — ${root.error}${from}`;
+    const access = `exists: ${root.exists ? 'yes' : 'no'} · readable: ${root.readable ? 'yes' : 'no'}${root.empty ? ' · ⚠ EMPTY' : ''}`;
+    return missing ? `⚠ NOT MOUNTED — ${share} · ${access}` : access + from;
+}
+
+/**
+ * The lines of one search of the network: each peer found, none, or why it failed.
+ * @param {Object} peers - The report's `av_peers` section.
+ * @param {string} key - What was searched (`cast_speakers`).
+ * @param {string} title - Label of the line when there is nothing to list.
+ * @param {string} label - Label of each peer's line.
+ * @returns {string[]} The lines; none when this core does not make that search.
+ */
+function foundOnNetwork(peers, key, title, label) {
+    const error = peers[`${key}_error`];
+    if (error) return [line(title, `could not scan — ${error}`)];
+    if (peers[key] === undefined) return [];
+    // Multicast does not cross subnets: a peer on another segment is invisible here
+    // without being wrong.
+    if (!peers[key].length) return [line(title, 'none found on this network segment')];
+    return peers[key].map(peer => line(label,
+        `${peer.name}${peer.model ? ` (${peer.model})` : ''} @ ${peer.host}${peer.is_local ? ' (this box)' : ''}`));
+}
+
+/**
+ * The messages of one part of the journal, and what of it is not there.
+ * @param {string[]} messages - The lines the core kept.
+ * @param {number} [leftOut] - How many distinct messages did not fit.
+ * @param {string} [readSince] - Since when it was read, when all of it was too much.
+ * @returns {string[]} The lines, not indented.
+ */
+function journalLines(messages, leftOut, readSince) {
+    return [
+        ...(readSince ? [`⚠ too many messages to read them all — only those since ${readSince} were`] : []),
+        ...messages,
+        ...(leftOut ? [`… ${leftOut} more message(s), older or alike, left out`] : []),
+    ];
+}
+
+/**
  * Render the whole support report as plain text.
  *
  * @param {object} report - The payload returned by `GET /sysinfo/support-report`.
@@ -146,6 +216,7 @@ export function formatSupportReport(report) {
         out.push(boxError);
     } else {
         out.push(line('Version', box.ag_version));
+        if (box.machine) out.push(line('Machine', box.machine));
         out.push(line('Architecture', box.architecture));
         out.push(line('Hostname', box.hostname));
         out.push(line('System', box.os));
@@ -197,8 +268,13 @@ export function formatSupportReport(report) {
             .filter(v => typeof v === 'number')
             .map(v => v.toFixed(2))
             .join(' / ')));
+        const cpu = system.cpu || {};
+        if (cpu.model) {
+            out.push(line('CPU', `${cpu.model}${cpu.logical_cores ? ` · ${cpu.physical_cores ?? '?'} cores, ${cpu.logical_cores} threads` : ''}`));
+        }
         const memory = system.memory || {};
-        out.push(line('Memory', memory.percent !== undefined ? `${memory.percent}% used` : '—'));
+        out.push(line('Memory', memory.percent !== undefined
+            ? `${memory.percent}% used${memory.total_gb ? ` of ${memory.total_gb} GB` : ''}` : '—'));
         const temperature = system.temperature || {};
         if (temperature.cpu_temp !== undefined && temperature.cpu_temp !== null) {
             out.push(line('CPU temp', `${temperature.cpu_temp} °C`));
@@ -237,9 +313,10 @@ export function formatSupportReport(report) {
         for (const link of network.links || []) {
             let detail;
             if (link.type === 'wired') {
+                // No speed is not no cable: a bridge or a VPN has a carrier and no speed.
                 detail = link.speed_mbps
                     ? `wired · ${link.speed_mbps} Mb/s ${link.duplex || ''} duplex`.trim()
-                    : `wired · no carrier`;
+                    : `wired · ${link.carrier === false ? 'no carrier' : 'speed not given'}`;
             } else {
                 detail = link.bitrate
                     ? `wifi · ${link.bitrate}${link.signal_dbm !== undefined ? ` · ${link.signal_dbm} dBm` : ''}${link.ssid ? ` · ssid ${link.ssid}` : ''}`
@@ -490,7 +567,9 @@ export function formatSupportReport(report) {
     } else {
         for (const pkg of packages) {
             const version = pkg.installed_version ? ` ${pkg.installed_version}` : '';
-            out.push(line(pkg.label || pkg.id, `${pkg.status}${version}${availabilityNote(pkg)}`));
+            const restart = pkg.restart_needed
+                ? ' · ⚠ restart needed: the service still runs the version before' : '';
+            out.push(line(pkg.label || pkg.id, `${pkg.status}${version}${availabilityNote(pkg)}${restart}`));
         }
     }
 
@@ -502,16 +581,29 @@ export function formatSupportReport(report) {
         out.push(servicesError);
     } else {
         for (const svc of services.managed || []) {
-            out.push(line(svc.name, `${svc.state}/${svc.sub_state}   enabled at boot: ${svc.enabled ? 'yes' : 'no'}`));
+            const atBoot = svc.masked
+                ? 'MASKED — systemd is told to ignore this unit'
+                : `enabled at boot: ${svc.enabled ? 'yes' : 'no'}`;
+            out.push(line(svc.name, `${svc.state === 'failed' ? '⚠ ' : ''}${svc.state}/${svc.sub_state}   ${atBoot}`));
+        }
+        // What systemd left unsaid is said: a list with holes must not read as a whole one.
+        if (services.unit_files_error) {
+            out.push(`  ⚠ what is installed could not be read — ${services.unit_files_error}. A stopped service may be missing above.`);
+        }
+        if (services.failed_units_error) {
+            out.push(`  ⚠ the other failed units could not be read — ${services.failed_units_error}`);
         }
         const failed = services.failed_elsewhere || [];
         if (failed.length) {
             out.push('');
             out.push(`  Other failed units on this box (${failed.length}):`);
-            for (const svc of failed) out.push(`    ${svc.name}`);
+            for (const svc of failed) {
+                const what = svc.description && svc.description !== svc.name ? ` — ${svc.description}` : '';
+                out.push(`    ${svc.name}${what}`);
+            }
         }
         out.push('');
-        out.push(`  ${services.total_units ?? '?'} systemd units in total.`);
+        out.push(`  ${services.total_units ?? '?'} services in total.`);
     }
 
     // ── Audio stack ────────────────────────────────────────────────────────────
@@ -521,8 +613,18 @@ export function formatSupportReport(report) {
     if (stackError) {
         out.push(stackError);
     } else {
+        // Chosen is one thing, there is another: the core resolves the choice against the
+        // cards it sees now, and a DAC switched off is the plainest reason for a silence.
+        // Only a null says so — a core that predates the field sends no key at all.
+        const notDetected = svc => Boolean(svc?.output) && svc.pinned_device === null;
         const selected = stack.selected_output;
-        out.push(line('Selected output', selected ? `${selected.card_name} (device ${selected.device_id})` : 'none'));
+        // MPD's choice, else AirPlay's: what the core makes `selected_output` of.
+        const chooser = ['mpd', 'airplay']
+            .map(id => (stack.services || []).find(svc => svc.service_id === id))
+            .find(svc => svc?.output);
+        out.push(line('Selected output', selected
+            ? `${selected.card_name} (device ${selected.device_id})${notDetected(chooser) ? ' · ⚠ NOT DETECTED now — switched off or unplugged?' : ''}`
+            : 'none'));
         for (const output of stack.outputs || []) {
             // `label` and `hw` are what tell two outputs of the same card apart. On a
             // box with an onboard codec, card_name alone prints "PCH" twice and "HDMI"
@@ -537,7 +639,9 @@ export function formatSupportReport(report) {
             out.push(line('  detected', `${what}${where}${usb}`));
         }
         for (const svc of stack.services || []) {
-            const output = svc.output ? `${svc.output.card_name} (device ${svc.output.device_id})` : 'not pinned';
+            const output = svc.output
+                ? `${svc.output.card_name} (device ${svc.output.device_id})${notDetected(svc) ? ', not detected now' : ''}`
+                : 'not pinned';
             // What the service is really told to play on, next to what AG believes.
             // Showing the pin alone cannot reveal the one case worth a support report:
             // the config says one device and the pin says another.
@@ -561,7 +665,8 @@ export function formatSupportReport(report) {
             ));
         }
         for (const source of stack.library_sources || []) {
-            out.push(line('  library source', `${source.kind ?? '?'} ${source.mountpoint ?? source.path ?? ''} ${source.label ?? ''}`.trim()));
+            out.push(line('  library source', `${source.kind ?? '?'} ${source.mountpoint ?? source.path ?? ''} ${source.label ?? ''}`.trim()
+                + (source.mounted === false ? ' (not mounted)' : '')));
         }
     }
 
@@ -655,7 +760,10 @@ export function formatSupportReport(report) {
             const mismatch = liveOk && cfg.cpu_sched && live2.cpu_sched
                 && (cfg.cpu_sched !== live2.cpu_sched || String(cfg.cpu_sched_priority) !== String(live2.cpu_sched_priority))
                 ? ` ⚠ configured ${cfg.cpu_sched} prio ${cfg.cpu_sched_priority}` : '';
-            out.push(line(label, parts.join(' · ') + mismatch));
+            // A stopped service runs with nothing: these are what systemd would give it.
+            const stopped = !liveOk && unit.active && unit.active !== 'active'
+                ? `${unit.active} — would run with ` : '';
+            out.push(line(label, stopped + parts.join(' · ') + mismatch));
             const facts = [];
             if (live2.error) facts.push(`live read failed — ${live2.error}`);
             // Restart=always masks crashes — the counter unmasks them.
@@ -677,28 +785,22 @@ export function formatSupportReport(report) {
     if (peersError) {
         out.push(peersError);
     } else {
-        const renderers = peers.upnp_renderers;
-        if (peers.upnp_renderers_error) {
-            out.push(line('UPnP renderers', `could not scan — ${peers.upnp_renderers_error}`));
-        } else if (!(renderers || []).length) {
-            out.push(line('UPnP renderers', 'none found on this network segment'));
-        } else {
-            for (const renderer of renderers) {
-                out.push(line('renderer', `${renderer.name} @ ${renderer.host}${renderer.is_local ? ' (this box)' : ''}`));
-            }
+        // Where the library's music goes, first: sent to a speaker that is switched off, it
+        // leaves a box in good order everywhere else in this report.
+        const plays = peers.output;
+        if (peers.output_error) {
+            out.push(line('Library plays on', `could not be read — ${peers.output_error}`));
+        } else if (plays) {
+            const speaker = `${plays.name} (${plays.protocol || 'network'} speaker)`
+                + (plays.connected ? ' · connected' : ' · ⚠ NOT CONNECTED');
+            out.push(line('Library plays on', { box: 'this box', hqplayer: plays.name || 'HQPlayer' }[plays.kind] ?? speaker));
         }
-        const servers = peers.upnp_servers;
-        if (peers.upnp_servers_error) {
-            out.push(line('UPnP servers', `could not scan — ${peers.upnp_servers_error}`));
-        } else if (!(servers || []).length) {
-            // Multicast does not cross subnets: a server on another segment is
-            // invisible here without being wrong.
-            out.push(line('UPnP servers', 'none found on this network segment'));
-        } else {
-            for (const server of servers) {
-                out.push(line('server', `${server.name} @ ${server.host}`));
-            }
-        }
+        out.push(
+            ...foundOnNetwork(peers, 'upnp_renderers', 'UPnP renderers', 'renderer'),
+            ...foundOnNetwork(peers, 'cast_speakers', 'Cast speakers', 'Cast speaker'),
+            ...foundOnNetwork(peers, 'airplay_speakers', 'AirPlay speakers', 'AirPlay speaker'),
+            ...foundOnNetwork(peers, 'upnp_servers', 'UPnP servers', 'server'),
+        );
         const hqp = peers.hqplayer || {};
         // What the network holds, whatever the configuration says: "not
         // configured" alone cannot tell a box that chose not to use HQPlayer
@@ -738,20 +840,24 @@ export function formatSupportReport(report) {
             : roonFound === undefined ? ''
                 : roonFound ? ` · announced on network at ${roonFound.host}:${roonFound.port}`
                     : ' · no Core announced on the network';
+        // What its card shows. The pairing and the address set by hand cannot tell a box
+        // whose Core was found by itself: this line said "not configured" where Roon played.
+        const roonState = roon.state === undefined ? ''
+            : ` · ${ROON_STATE_TEXT[roon.state] ?? roon.state}${roon.state === 'connected' ? ` (${roon.zones ?? '?'} zone(s))` : ''}`;
         if (roon.in_use === false) {
             // roon_core_host DEFAULTS to 127.0.0.1, so a host alone never means
             // "configured" — without the pairing token the box does not use
             // Roon, and probing would print a false "configured but down".
-            out.push(line('Roon Core', `not in use on this box${roonNetwork}`));
+            out.push(line('Roon Core', `${roonState ? `never paired${roonState}` : 'not in use on this box'}${roonNetwork}`));
         } else if (!roon.configured_host) {
-            out.push(line('Roon Core', `not configured${roonNetwork}`));
+            out.push(line('Roon Core', `${roon.in_use ? 'paired' : 'pairing unknown'} · no address set by hand${roonState}${roonNetwork}`));
         } else if (roon.probe) {
             const probe = roon.probe;
             out.push(line('Roon Core', probe.reachable
-                ? `${roon.configured_host}:${probe.port} reachable · ${probe.latency_ms} ms${roonNetwork}`
-                : `${roon.configured_host}:${probe.port || ''} UNREACHABLE (${probe.error || '?'})${roonNetwork}`));
+                ? `${roon.configured_host}:${probe.port} reachable · ${probe.latency_ms} ms${roonState}${roonNetwork}`
+                : `${roon.configured_host}:${probe.port || ''} UNREACHABLE (${probe.error || '?'})${roonState}${roonNetwork}`));
         } else {
-            out.push(line('Roon Core', `${roon.configured_host} configured${roonNetwork}`));
+            out.push(line('Roon Core', `${roon.configured_host} configured${roonState}${roonNetwork}`));
         }
     }
 
@@ -765,7 +871,7 @@ export function formatSupportReport(report) {
         out.push('  No local library declared — this box plays streaming sources only.');
     } else {
         for (const root of library.roots_detail || []) {
-            out.push(line(root.path, `exists: ${root.exists ? 'yes' : 'no'} · readable: ${root.readable ? 'yes' : 'no'}`));
+            out.push(line(root.path, libraryRootText(root)));
         }
         // Three ways of having no database, and they are three different diagnostics:
         // an unreadable config means nothing was learned, which is not the same as a
@@ -790,6 +896,9 @@ export function formatSupportReport(report) {
         if (stats.error) {
             out.push(line('MPD stats', `unavailable — ${stats.error}`));
         } else {
+            // -1, or nothing, is MPD without a volume of its own: no figure to give.
+            const volume = Number(stats.volume ?? -1) >= 0 ? ` · volume ${stats.volume}%` : '';
+            if (stats.state) out.push(line('MPD', `${stats.state}${volume}`));
             out.push(line('MPD stats', `${stats.songs ?? '?'} songs · ${stats.albums ?? '?'} albums · ${stats.artists ?? '?'} artists${stats.db_updated ? ` · db updated ${stats.db_updated}` : ''}`));
             // MPD keeps its last error until something clears it, and never dates it.
             // Printed bare it reads as "this just happened", which is how a stale line
@@ -812,13 +921,17 @@ export function formatSupportReport(report) {
         // `_collect_streaming`, drifting in the direction that hides things.
         // A value of null is a THIRD answer — the probe could not be run — and must
         // never render as "not signed in", the shape this section already lied in.
-        const STREAMING_META_KEYS = ['probe_errors', 'error'];
+        const STREAMING_META_KEYS = ['probe_errors', 'error', 'no_subscription'];
         const errors = streaming.probe_errors || {};
+        // Signed in, and the service itself says there is no plan: Qobuz and Tidal play
+        // 30-second extracts, HIGHRESAUDIO nothing.
+        const withoutPlan = streaming.no_subscription || [];
         for (const [name, connected] of Object.entries(streaming)) {
             if (STREAMING_META_KEYS.includes(name)) continue;
             const state = connected === null || connected === undefined
                 ? `unknown — ${errors[name] || 'could not be read'}`
-                : (connected ? 'signed in' : 'not signed in');
+                : (connected ? 'signed in' : 'not signed in')
+                    + (withoutPlan.includes(name) ? ' · ⚠ NO SUBSCRIPTION on this account' : '');
             out.push(line(name, state));
         }
     }
@@ -860,7 +973,10 @@ export function formatSupportReport(report) {
 
     // ── Journal ────────────────────────────────────────────────────────────────
     const journal = report.journal || {};
-    out.push(heading(`Recent errors (journal, ${journal.window || '7 days'})`));
+    // Before `warning`, the core asked for systemd's own errors alone: what the programs
+    // print themselves, AG's core included, was not in the section — nor in its title.
+    const readsPrograms = journal.priority === 'warning';
+    out.push(heading(`Recent errors${readsPrograms ? ' and warnings' : ''} (journal, ${journal.window || '7 days'})`));
     const journalError = report.journal === undefined ? sectionError(report, 'journal') : null;
     if (journalError) {
         out.push(journalError);
@@ -873,30 +989,37 @@ export function formatSupportReport(report) {
             for (const boot of boots.recent || []) out.push(`    ${boot}`);
             out.push('');
         }
-        // journal.error is the UNIT query failing; kernel warnings and boot
-        // history are collected independently and must still be shown.
-        if (journal.error) {
-            out.push(`  ⚠ unit errors could not be read — ${journal.error}`);
-        } else if (!(journal.lines || []).length) {
-            // A real answer, not an absence: these units logged no error in the window.
-            out.push('  none — the AG-managed units logged no error in this window.');
-        } else {
-            for (const journalLine of journal.lines) out.push(`  ${journalLine}`);
+        // "Nothing in 7 days" is no answer from a journal that starts this morning: DietPi
+        // and Raspberry Pi OS keep theirs in memory.
+        if (journal.kept_since) {
+            out.push(`  This journal starts at ${journal.kept_since} — nothing is known of what came before.`);
         }
+        // journal.error is the UNIT query failing; kernel warnings and boot
+        // history are collected independently and must still be shown. Asked in two
+        // times, it can have failed for one and brought the lines of the other.
+        const messages = journal.lines || [];
+        if (journal.error) {
+            out.push(`  ⚠ unit errors could not ${messages.length ? 'all ' : ''}be read — ${journal.error}`);
+        } else if (!messages.length) {
+            // A real answer, not an absence — of what this core reads.
+            out.push(readsPrograms
+                ? '  none — no error nor warning, from the AG-managed units or the programs they run.'
+                : '  none — systemd logged no error of the AG-managed units (what the programs print themselves is not read by this core).');
+        }
+        for (const shown of journalLines(messages, journal.left_out, journal.read_since)) out.push(`  ${shown}`);
         if (journal.boots_error) out.push(`  ⚠ boot history could not be read — ${journal.boots_error}`);
         // The kernel is where a DAC dropping off the bus, a dying SD card or an
         // undervolted supply speak — none of it belongs to any unit.
+        const kernel = journal.kernel || [];
         if (journal.kernel_error) {
             out.push('');
-            out.push(`  ⚠ kernel journal could not be read — ${journal.kernel_error}`);
-        } else if (journal.kernel !== undefined) {
+            out.push(`  ⚠ kernel journal could not ${kernel.length ? 'all ' : ''}be read — ${journal.kernel_error}`);
+        }
+        if (kernel.length || (journal.kernel !== undefined && !journal.kernel_error)) {
             out.push('');
             out.push('  kernel (usb / storage / power / thermal):');
-            if (!(journal.kernel || []).length) {
-                out.push('    none — no hardware-related kernel warning in this window.');
-            } else {
-                for (const kernelLine of journal.kernel) out.push(`    ${kernelLine}`);
-            }
+            if (!kernel.length) out.push('    none — no hardware-related kernel warning in this window.');
+            for (const shown of journalLines(kernel, journal.kernel_left_out, journal.kernel_read_since)) out.push(`    ${shown}`);
         }
     }
 
