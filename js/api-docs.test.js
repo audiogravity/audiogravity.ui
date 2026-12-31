@@ -23,8 +23,8 @@ const { apiDocsUrl, docsUrlFrom, resetApiDocsUrl, openApiDocs } = await import('
 const root = docs => ({
     app: 'Audiogravity API',
     version: '0.9.49-dev',
-    endpoints: docs ? { sse: '/sse/{channel}', status: '/status', docs: '/docs' }
-        : { sse: '/sse/{channel}', status: '/status' },
+    endpoints: docs ? { sse: '/sse/dashboard', status: '/status', docs: '/docs' }
+        : { sse: '/sse/dashboard', status: '/status' },
 });
 
 describe('apiDocsUrl', () => {
