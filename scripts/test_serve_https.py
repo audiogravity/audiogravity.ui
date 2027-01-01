@@ -21,8 +21,10 @@ import base64
 import http.client
 import http.server
 import importlib.util
+import json
 import logging
 import os
+import re
 import shutil
 import socket
 import ssl
@@ -84,18 +86,26 @@ class _FakeSSEBackend(http.server.BaseHTTPRequestHandler):
             except (BrokenPipeError, ConnectionResetError):
                 pass
         else:
-            self._send_empty_json()
+            self._send_json(b"{}")
 
-    def do_POST(self):
-        self.rfile.read(int(self.headers.get("Content-Length", 0)))
-        self._send_empty_json()
+    def _answer_with_what_came(self):
+        """Send back the method, path, body and session received by the backend."""
+        body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        self._send_json(json.dumps({
+            "method": self.command,
+            "path": self.path,
+            "body": body.decode(),
+            "authorization": self.headers.get("Authorization"),
+        }).encode())
 
-    def _send_empty_json(self):
+    do_POST = do_PUT = do_DELETE = do_PATCH = _answer_with_what_came
+
+    def _send_json(self, body):
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", "2")
+        self.send_header("Content-Length", str(len(body)))
         self.end_headers()
-        self.wfile.write(b"{}")
+        self.wfile.write(body)
 
 
 @pytest.fixture
@@ -202,6 +212,61 @@ def test_non_sse_response_is_proxied(proxy_port):
         assert resp.read() == b"{}"
     finally:
         conn.close()
+
+
+# The methods of a request that changes something, as the core's routes declare them.
+_CHANGING_METHODS = ("POST", "PUT", "DELETE", "PATCH")
+
+
+@pytest.mark.parametrize("method", _CHANGING_METHODS)
+def test_a_changing_request_reaches_the_backend_whole(proxy_port, method):
+    """Method, path, body and session arrive as the app sent them.
+
+    A method without a handler is answered 501 by http.server itself, and on a box
+    only: in development Vite passes every one on.
+    """
+    conn = http.client.HTTPConnection("127.0.0.1", proxy_port, timeout=5)
+    try:
+        conn.request(method, "/api/auth/users/ada?x=1", body=b'{"enabled": true}',
+                     headers={"Authorization": "Bearer test-session"})
+        resp = conn.getresponse()
+        assert resp.status == 200
+        assert json.loads(resp.read()) == {
+            "method": method,
+            "path": "/auth/users/ada?x=1",
+            "body": '{"enabled": true}',
+            "authorization": "Bearer test-session",
+        }
+    finally:
+        conn.close()
+
+
+@pytest.mark.parametrize("method", _CHANGING_METHODS)
+def test_a_changing_request_elsewhere_gets_an_answer(proxy_port, method):
+    """Only files outside /api/: refused in so many words, never a dropped line."""
+    conn = http.client.HTTPConnection("127.0.0.1", proxy_port, timeout=5)
+    try:
+        conn.request(method, "/index.html", body=b"x")
+        assert conn.getresponse().status == 501
+    finally:
+        conn.close()
+
+
+def test_the_app_uses_no_method_this_server_would_refuse():
+    """Every method written in the interface's code has a handler here.
+
+    The one check that sees a new kind of request coming: nothing in development
+    does, since this server only runs on a box.
+    """
+    sources = [path for path in (_SERVE_PATH.parent.parent / "js").rglob("*.js")
+               if not path.name.endswith((".test.js", ".stories.js"))]
+    used = {method for path in sources
+            for method in re.findall(r"""\bmethod:\s*['"`]([A-Z]+)['"`]""",
+                                     path.read_text(encoding="utf-8"))}
+    # Were requests written some other way one day, this would go silently blind.
+    assert {"GET", *_CHANGING_METHODS} <= used
+    assert not [method for method in sorted(used)
+                if not hasattr(serve_https.AudiogravityHandler, f"do_{method}")]
 
 
 def _handle_ws_conn(conn):
