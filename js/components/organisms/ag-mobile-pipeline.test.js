@@ -22,7 +22,7 @@ vi.mock('lit', () => ({
     nothing: null,
 }));
 vi.mock('../../api.js', () => ({ apiGet: vi.fn(), apiPost: vi.fn() }));
-vi.mock('../../ui-helpers.js', () => ({ showToast: vi.fn() }));
+vi.mock('../../ui-helpers.js', () => ({ showToast: vi.fn(), showConfirm: vi.fn() }));
 // The page's newest pipeline (pipeline-state.js) holds what earlier tests sent: each
 // reading here asks apiGet, and is counted as the request it makes. The ordering is real.
 vi.mock('../../core/pipeline-state.js', async (importOriginal) => {
@@ -52,7 +52,7 @@ vi.mock('../../library-store.js', () => ({
 }));
 
 import { apiGet, apiPost } from '../../api.js';
-import { showToast } from '../../ui-helpers.js';
+import { showToast, showConfirm } from '../../ui-helpers.js';
 import { currentPipeline } from '../../core/pipeline-state.js';
 import { flat } from '../../test-utils.js';
 import { subscribePlayerState } from '../../library-store.js';
@@ -463,6 +463,64 @@ describe('a card names where the audio comes from, not just what carries it', ()
     });
 });
 
+/** The pipeline names no track for HQPlayer: its card says what the mini player shows. */
+describe("HQPlayer's card names its track, which only the player knows", () => {
+    /** The nodes of a box that plays through this service, as the core sends them. */
+    const playing = (id, name, format) => ({ nodes: [
+        { type: 'device', device_type: 'streamer', status: 'active', metadata: {},
+          internal_services: [{ id, label: name, status: 'active' }] },
+        { type: 'service', id: `src_${id}`, name, status: 'active',
+          metadata: { service_id: id, volume: null, source_format: format } },
+    ] });
+    const OWN = playing('hqplayerd', 'HQPlayer Embedded', '32bit | 192kHz');
+    const NAA = playing('networkaudiod', 'HQPlayer NAA', '32bit | 192kHz');
+    const TRACK = { source_id: 'src_hqplayer', playing: true, protocol: 'hqplayer', origin: 'library',
+        title: 'So What', artist: 'Miles Davis', album: 'Kind of Blue', playback_status: 'Playing',
+        source_format: 'PCM | 192kHz', volume: 80 };
+
+    /** The list of this pipeline, the player saying what HQPlayer plays. */
+    function list(pipeline, source = TRACK) {
+        const el = makeEl();
+        el.connectedCallback();
+        el._pipeline = pipeline;
+        el._onPlayerState({ sources: [source] });
+        return el;
+    }
+
+    const card = (el) => flat(el._renderNowPlayingCards()).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+
+    it.each([['the box\'s own', OWN], ['one that streams to its NAA', NAA]])(
+        'the track, where it comes from, and the line the player shows: %s', (_, pipeline) => {
+            const el = list(pipeline);
+            expect(el._getActiveStreams()).toMatchObject([{ title: 'So What', artist: 'Miles Davis',
+                album: 'Kind of Blue', origin: 'library', state: 'playing', volume: 80,
+                format: 'PCM | 192kHz' }]);
+            expect(el._showOrigin(el._getActiveStreams()[0])).toBe(true);
+            expect(card(el)).toContain('So What Miles Davis Kind of Blue ▶ PLAYING PCM 192kHz VOL 80%');
+            expect(card(el)).not.toContain('Stream active');
+        });
+
+    it('follows the track, the pause and the volume', () => {
+        const el = list(OWN);
+        el._onPlayerState({ sources: [{ ...TRACK, title: 'Blue in Green', playback_status: 'Paused', volume: 40 }] });
+        expect(card(el)).toContain('Blue in Green Miles Davis Kind of Blue ⏸ PAUSED PCM 192kHz VOL 40%');
+    });
+
+    it('driven from its own remote, it tells no title: its format and its volume are said', () => {
+        const el = list(OWN, { ...TRACK, origin: 'external', title: null, artist: null, album: null });
+        expect(card(el)).toContain('Stream active ▶ PLAYING PCM 192kHz VOL 80%');
+        expect(el._showOrigin(el._getActiveStreams()[0])).toBe(false);   // "HQPlayer" twice
+    });
+
+    it('a service the pipeline names a track of keeps that one', () => {
+        const mpd = playing('mpd', 'MPD', 'FLAC | 16bit | 44.1kHz');
+        mpd.nodes[0].metadata.service_now_playing = { mpd: { title: 'Nawwâr', state: 'playing' } };
+        const el = list(mpd, { ...TRACK, source_id: 'src_mpd', protocol: 'mpd', title: 'The one before' });
+        expect(el._getActiveStreams()).toMatchObject([
+            { title: 'Nawwâr', artist: undefined, format: 'FLAC | 16bit | 44.1kHz', origin: 'library' }]);
+    });
+});
+
 describe('reading the player stream costs the box nothing', () => {
     it('joins the stream the mini player already holds open, without a request', () => {
         const el = makeEl();
@@ -481,10 +539,24 @@ describe('reading the player stream costs the box nothing', () => {
         const sources = [{ source_id: 'src_mpd', playing: true, origin: 'qobuz', protocol: 'mpd' }];
 
         el._onPlayerState({ sources });
-        const first = el._origins;
+        const first = el._sources;
         el._onPlayerState({ sources: [{ ...sources[0], elapsed: 42 }] });
 
-        expect(el._origins).toBe(first);       // same object — no state change
+        expect(el._sources).toBe(first);       // same object — no state change
+    });
+
+    it('ignores the bitrate of a radio, which moves at every read', () => {
+        const el = makeEl();
+        el.connectedCallback();
+        const radio = (kbps) => ({ sources: [{ source_id: 'src_mpd', playing: true, origin: 'radio',
+            protocol: 'mpd', title: 'Nawwâr', source_format: `AAC | ${kbps}kbps | 48kHz` }] });
+
+        el._onPlayerState(radio(193));
+        const first = el._sources;
+        el._onPlayerState(radio(201));
+
+        expect(el._sources).toBe(first);
+        expect(first.src_mpd.track.format).toBe('AAC | 48kHz');
     });
 
     it('does take the change when the track moves to another provider', () => {
@@ -492,11 +564,11 @@ describe('reading the player stream costs the box nothing', () => {
         el.connectedCallback();
 
         el._onPlayerState({ sources: [{ source_id: 'src_mpd', playing: true, origin: 'qobuz', protocol: 'mpd' }] });
-        const first = el._origins;
+        const first = el._sources;
         el._onPlayerState({ sources: [{ source_id: 'src_mpd', playing: true, origin: 'radio', origin_name: 'FIP', protocol: 'mpd' }] });
 
-        expect(el._origins).not.toBe(first);
-        expect(el._origins.src_mpd).toEqual({ origin: 'radio', name: 'FIP' });
+        expect(el._sources).not.toBe(first);
+        expect(el._sources.src_mpd).toMatchObject({ origin: 'radio', name: 'FIP' });
     });
 
     it('lets go of the stream when the tab is left', () => {
@@ -521,6 +593,110 @@ describe('a service moved to another output', () => {
         expect(callsTo(STEERING)).toBe(1);
         expect(showToast.mock.calls).toEqual([
             ['warning', 'Only 100 tracks moved', '40 more did not follow.']]);
+        expect(showConfirm).not.toHaveBeenCalled();
+    });
+
+    // Moved, the AirPlay receiver restarts: a tap here asks first, as in the Outputs tab.
+    describe('AirPlay, asked first', () => {
+        const AIRPLAY = { id: 'src_shairport-sync', color: 'airplay' };
+        const list = () => {
+            const el = makeEl();
+            el._steering = { steerability: { airplay: true } };
+            return el;
+        };
+
+        it('says nothing to the core until the answer, then moves it once', async () => {
+            let answer;
+            showConfirm.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+            apiPost.mockResolvedValue({ success: true });
+            const el = list();
+            const done = el._switchStreamOutput(AIRPLAY, 'analog');
+            // A second tap before the dialog covers the page asks nothing more.
+            await el._switchStreamOutput(AIRPLAY, 'hdmi');
+            expect(showConfirm).toHaveBeenCalledTimes(1);
+            expect(apiPost).not.toHaveBeenCalled();
+
+            answer(true);
+            await done;
+            expect(apiPost.mock.calls).toEqual([
+                ['/steering/switch-output', { service: 'airplay', output: 'analog' }]]);
+            expect(callsTo(STEERING)).toBe(1);
+        });
+
+        it('declined: nothing is sent, and the outputs can be tapped again', async () => {
+            showConfirm.mockResolvedValue(false);
+            const el = list();
+            await el._switchStreamOutput(AIRPLAY, 'analog');
+            expect(apiPost).not.toHaveBeenCalled();
+            expect(callsTo(STEERING)).toBe(0);
+            expect(el._switching).toBe(false);
+        });
+
+        it('and the box\'s own HQPlayer, which restarts too, in its own words', async () => {
+            showConfirm.mockResolvedValue(false);
+            const el = makeEl();
+            el._steering = { steerability: { hqplayerd: true } };
+            await el._switchStreamOutput({ id: 'src_hqplayerd', color: 'default' }, 'analog');
+            expect(showConfirm.mock.calls.map(([title]) => title)).toEqual(['Switch HQPlayer output?']);
+            expect(apiPost).not.toHaveBeenCalled();
+        });
+    });
+
+    // Sent there again, AirPlay or HQPlayer would restart all the same, and the music be cut
+    // for nothing. The Outputs tab ignores that tap too.
+    describe('onto the output it is on already', () => {
+        const OUTPUTS = [
+            { id: 'usb', label: 'USB', system_device_id: 'hw:CARD=DAC,DEV=0', active: true },
+            { id: 'toslink', label: 'Optical', system_device_id: 'hw:CARD=PCH,DEV=1', active: false }];
+        const STREAMS = { airplay: { id: 'src_shairport-sync', color: 'airplay' },
+            hqplayerd: { id: 'src_hqplayerd', color: 'default' }, mpd: { id: 'src_mpd', color: 'mpd' } };
+
+        /** Tap an output's pill under a service's card, the core saying where it is set. */
+        const tap = async (service, output, devices) => {
+            const el = makeEl();
+            el._steering = { steerability: { [service]: true }, available_outputs: OUTPUTS,
+                current_devices: devices };
+            const pills = el._renderStreamOutputPills(STREAMS[service]).values.find(Array.isArray);
+            await pills[OUTPUTS.findIndex(({ id }) => id === output)].values
+                .find((value) => typeof value === 'function')();
+        };
+
+        beforeEach(() => {
+            showConfirm.mockResolvedValue(true);
+            apiPost.mockResolvedValue({ success: true });
+        });
+
+        it.each(['airplay', 'hqplayerd'])('the tap is ignored: %s', async (service) => {
+            await tap(service, 'usb', { [service]: 'hw:CARD=DAC,DEV=0' });
+            expect(showConfirm).not.toHaveBeenCalled();
+            expect(apiPost).not.toHaveBeenCalled();
+
+            await tap(service, 'toslink', { [service]: 'hw:CARD=DAC,DEV=0' });
+            expect(showConfirm).toHaveBeenCalledOnce();
+            expect(apiPost).toHaveBeenCalledOnce();
+        });
+
+        it('one marked while the service\'s own is not known is taken: it may be elsewhere', async () => {
+            await tap('airplay', 'usb', {});
+            expect(apiPost).toHaveBeenCalledOnce();
+        });
+
+        it('MPD\'s is sent as before: it moves without a cut', async () => {
+            await tap('mpd', 'usb', { mpd: 'hw:CARD=DAC,DEV=0' });
+            expect(apiPost).toHaveBeenCalledOnce();
+        });
+    });
+
+    // As in the Outputs tab: without the reason, the tap would seem lost.
+    it('refused by the box: the reason is told, and the outputs are read again', async () => {
+        apiPost.mockRejectedValue(new Error('ALSA device not detected by system'));
+        const el = makeEl();
+        el._steering = { steerability: { mpd: true } };
+        await el._switchStreamOutput({ id: 'src_mpd', color: 'mpd' }, 'toslink');
+        expect(showToast.mock.calls).toEqual([
+            ['error', 'Output switch failed', 'ALSA device not detected by system']]);
+        expect(callsTo(STEERING)).toBe(1);
+        expect(el._switching).toBe(false);
     });
 });
 

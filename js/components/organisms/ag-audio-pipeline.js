@@ -6,6 +6,9 @@ import pressCss from '../../../css/components/press.css?inline';
 import compactBoxCss from '../../../css/components/compact-box.css?inline';
 import { apiPost } from '../../api.js';
 import { tellTracksLeftBehind } from '../../library-api.js';
+import {
+    confirmOutputSwitch, mayBePlaying, restartsToMove, tellSwitchFailed,
+} from '../../output-switch.js';
 import { currentPipeline, isNewerPipeline, readPipelineAgain } from '../../core/pipeline-state.js';
 import { latestThrottle } from '../../core/latest-throttle.js';
 import { iconMusicNote, iconCrosshair, iconZoomIn, iconZoomOut } from '../../ag-icons.js';
@@ -559,7 +562,7 @@ export class AgAudioPipeline extends LitElement {
             opacity: 0.3;
         }
 
-        /* Steering popover */
+        /* Steering popover, in the theme's accent */
         .steering-backdrop {
             position: fixed;
             inset: 0;
@@ -571,9 +574,9 @@ export class AgAudioPipeline extends LitElement {
             z-index: 100;
             min-width: 220px;
             background: var(--bg-secondary);
-            border: 1px solid #6366f1;
+            border: 1px solid var(--accent-primary);
             border-radius: var(--radius-md);
-            box-shadow: 0 8px 24px rgba(0,0,0,0.4), 0 0 0 1px rgba(99,102,241,0.2);
+            box-shadow: var(--shadow-lg);
             overflow: hidden;
             font-family: var(--font-family);
         }
@@ -583,11 +586,11 @@ export class AgAudioPipeline extends LitElement {
             align-items: center;
             justify-content: space-between;
             padding: 8px 12px;
-            background: rgba(99,102,241,0.12);
-            border-bottom: 1px solid rgba(99,102,241,0.2);
+            background: var(--accent-primary-alpha);
+            border-bottom: 1px solid var(--border-color);
             font-size: var(--font-size-xs);
             font-weight: 700;
-            color: #a5b4fc;
+            color: var(--accent-primary-text);
             letter-spacing: 0.5px;
             text-transform: uppercase;
         }
@@ -621,8 +624,10 @@ export class AgAudioPipeline extends LitElement {
         }
 
         @media (hover: hover) {
+            /* A veil, not --bg-hover: under its button's tint, that one takes the button's
+               text below 4.5:1 in Slate dark. */
             .steering-service-row:hover {
-                background: rgba(255,255,255,0.04);
+                background: color-mix(in srgb, var(--text-primary) 4%, transparent);
             }
         }
 
@@ -640,10 +645,11 @@ export class AgAudioPipeline extends LitElement {
         }
 
         .steering-svc-btn {
-            background: rgba(99,102,241,0.15);
-            border: 1px solid rgba(99,102,241,0.4);
+            background: var(--accent-primary-alpha);
+            border: 1px solid var(--control-border);
             border-radius: var(--radius-pipeline);
-            color: #a5b4fc;
+            color: var(--accent-primary-text);
+            font-family: var(--font-family);
             font-size: var(--font-size-xxs);
             font-weight: 600;
             padding: 3px 8px;
@@ -653,9 +659,7 @@ export class AgAudioPipeline extends LitElement {
 
         @media (hover: hover) {
             .steering-svc-btn:hover {
-                background: rgba(99,102,241,0.3);
-                border-color: #6366f1;
-                color: #e0e7ff;
+                border-color: var(--accent-primary);
             }
         }
 
@@ -679,15 +683,15 @@ export class AgAudioPipeline extends LitElement {
         }
 
         .steering-result.success {
-            background: rgba(16,185,129,0.12);
-            border: 1px solid rgba(16,185,129,0.3);
-            color: #6ee7b7;
+            background: var(--color-success-bg);
+            border: 1px solid var(--color-success);
+            color: var(--color-success-text);
         }
 
         .steering-result.error {
-            background: rgba(239,68,68,0.12);
-            border: 1px solid rgba(239,68,68,0.3);
-            color: #fca5a5;
+            background: var(--color-error-bg);
+            border: 1px solid var(--color-error);
+            color: var(--color-error-text);
         }
 
         .network-popover {
@@ -1141,22 +1145,46 @@ export class AgAudioPipeline extends LitElement {
         this._steeringPopover = null;
     }
 
-    async _callSteeringSwitch(serviceId, outputId) {
-        this._steeringPopover = { ...this._steeringPopover, loading: serviceId, result: null };
+    /**
+     * Move a service to an output, from the pop-up that offers it and says how it went.
+     *
+     * The pop-up can be closed while the box answers, or opened for another output: it is
+     * then left as the user put it, and a move that was not made is told as the other places
+     * tell it.
+     *
+     * @param {string} serviceId - The service, by its id in the audio chain.
+     * @param {string} outputId - The output's id.
+     * @param {boolean} [alreadyThere] - Whether the service is on that output: one that
+     *   restarts to move would cut its music for nothing, and the pop-up says so instead.
+     *   MPD's move is sent all the same: it takes the music back from a network speaker.
+     * @param {boolean} [playing] - Whether the service may be playing (mayBePlaying): the
+     *   question is for the music a move cuts.
+     * @returns {Promise<void>}
+     */
+    async _callSteeringSwitch(serviceId, outputId, alreadyThere = false, playing = true) {
+        if (alreadyThere && restartsToMove(serviceId)) {
+            this._steeringPopover = { ...this._steeringPopover,
+                result: { success: true, message: 'Already on this output' } };
+            return;
+        }
+        const asked = { ...this._steeringPopover, loading: serviceId, result: null };
+        this._steeringPopover = asked;
+        /** Give the buttons back, with the result; false when that pop-up is gone. */
+        const answer = (result) => {
+            if (this._steeringPopover !== asked) return false;
+            this._steeringPopover = { ...asked, loading: null, result };
+            return true;
+        };
         try {
+            if (playing && !await confirmOutputSwitch(serviceId)) {
+                answer(null);
+                return;
+            }
             tellTracksLeftBehind(
                 await apiPost('/steering/switch-output', { service: serviceId, output: outputId }, false));
-            this._steeringPopover = {
-                ...this._steeringPopover,
-                loading: null,
-                result: { success: true, message: `${serviceId} → ${outputId} OK` }
-            };
+            answer({ success: true, message: `${serviceId} → ${outputId} OK` });
         } catch (err) {
-            this._steeringPopover = {
-                ...this._steeringPopover,
-                loading: null,
-                result: { success: false, message: err.detail || err.message || 'Error' }
-            };
+            if (!answer({ success: false, message: err.detail || err.message || 'Error' })) tellSwitchFailed(err);
         }
     }
 
@@ -1183,7 +1211,7 @@ export class AgAudioPipeline extends LitElement {
                         const isLoading = loading === svc.id;
                         // Green dot = service is configured for THIS specific output port
                         const isOnThisPort = svc.current_output === portId;
-                        const dotFill = isOnThisPort ? (svc.flow_color || '#10b981') : '#4b5563';
+                        const dotFill = isOnThisPort ? (svc.flow_color || 'var(--color-success)') : 'var(--text-tertiary)';
                         return html`
                             <div class="steering-service-row">
                                 <div class="steering-svc-dot" style="background: ${dotFill};"></div>
@@ -1192,7 +1220,8 @@ export class AgAudioPipeline extends LitElement {
                                     ? html`<span class="steering-svc-loading">steering…</span>`
                                     : html`<button class="steering-svc-btn"
                                                 ?disabled=${loading !== null}
-                                                @click=${() => this._callSteeringSwitch(svc.id, portId)}>
+                                                @click=${() => this._callSteeringSwitch(svc.id, portId, isOnThisPort,
+                                                    mayBePlaying(svc.id, svc.status, svc.current_device))}>
                                                 Steer →
                                             </button>`
                                 }

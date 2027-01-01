@@ -213,9 +213,18 @@ export class AgConfigPage extends LitElement {
         }
     }
 
-    /** The pinned output of a service, from the last status load (or null). */
+    /**
+     * The output a service plays on — or would, while it is stopped —, from the last status
+     * load. Not the one last chosen in its guided view, which a change made since from the
+     * library's Outputs tab or the Pipeline leaves behind.
+     *
+     * @param {string} serviceId - The service.
+     * @returns {Object|null} `{ usb_id, card_name, device_id }`; null when none is known.
+     */
     _serviceOutputFor(serviceId) {
-        return this._statusServices.find(s => s.service_id === serviceId)?.output || null;
+        const service = this._statusServices.find(s => s.service_id === serviceId);
+        // An older core tells the one chosen, and not the one in use.
+        return (service?.output_in_use === undefined ? service?.output : service.output_in_use) || null;
     }
 
     /** Whether MPD sends DSD as DoP, from the last status load (null when it cannot say). */
@@ -267,13 +276,18 @@ export class AgConfigPage extends LitElement {
         return !!this._statusServices.find(s => s.service_id === serviceId)?.configured;
     }
 
-    /** A guided apply/reset changed the config — reload the editor data, the status
-     * and the tiles. A tile shows the file's date, its backups and its output, which
-     * the change has just moved: without the list, going back showed the old ones
-     * until the tab was reloaded (seen on HQPlayer Embedded, 2026-09-22). */
-    async _handleGuidedChanged() {
-        if (this.selectedServiceId) {
-            await this._reloadServiceConfig(this.selectedServiceId);
+    /** A service's configuration has changed — a guided apply or reset, a save, a copy put
+     * back: reload the editor data, the status and the tiles. The guided view ticks the
+     * output in use, which the status gives; a tile shows the file's date, its backups and
+     * its output. All are what the change has just moved. */
+    async _handleConfigChanged() {
+        const serviceId = this.selectedServiceId;
+        if (serviceId) {
+            try {
+                await this._reloadServiceConfig(serviceId);
+            } catch (error) {
+                handleError(error, `Failed to load ${serviceId} configuration`);
+            }
         }
         await this._loadServices();
     }
@@ -283,6 +297,8 @@ export class AgConfigPage extends LitElement {
             apiGet(`/audio_app_config/${serviceId}/config?type=structured`),
             apiGet(`/audio_app_config/${serviceId}/config?type=raw`)
         ]);
+        // Left meanwhile, maybe for another service: the editor holds that one's file.
+        if (this.selectedServiceId !== serviceId) return;
         this.schema = jsonConfig.config_schema || jsonConfig.schema;
         this.formData = jsonConfig.data || {};
         this.rawContent = rawConfig.content || '';
@@ -331,40 +347,32 @@ export class AgConfigPage extends LitElement {
     }
 
     async _handleSave(e) {
-        if (!this.selectedServiceId) return;
+        // The editor can be left while the box writes the file and restarts the service.
+        const serviceId = this.selectedServiceId;
+        if (!serviceId) return;
 
         try {
             const restart = e.detail.restart !== false;
             const payload = e.detail.mode === 'raw' ? { content: e.detail.rawContent } : { data: e.detail.data };
-            await apiPost(`/audio_app_config/${this.selectedServiceId}/config?restart=${restart}`, payload);
+            await apiPost(`/audio_app_config/${serviceId}/config?restart=${restart}`, payload);
 
             showToast('success', 'Configuration saved', restart
-                ? `${this.selectedServiceId} restarted with it.`
-                : `${this.selectedServiceId} reads it at its next start.`);
-            addToHistory('config', `Saved ${this.selectedServiceId} configuration`, true);
+                ? `${serviceId} restarted with it.`
+                : `${serviceId} reads it at its next start.`);
+            addToHistory('config', `Saved ${serviceId} configuration`, true);
 
-            // Reload fresh data to ensure we have the latest
-            const [jsonConfig, rawConfig] = await Promise.all([
-                apiGet(`/audio_app_config/${this.selectedServiceId}/config?type=structured`),
-                apiGet(`/audio_app_config/${this.selectedServiceId}/config?type=raw`)
-            ]);
-
-            this.schema = jsonConfig.config_schema || jsonConfig.schema;
-            this.formData = jsonConfig.data || {};
-            this.rawContent = rawConfig.content || '';
-            this.configFormat = rawConfig.format || jsonConfig.format || 'conf';
-
-            await this._loadBackups(this.selectedServiceId);
+            await this._handleConfigChanged();
 
         } catch (error) {
-            addToHistory('config', `Failed to save ${this.selectedServiceId} configuration`, false);
+            addToHistory('config', `Failed to save ${serviceId} configuration`, false);
             showToast('error', 'Save Failed', getUserFriendlyError(error));
         }
     }
 
     async _handleRestore(e) {
         const filename = e.detail?.filename;
-        if (!filename || !this.selectedServiceId) return;
+        const serviceId = this.selectedServiceId;
+        if (!filename || !serviceId) return;
 
         const confirmed = await showConfirm(
             'Restore Backup',
@@ -374,25 +382,14 @@ export class AgConfigPage extends LitElement {
         if (!confirmed) return;
 
         try {
-            await apiPost(`/audio_app_config/${this.selectedServiceId}/backups/${filename}/restore`);
+            await apiPost(`/audio_app_config/${serviceId}/backups/${filename}/restore`);
             showToast('success', 'Backup restored', `The configuration of ${filename} is back in place.`);
-            addToHistory('config', `Restored ${this.selectedServiceId} from ${filename}`, true);
+            addToHistory('config', `Restored ${serviceId} from ${filename}`, true);
 
-            // Reload config
-            const [jsonConfig, rawConfig] = await Promise.all([
-                apiGet(`/audio_app_config/${this.selectedServiceId}/config?type=structured`),
-                apiGet(`/audio_app_config/${this.selectedServiceId}/config?type=raw`)
-            ]);
-
-            this.schema = jsonConfig.config_schema || jsonConfig.schema;
-            this.formData = jsonConfig.data || {};
-            this.rawContent = rawConfig.content || '';
-            this.configFormat = rawConfig.format || jsonConfig.format || 'conf';
-
-            await this._loadBackups(this.selectedServiceId);
+            await this._handleConfigChanged();
 
         } catch (error) {
-            addToHistory('config', `Failed to restore ${this.selectedServiceId} from ${filename}`, false);
+            addToHistory('config', `Failed to restore ${serviceId} from ${filename}`, false);
             handleError(error, `Failed to restore backup ${filename}`);
         }
     }
@@ -436,7 +433,7 @@ export class AgConfigPage extends LitElement {
                     @back=${this._handleBack}
                     @save=${this._handleSave}
                     @restore=${this._handleRestore}
-                    @guided-changed=${this._handleGuidedChanged}
+                    @guided-changed=${this._handleConfigChanged}
                     @mount-created=${this._loadAudioStatus}
                     @mount-removed=${this._loadAudioStatus}>
                 </ag-config-editor>

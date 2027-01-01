@@ -692,10 +692,11 @@ export function formatSupportReport(report) {
             const disagree = svc.device_matches_pin === false
                 ? `  ⚠ does not match the pin (${svc.pinned_device})`
                 : '';
-            out.push(line(
-                svc.service_id,
-                `${svc.configured ? 'AG-managed' : 'hand-written'} · ${output}${device}${disagree}`,
-            ));
+            // A file AG never generates (HQPlayer Embedded's) is its vendor's, whatever
+            // `configured` says: there, that the service has an output.
+            const file = svc.regenerable === false ? 'vendor-managed'
+                : svc.configured ? 'AG-managed' : 'hand-written';
+            out.push(line(svc.service_id, `${file} · ${output}${device}${disagree}`));
         }
         for (const source of stack.library_sources || []) {
             out.push(line('  library source', `${source.kind ?? '?'} ${source.mountpoint ?? source.path ?? ''} ${source.label ?? ''}`.trim()

@@ -122,7 +122,8 @@ export class AgPullTab extends LitElement {
             >
                 <span style="width:56px;height:18px;display:flex;align-items:center;justify-content:center;z-index:103;border-radius:var(--radius-pull-tab) var(--radius-pull-tab) 0 0;background:var(--color-warning);border:1px solid var(--color-warning);border-bottom:none;cursor:pointer;pointer-events:none"><span style="width:28px;height:3px;background:rgba(0,0,0,0.4);border-radius:2px;pointer-events:none"></span></span>
             </button>
-            ${!window.matchMedia('(pointer: coarse)').matches ? html`
+            ${/* White on black in every theme, its ground written out too: rule 6 exception. */
+              !window.matchMedia('(pointer: coarse)').matches ? html`
             <button
                 aria-label="Restore Now Playing"
                 style="position:fixed;right:0;bottom:var(--footer-height,0px);z-index:103;display:flex;align-items:center;justify-content:center;background:#000;border:1px solid #000;border-right:none;border-radius:var(--radius-sm,4px) 0 0 0;padding:var(--spacing-sm,6px) 6px;color:#fff;cursor:pointer;font-size:var(--font-size-sm);view-transition-name:now-playing-restore"

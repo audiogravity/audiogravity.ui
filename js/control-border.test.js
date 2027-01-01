@@ -53,6 +53,7 @@ const FAMILIES = [
     ['the log\'s levels', 'css/system.css', '.log-filter-btn'],
     ['the audio diagram\'s buttons', PIPELINE, '.zoom-btn'],
     ['the audio diagram\'s switches', PIPELINE, '.toggle-slider'],
+    ['the buttons that move a service in the audio diagram', PIPELINE, '.steering-svc-btn'],
     ['the switches', 'css/components/forms.css', '.slider'],
     ['Radio\'s country and genre lists', 'css/components/library-radio.css', '.lib-radio-filter'],
     ['a UPnP server row\'s Play, Add to queue and Add to playlist', 'css/components/library-cover.css', '.lib-lr-pl'],

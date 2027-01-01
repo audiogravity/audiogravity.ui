@@ -11,6 +11,7 @@ const Template = (args) => html`
   <div style="padding: 20px; max-width: 560px;">
     <ag-guided-config .serviceId=${args.serviceId} .outputs=${args.outputs}
         .librarySources=${args.librarySources} .serviceOutput=${args.serviceOutput}
+        .serviceStatus=${args.serviceStatus ?? null} .serviceDevice=${args.serviceDevice ?? null}
         .serviceDop=${args.serviceDop ?? null} .serviceDsdFullVolume=${args.serviceDsdFullVolume ?? null}
         .serviceVolumeOnDsd=${args.serviceVolumeOnDsd ?? null}></ag-guided-config>
   </div>
@@ -19,8 +20,19 @@ const Template = (args) => html`
 export const Mpd = Template.bind({});
 Mpd.args = { serviceId: 'mpd', outputs: OUTPUTS, librarySources: SOURCES, serviceOutput: { usb_id: '20b1:30ab', card_name: 'Abacus', device_id: 0 } };
 
+/** The receiver runs, so "Apply changes" asks first: another output restarts it. */
 export const Airplay = Template.bind({});
-Airplay.args = { serviceId: 'airplay', outputs: OUTPUTS, librarySources: [], serviceOutput: null };
+Airplay.args = { serviceId: 'airplay', outputs: OUTPUTS, librarySources: [], serviceOutput: null, serviceStatus: 'active' };
+
+/** Its DAC switched off or unplugged: none of the others is ticked in its place. */
+export const OutputNotDetected = Template.bind({});
+OutputNotDetected.args = {
+    serviceId: 'airplay',
+    outputs: OUTPUTS.filter(o => !o.is_usb_dac),
+    librarySources: [],
+    serviceOutput: { usb_id: null, card_name: 'Abacus', device_id: 0 },
+    serviceStatus: 'active',
+};
 
 export const Upmpdcli = Template.bind({});
 Upmpdcli.args = { serviceId: 'upmpdcli', outputs: OUTPUTS, librarySources: [], serviceOutput: null };

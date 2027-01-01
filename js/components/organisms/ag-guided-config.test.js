@@ -10,7 +10,7 @@ vi.mock('lit', () => ({
     html: (strings, ...values) => ({ strings, values }),
     nothing: null,
 }));
-vi.mock('../../api.js', () => ({ apiPost: vi.fn() }));
+vi.mock('../../api.js', () => ({ apiGet: vi.fn(), apiPost: vi.fn() }));
 vi.mock('../../ui-helpers.js', () => ({ showToast: vi.fn(), handleError: vi.fn(), showConfirm: vi.fn(), showPasswordConfirm: vi.fn() }));
 vi.mock('../utils-lit.js', () => ({ svgIcon: vi.fn() }));
 // Their own tests cover them; here they would load lit's directives for real.
@@ -19,6 +19,8 @@ vi.mock('../molecules/ag-prov-dsd-volume-switch.js', () => ({}));
 vi.mock('../../ag-icons.js', () => ({
     iconRefresh: '', iconConnectorUsbA: '', iconHardDrive: '', iconRadio: '',
     iconCircle: '', iconStar: '', iconWifi: '', iconFolder: '',
+    // Pulled in by library-constants, which names the services for output-switch.js.
+    iconMusicNote: '', iconLibrary: '', iconExternalLink: '', iconCast: '',
 }));
 
 import { apiPost } from '../../api.js';
@@ -109,11 +111,15 @@ describe('HQPlayer Embedded — its output alone', () => {
 });
 
 describe('_initialOutputId', () => {
-    it('matches the pinned output', () => {
+    it('is the output in use, the recommended one or not', () => {
         expect(makeEl()._initialOutputId()).toBe('hw:0,0');
+        const topaz = { usb_id: 'dac-b', card_name: 'Topaz', device_id: 0 };
+        expect(makeEl({ serviceOutput: topaz })._initialOutputId()).toBe('hw:1,0');
     });
-    it('falls back to the recommended output when no pin', () => {
+    it('falls back to the recommended output when none is known, else to the first', () => {
         expect(makeEl({ serviceOutput: null })._initialOutputId()).toBe('hw:0,0');
+        const outputs = OUTPUTS.map(o => ({ ...o, recommended: false })).reverse();
+        expect(makeEl({ serviceOutput: null, outputs })._initialOutputId()).toBe('hw:1,0');
     });
     it('tells apart two outputs of one card by their device', () => {
         // An onboard card: the jack on hw:0,0, HDMI on hw:0,3 — one usb_id and card_name.
@@ -123,6 +129,140 @@ describe('_initialOutputId', () => {
         ];
         const el = makeEl({ outputs, serviceOutput: { usb_id: null, card_name: 'PCH', device_id: 3 } });
         expect(el._initialOutputId()).toBe('hw:0,3');
+    });
+});
+
+// A DAC switched off: another output ticked in its place would read as the one in use, and a
+// reset would move the service there.
+describe('an output in use that is not detected', () => {
+    const away = (props) => makeEl({ _selectedOutputId: null,
+        serviceOutput: { usb_id: 'dac-c', card_name: 'Onyx', device_id: 0 }, ...props });
+
+    it('nothing is ticked nor applied in its place, and the form says why', () => {
+        const el = away();
+        el.willUpdate(new Map([['outputs', undefined], ['serviceOutput', undefined]]));
+        expect(el._selectedOutputId).toBeNull();
+        expect(el._canApply).toBe(false);
+        expect(textOf(el.render()).replace(/\s+/g, ' ')).toContain(
+            'Set to play on Onyx, which is not detected now — switched off or unplugged?');
+    });
+
+    it('is named by its USB id when that is all that is known of it', () => {
+        expect(away({ serviceOutput: { usb_id: 'dac-c', card_name: null, device_id: 0 } })._outputAway)
+            .toBe('dac-c');
+    });
+
+    it('is ticked once detected again, and nothing more is said', () => {
+        const el = away();
+        el.outputs = [...OUTPUTS, { hw: 'hw:2,0', card_name: 'Onyx', usb_id: 'dac-c', device_id: 0 }];
+        el.willUpdate(new Map([['outputs', OUTPUTS]]));
+        expect(el._selectedOutputId).toBe('hw:2,0');
+        expect(textOf(el.render())).not.toContain('not detected');
+    });
+
+    it('says nothing of an output that is there, nor when none is known', () => {
+        expect(textOf(makeEl().render())).not.toContain('not detected');
+        expect(textOf(makeEl({ serviceOutput: null }).render())).not.toContain('not detected');
+    });
+
+    it('another one can still be chosen for the service', async () => {
+        const el = away({ _selectedOutputId: 'hw:1,0' });
+        await el._apply();
+        expect(apiPost).toHaveBeenCalledWith('/audio-stack/output', {
+            service_id: 'mpd', card_name: 'Topaz', usb_id: 'dac-b', device_id: 0 });
+    });
+
+    it('a reset waits for one to be chosen, rather than take the first of the list', async () => {
+        await away()._reset();
+        expect(showToast).toHaveBeenCalledWith('warning', 'No audio output', 'Select an audio output first.');
+        expect(showPasswordConfirm).not.toHaveBeenCalled();
+        expect(apiPost).not.toHaveBeenCalled();
+    });
+});
+
+// Left open on a computer while a phone moves the service: the page reads the box again
+// after each change applied here, and the form then holds where the service plays now.
+describe('the output in use changes while the form is open', () => {
+    const ABACUS = { usb_id: 'dac-a', card_name: 'Abacus', device_id: 0 };
+    const TOPAZ = { usb_id: 'dac-b', card_name: 'Topaz', device_id: 0 };
+
+    /** Hand the form what the page has read again, as Lit does. */
+    const reread = (el, props) => {
+        const before = new Map(Object.keys(props).map((name) => [name, el[name]]));
+        Object.assign(el, props);
+        el.willUpdate(before);
+    };
+    /** What a press on "Apply changes" sends. */
+    const sent = async (el) => {
+        await el._apply();
+        return apiPost.mock.calls.map(([route]) => route);
+    };
+
+    it('the tick follows it: the next change applied does not send the music back', async () => {
+        const el = makeEl();
+        reread(el, { serviceOutput: TOPAZ });
+        expect([el._selectedOutputId, el._canApply]).toEqual(['hw:1,0', false]);
+        el._dsdVolume = false;
+        expect(await sent(el)).toEqual(['/audio-stack/dsd-full-volume']);
+    });
+
+    it('after one was applied here too', () => {
+        const el = makeEl();
+        el._tickOutput('hw:1,0');
+        reread(el, { serviceOutput: TOPAZ });
+        expect(el._selectedOutputId).toBe('hw:1,0');
+        reread(el, { serviceOutput: ABACUS });
+        expect(el._selectedOutputId).toBe('hw:0,0');
+    });
+
+    it('an output picked here stays ticked, still to be applied', () => {
+        const onyx = { hw: 'hw:2,0', card_name: 'Onyx', usb_id: 'dac-c', device_id: 0 };
+        const el = makeEl({ outputs: [...OUTPUTS, onyx] });
+        el._tickOutput('hw:2,0');
+        reread(el, { serviceOutput: TOPAZ });
+        expect([el._selectedOutputId, el._canApply]).toEqual(['hw:2,0', true]);
+    });
+
+    it('a switch flipped for the DAC left is not for the next one', () => {
+        const el = makeEl({ _dop: true, _dsdVolume: false });
+        expect(el._canApply).toBe(true);
+        reread(el, { serviceOutput: TOPAZ });
+        expect([el._dop, el._dsdVolume, el._canApply]).toEqual([null, null, false]);
+    });
+
+    it('the same one read again leaves the form as it is', () => {
+        const el = makeEl({ _dop: true });
+        reread(el, { outputs: OUTPUTS.map((o) => ({ ...o })), serviceOutput: { ...ABACUS } });
+        expect([el._selectedOutputId, el._dop, el._canApply]).toEqual(['hw:0,0', true, true]);
+    });
+
+    it('its DAC switched off, then on: nothing ticked, then it again', () => {
+        const el = makeEl();
+        reread(el, { outputs: OUTPUTS.slice(1) });
+        expect(el._selectedOutputId).toBeNull();
+        reread(el, { outputs: OUTPUTS });
+        expect(el._selectedOutputId).toBe('hw:0,0');
+    });
+
+    it.each([null, undefined])('known at last (%s before), it takes the place of the recommended one', (none) => {
+        const el = makeEl({ serviceOutput: none, _selectedOutputId: null, outputs: [] });
+        reread(el, { outputs: OUTPUTS });
+        expect(el._selectedOutputId).toBe('hw:0,0');
+        reread(el, { serviceOutput: TOPAZ });
+        expect(el._selectedOutputId).toBe('hw:1,0');
+    });
+
+    it('the output the user agreed to is the one sent, whatever is read meanwhile', async () => {
+        const el = makeEl({ serviceId: 'airplay', serviceStatus: 'active' });
+        el._tickOutput('hw:1,0');
+        showConfirm.mockImplementation(async () => {
+            reread(el, { outputs: OUTPUTS.slice(0, 1) });       // its DAC switched off
+            return true;
+        });
+        await el._apply();
+        expect(handleError).not.toHaveBeenCalled();
+        expect(apiPost).toHaveBeenCalledWith('/audio-stack/output', {
+            service_id: 'airplay', card_name: 'Topaz', usb_id: 'dac-b', device_id: 0 });
     });
 });
 
@@ -293,10 +433,10 @@ describe('what MPD does with DSD, said under DSD (mpd)', () => {
 });
 
 describe('_outputChanged', () => {
-    it('false when selection equals the pin', () => {
+    it('false when the selection is the output in use', () => {
         expect(makeEl()._outputChanged).toBe(false);
     });
-    it('true when selection differs from the pin', () => {
+    it('true when the selection is another', () => {
         expect(makeEl({ _selectedOutputId: 'hw:1,0' })._outputChanged).toBe(true);
     });
 });
@@ -318,6 +458,7 @@ describe('_canApply', () => {
 
 describe('_apply', () => {
     it('patches only the output when only the output changed (airplay)', async () => {
+        showConfirm.mockResolvedValue(true);    // it restarts, and is asked first
         const el = makeEl({ serviceId: 'airplay', _selectedOutputId: 'hw:1,0' });
         await el._apply();
         expect(apiPost).toHaveBeenCalledTimes(1);
@@ -350,6 +491,60 @@ describe('_apply', () => {
     });
 });
 
+// AirPlay and the box's own HQPlayer restart to take another output, which cuts the music:
+// "Apply changes" asks first, as the Outputs tab and the Pipeline do.
+describe('an output changed under the music', () => {
+    /** The form of a service that runs, another output chosen. */
+    const moved = (serviceId, props) => makeEl({ serviceId, _selectedOutputId: 'hw:1,0',
+        serviceStatus: 'active', serviceDevice: 'Abacus - USB Audio', ...props });
+
+    it.each([['airplay', 'Switch AirPlay output?'], ['hqplayerd', 'Switch HQPlayer output?']])(
+        'is asked first, then applied once: %s', async (service, title) => {
+            let answer;
+            showConfirm.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+            const el = moved(service);
+            const done = el._apply();
+            await el._apply();      // a second press before the dialog covers the page
+            expect(showConfirm.mock.calls.map(([asked]) => asked)).toEqual([title]);
+            expect(apiPost).not.toHaveBeenCalled();
+
+            answer(true);
+            await done;
+            expect(apiPost.mock.calls).toEqual([['/audio-stack/output', {
+                service_id: service, card_name: 'Topaz', usb_id: 'dac-b', device_id: 0 }]]);
+        });
+
+    it('declined: nothing is sent, and the choice is still there to apply', async () => {
+        showConfirm.mockResolvedValue(false);
+        const el = moved('airplay');
+        await el._apply();
+        expect(apiPost).not.toHaveBeenCalled();
+        expect(showToast).not.toHaveBeenCalled();
+        expect(el._canApply).toBe(true);
+    });
+
+    it.each([
+        ['a service that is stopped', 'airplay', { serviceStatus: 'inactive' }],
+        ['one that failed: another output may be what it needs', 'airplay', { serviceStatus: 'failed' }],
+        // Switched off as the output or never set up: its file names no sound card.
+        ['HQPlayer with no output yet', 'hqplayerd', { serviceDevice: null }],
+        ['MPD, which moves without restarting', 'mpd', {}],
+    ])('is applied without a question where it cuts nothing: %s', async (_, service, props) => {
+        await moved(service, props)._apply();
+        expect(showConfirm).not.toHaveBeenCalled();
+        expect(apiPost).toHaveBeenCalledOnce();
+    });
+
+    it.each([
+        ['its state is not known', { serviceStatus: null }],
+        ['its file names no device: it plays on the default one', { serviceDevice: null }],
+    ])('AirPlay is asked where it may play: %s', async (_, props) => {
+        showConfirm.mockResolvedValue(false);
+        await moved('airplay', props)._apply();
+        expect(showConfirm).toHaveBeenCalledOnce();
+    });
+});
+
 describe('_reset', () => {
     it('regenerates with the admin password and emits guided-changed', async () => {
         const el = makeEl();
@@ -365,6 +560,30 @@ describe('_reset', () => {
         showPasswordConfirm.mockResolvedValue(null);
         await makeEl()._reset();
         expect(apiPost).not.toHaveBeenCalled();
+    });
+
+    // The service restarts: the question says which music that cuts.
+    /** What the question says of a service, its spaces as shown. */
+    const asked = async (serviceId, props) => {
+        await makeEl({ serviceId, serviceStatus: 'active', ...props })._reset();
+        return showPasswordConfirm.mock.calls.at(-1)[1].replace(/\s+/g, ' ');
+    };
+
+    it.each([
+        ['mpd', '(the current one is backed up first). It restarts MPD, which interrupts the music it plays. Enter your admin password'],
+        ['airplay', '(the current one is backed up first). It restarts the receiver and will interrupt any AirPlay playback in progress — you may need to re-select this device on your phone. The name shown'],
+    ])('says what it cuts: %s', async (service, said) => {
+        expect(await asked(service)).toContain(said);
+        // Its state is not known: it may be playing.
+        expect(await asked(service, { serviceStatus: null })).toContain(said);
+    });
+
+    it('says nothing is cut where nothing is: a service that is stopped, and UPnP', async () => {
+        // UPnP's bridge restarts, and the music it was sent, which MPD plays, goes on.
+        for (const [service, props] of [['mpd', { serviceStatus: 'inactive' }],
+            ['airplay', { serviceStatus: 'failed' }], ['upmpdcli', {}]]) {
+            expect(await asked(service, props)).toMatch(/backed up first\)\. (Enter|The name shown)/);
+        }
     });
 });
 

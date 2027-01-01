@@ -485,6 +485,27 @@ describe('AgConfigEditor — the backup name in the restore question', () => {
     });
 });
 
+describe('AgConfigEditor — whether the service may be playing', () => {
+    // The guided view asks before another output, whose restart cuts the music: the
+    // service's tile holds its state, which the page keeps live, and its device.
+    afterEach(() => document.body.replaceChildren());
+
+    it('is handed to the guided view, and follows the tile', async () => {
+        const el = document.createElement('ag-config-editor');
+        const service = { id: 'airplay', displayName: 'AirPlay', path: '/etc/shairport-sync.conf',
+            status: 'active', audioOutput: 'Abacus - USB Audio' };
+        Object.assign(el, { service, guided: true, schema: {} });
+        document.body.appendChild(el);
+        await el.updateComplete;
+        const guided = el.querySelector('ag-guided-config');
+        expect(guided).toMatchObject({ serviceStatus: 'active', serviceDevice: 'Abacus - USB Audio' });
+
+        el.service = { ...service, status: 'inactive', audioOutput: null };
+        await el.updateComplete;
+        expect(guided).toMatchObject({ serviceStatus: 'inactive', serviceDevice: null });
+    });
+});
+
 describe("AgConfigEditor — whether MPD's volume acts on DSD", () => {
     // On a box where no output takes DSD as it is, MPD turns DSD into PCM before its
     // volume: the page holds it from the status, the guided view says it under DSD.
