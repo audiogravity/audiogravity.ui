@@ -437,6 +437,33 @@ describe('software this box cannot run has no tile', () => {
     });
 });
 
+describe('since when a service runs', () => {
+    // The card compares it with the time now: both must be this screen's. The box's date
+    // was 3 h off after a cut — its clock was wrong when the services started — and an
+    // hour off on a phone in another time zone (2027-01-01).
+    const NOW = Date.UTC(2027, 0, 1, 13, 0, 0);
+    beforeEach(() => { vi.clearAllMocks(); vi.useFakeTimers({ now: NOW }); });
+    afterEach(() => { vi.useRealTimers(); });
+
+    const read = async (info) => {
+        apiGet.mockImplementation(async (path) => (path === '/profiles/configuration'
+            ? { services: { mpd: { label: 'Music Player Daemon', systemd_unit: 'mpd.service' } } }
+            : info));
+        const { servicesList } = await new AgServicesPage().servicesFetch.options.fetchFn();
+        return servicesList[0].running_since;
+    };
+
+    it('counts back from now what the box counted, whatever the date it gives', async () => {
+        expect(await read({ state: 'active', running_time: 8700, active_enter_timestamp: '2027-01-01T08:52:23' }))
+            .toBe(NOW - 8700 * 1000);
+    });
+
+    it('knows nothing of a service that does not run, or that the box could not date', async () => {
+        expect(await read({ state: 'inactive', running_time: null, active_enter_timestamp: '2027-01-01T08:52:23' })).toBeNull();
+        expect(await read({ state: 'active' })).toBeNull();
+    });
+});
+
 /**
  * The tile a library input asked for (service-focus.js): an AirPlay switched off leads
  * here, where its software is started.

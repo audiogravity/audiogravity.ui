@@ -264,23 +264,35 @@ class AudiogravityHandler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(compressed)
 
-    def do_POST(self):
+    def _pass_on_to_api(self, method):
+        """Pass a request that changes something on to the backend.
+
+        Anywhere else than under ``/api/`` there are only files to read, and
+        http.server has no handler of its own to fall back on: the answer is the
+        one it gives for a method it does not know.
+
+        Args:
+            method: The HTTP method of the request, e.g. ``'PATCH'``.
+        """
         if self.path.startswith('/api/'):
-            self.proxy_request('POST')
+            self.proxy_request(method)
         else:
-            super().do_POST()
+            self.send_error(501, f"Unsupported method ({method!r})")
+
+    # One handler per method the app uses. http.server refuses any other by itself,
+    # before the backend hears of it — and Vite passes everything on, so a method
+    # missing here only ever shows on a box (guard: test_serve_https.py).
+    def do_POST(self):
+        self._pass_on_to_api('POST')
 
     def do_PUT(self):
-        if self.path.startswith('/api/'):
-            self.proxy_request('PUT')
-        else:
-            super().do_PUT()
+        self._pass_on_to_api('PUT')
 
     def do_DELETE(self):
-        if self.path.startswith('/api/'):
-            self.proxy_request('DELETE')
-        else:
-            super().do_DELETE()
+        self._pass_on_to_api('DELETE')
+
+    def do_PATCH(self):
+        self._pass_on_to_api('PATCH')
 
     def proxy_request(self, method):
         if not self.core_url:
@@ -305,7 +317,7 @@ class AudiogravityHandler(SimpleHTTPRequestHandler):
         headers['X-Forwarded-For'] = self.client_address[0]
         headers['X-Forwarded-Proto'] = 'https' if isinstance(self.request, ssl.SSLSocket) else 'http'
         
-        # Read body for POST/PUT
+        # Read the body, for the methods that carry one
         content_length = int(self.headers.get('Content-Length', 0))
         body = self.rfile.read(content_length) if content_length > 0 else None
         

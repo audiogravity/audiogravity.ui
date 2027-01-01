@@ -15,7 +15,8 @@ const serviceMock = {
     state: 'active',
     enabled: true,
     critical: true,
-    systemd_unit: 'mpd.service'
+    systemd_unit: 'mpd.service',
+    running_since: Date.now() - (2 * 3600 + 25 * 60) * 1000
 };
 
 const metricsMock = {

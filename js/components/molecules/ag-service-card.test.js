@@ -12,7 +12,7 @@
  * are opened by "Toggle all metrics" without asking whether there is anything
  * to draw.
  */
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 
 vi.mock('lit', () => ({
     LitElement: class {},
@@ -211,6 +211,29 @@ describe('a service on its way from one state to another', () => {
         expect(out).toContain('label=PENDING');
         expect(out).toContain('PENDING...');
         expect(out.match(/\?disabled=true/g)).toHaveLength(2);      // START or STOP, and RESTART
+    });
+});
+
+describe('for how long a service has run', () => {
+    afterEach(() => { vi.useRealTimers(); });
+    const shown = (service) => {
+        vi.useFakeTimers({ now: Date.UTC(2027, 0, 1, 13, 0, 0) });
+        const el = card(ALL_MEASURED);
+        el.service = { ...el.service, ...service };
+        return flat(el.render()).match(/service-uptime">\s*([^<]*?)\s*</)?.[1];
+    };
+    const ago = (seconds) => Date.UTC(2027, 0, 1, 13, 0, 0) - seconds * 1000;
+
+    it.each([[45, '45s'], [8700, '2h 25m'], [3 * 86400 + 7200, '3d 2h']])('%s s reads %s', (seconds, text) => {
+        expect(shown({ running_since: ago(seconds) })).toBe(text);
+    });
+
+    it('never reads the date the box gives, which is on another clock', () => {
+        expect(shown({ active_enter_timestamp: '2027-01-01T08:52:23' })).toBeUndefined();
+    });
+
+    it('is not written under a service that does not run', () => {
+        expect(shown({ state: 'inactive', running_since: ago(60) })).toBeUndefined();
     });
 });
 

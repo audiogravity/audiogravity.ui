@@ -588,3 +588,13 @@ describe('colours — components read roles, never values (règle 6)', () => {
         expect(accentAsText('.a { color: red } .b { background: var(--accent-primary) }')).toEqual([]);
     });
 });
+
+describe('an icon is never a picture written into a stylesheet', () => {
+    // It keeps the one colour it was drawn in, whatever the theme. The arrow of the two
+    // lists in Settings was one: black, it could not be seen on a dark theme (2027-01-01).
+    it('no stylesheet of the app holds one', () => {
+        const offenders = COMPONENTS.filter(file => /url\(\s*["']?data:image/.test(strip(fs.readFileSync(file, 'utf8'))))
+            .map(file => path.relative(ROOT, file));
+        expect(offenders).toEqual([]);
+    });
+});

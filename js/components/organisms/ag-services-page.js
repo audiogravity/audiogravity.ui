@@ -93,6 +93,10 @@ export class AgServicesPage extends LitElement {
                             systemd_unit: serviceConfig.systemd_unit,
                             critical: serviceConfig.critical,
                             ...info,
+                            // On this screen's clock, which the card reads. The date the box
+                            // gives is on its own: another time zone, or a clock that is wrong.
+                            running_since: typeof info.running_time === 'number'
+                                ? Date.now() - info.running_time * 1000 : null,
                             name: serviceConfig.label
                         });
                     } catch (error) {
