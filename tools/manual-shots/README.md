@@ -41,9 +41,10 @@ To replace a figure, copy it into the site repository:
 cp "$TMPDIR/ag-manual-shots/ios-software.webp" ../audiogravity.site/docs/manual/images/
 ```
 
-The HTML pages reference the images, so nothing else changes — unless the figure now shows
-something its `alt` text does not say: edit the chapter, then run
-`python3 scripts/gen_manual_html.py` in the site repository.
+The chapter gives the figure's `width` and `height`, which keep its room on the page until it
+is loaded. Edit the chapter if the new figure has another shape — the site's tests give the
+height to write (`python3 -m pytest scripts/test_gen_manual_html.py`) — or shows something its
+`alt` text does not say, then run `python3 scripts/gen_manual_html.py` in the site repository.
 
 | Variable | Default | Use |
 |---|---|---|
