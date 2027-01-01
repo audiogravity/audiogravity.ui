@@ -80,13 +80,13 @@ export class AgServiceCard extends LitElement {
     }
 
     /**
-     * Formats a service uptime from its active_enter_timestamp.
-     * @param {string|null} iso
-     * @returns {string|null}
+     * For how long the service has run, in its two largest units.
+     * @param {number|null|undefined} since - When it started, on this screen's clock (ms).
+     * @returns {string|null} Null when it does not run, or nobody knows.
      */
-    _formatUptime(iso) {
-        if (!iso) return null;
-        const secs = Math.floor((Date.now() - new Date(iso).getTime()) / 1000);
+    _formatUptime(since) {
+        if (!since) return null;
+        const secs = Math.max(0, Math.floor((Date.now() - since) / 1000));
         if (secs < 60)              return `${secs}s`;
         if (secs < 3600)            return `${Math.floor(secs / 60)}m`;
         if (secs < 86400)           return `${Math.floor(secs / 3600)}h ${Math.floor((secs % 3600) / 60)}m`;
@@ -295,8 +295,8 @@ export class AgServiceCard extends LitElement {
                         </div>
                         <div class="service-unit">
                             ${this.service.systemd_unit}
-                            ${isRunning && this._formatUptime(this.service.active_enter_timestamp)
-                                ? html`<span class="service-uptime">${this._formatUptime(this.service.active_enter_timestamp)}</span>`
+                            ${isRunning && this._formatUptime(this.service.running_since)
+                                ? html`<span class="service-uptime">${this._formatUptime(this.service.running_since)}</span>`
                                 : ''}
                         </div>
                     </div>
