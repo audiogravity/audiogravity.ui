@@ -1324,6 +1324,17 @@ describe('formatSupportReport — an output that is not there', () => {
         }
     });
 
+    it("calls a file Audiogravity never generates its vendor's, whatever its output", () => {
+        // `configured` says there that it has an output, HQPlayer's own page having set it or not.
+        for (const configured of [true, false]) {
+            const text = shown([{ service_id: 'hqplayerd', regenerable: false, configured, output: null,
+                configured_device: 'hw:CARD=Abacus,DEV=0', pinned_device: null }]);
+            expect(text).toMatch(/hqplayerd\s+vendor-managed · not pinned · config says hw:CARD=Abacus,DEV=0/);
+        }
+        const text = shown([{ service_id: 'mpd', regenerable: true, configured: false, output: null }]);
+        expect(text).toMatch(/mpd\s+hand-written · not pinned/);
+    });
+
     it('reads the service the selection comes from: AirPlay\'s when MPD has none', () => {
         const text = shown([
             { service_id: 'mpd', configured: true, output: null, pinned_device: null },

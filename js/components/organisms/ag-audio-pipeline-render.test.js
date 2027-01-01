@@ -19,7 +19,7 @@
  * so a mocked `html` is enough to make an undefined name throw.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { flat, readStylesheet } from '../../test-utils.js';
+import { cssRuleBody, cssRules, flat, readStylesheet } from '../../test-utils.js';
 
 vi.mock('lit', () => ({
     LitElement: class {},
@@ -30,16 +30,19 @@ vi.mock('lit', () => ({
     nothing: null,
 }));
 vi.mock('../../api.js', () => ({ apiGet: vi.fn(), apiPost: vi.fn() }));
-vi.mock('../../ui-helpers.js', () => ({ showToast: vi.fn() }));
+vi.mock('../../ui-helpers.js', () => ({ showToast: vi.fn(), showConfirm: vi.fn() }));
 vi.mock('../../ag-icons.js', () => ({
     iconMusicNote: '', iconCrosshair: '', iconZoomIn: '', iconZoomOut: '',
+    // Pulled in by library-constants, which names the services for output-switch.js.
+    iconRadio: '', iconHardDrive: '', iconWifi: '', iconLibrary: '',
+    iconExternalLink: '', iconCast: '',
 }));
 vi.mock('../atoms/ag-pipeline-node.js', () => ({ renderPipelineNode: () => '' }));
 vi.mock('../atoms/ag-pipeline-link.js', () => ({ renderPipelineLink: () => '' }));
 
 const { AgAudioPipeline, steerableServices, isAddedOutputNode } = await import('./ag-audio-pipeline.js');
 const { apiGet, apiPost } = await import('../../api.js');
-const { showToast } = await import('../../ui-helpers.js');
+const { showToast, showConfirm } = await import('../../ui-helpers.js');
 
 /**
  * A bare instance — no constructor, no lifecycle, no DOM.
@@ -101,6 +104,8 @@ describe('the steering pop-up renders', () => {
 });
 
 describe('the steering pop-up moves a service', () => {
+    beforeEach(() => vi.clearAllMocks());
+
     it('back on the box from a speaker: the tracks that did not follow are told', async () => {
         apiPost.mockResolvedValue({ success: true,
             left_behind: { moved: 100, left: 40, in_box_queue: false } });
@@ -111,6 +116,145 @@ describe('the steering pop-up moves a service', () => {
         expect(host._steeringPopover.result.success).toBe(true);
         expect(showToast.mock.calls).toEqual([
             ['warning', 'Only 100 tracks moved', '40 more did not follow.']]);
+        expect(showConfirm).not.toHaveBeenCalled();
+    });
+
+    const POPOVER = { portId: 'usb', portLabel: 'USB', loading: null, result: null };
+
+    it('refused by the box: the pop-up says why, and nothing else does', async () => {
+        apiPost.mockRejectedValue(new Error('ALSA device not detected by system'));
+        const host = el({ _steeringPopover: POPOVER });
+        await host._callSteeringSwitch('mpd', 'usb');
+        expect(host._steeringPopover).toEqual({ ...POPOVER,
+            result: { success: false, message: 'ALSA device not detected by system' } });
+        expect(showToast).not.toHaveBeenCalled();
+    });
+
+    // The answer is written into the pop-up that asked, not into the one on screen by then.
+    describe('left while the box answers', () => {
+        const ANOTHER = { ...POPOVER, portId: 'toslink', portLabel: 'Optical' };
+
+        it.each([
+            ['closed, it stays closed', null],
+            ['opened for another output, it is not touched', ANOTHER],
+        ])('%s', async (_, now) => {
+            for (const [send, told] of [
+                [() => Promise.resolve({ success: true }), []],
+                [() => Promise.reject(new Error('Busy')), [['error', 'Output switch failed', 'Busy']]],
+            ]) {
+                vi.clearAllMocks();
+                let sent;
+                apiPost.mockReturnValue(new Promise((resolve) => { sent = resolve; }).then(send));
+                const host = el({ _steeringPopover: POPOVER });
+                const done = host._callSteeringSwitch('mpd', 'usb');
+                await vi.waitFor(() => expect(apiPost).toHaveBeenCalled());
+                host._steeringPopover = now;
+                sent();
+                await done;
+                expect(host._steeringPopover).toBe(now);
+                expect(showToast.mock.calls).toEqual(told);     // a refusal is not lost with the pop-up
+            }
+        });
+    });
+
+    // Moved, the AirPlay receiver restarts: the diagram asks first, as the Outputs tab does.
+    // It is `shairport-sync` here.
+    describe('AirPlay, asked first', () => {
+        it('says nothing to the core until the answer, then moves it once', async () => {
+            let answer;
+            showConfirm.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+            apiPost.mockResolvedValue({ success: true });
+            const host = el({ _steeringPopover: POPOVER });
+            const done = host._callSteeringSwitch('shairport-sync', 'usb');
+            // The buttons of the pop-up are held meanwhile.
+            expect(host._steeringPopover.loading).toBe('shairport-sync');
+            await Promise.resolve();
+            expect(showConfirm).toHaveBeenCalledTimes(1);
+            expect(apiPost).not.toHaveBeenCalled();
+
+            answer(true);
+            await done;
+            expect(apiPost.mock.calls).toEqual([
+                ['/steering/switch-output', { service: 'shairport-sync', output: 'usb' }, false]]);
+            expect(host._steeringPopover).toMatchObject({ loading: null, result: { success: true } });
+        });
+
+        it('declined: nothing is sent, and the pop-up is as it was', async () => {
+            showConfirm.mockResolvedValue(false);
+            const host = el({ _steeringPopover: POPOVER });
+            await host._callSteeringSwitch('shairport-sync', 'usb');
+            expect(apiPost).not.toHaveBeenCalled();
+            expect(host._steeringPopover).toEqual(POPOVER);
+        });
+    });
+
+    /** Press a service's button in the pop-up of the USB output: MPD and AirPlay play on
+     * it, HQPlayer on another — unless told otherwise of the one pressed. */
+    const press = async (service, told) => {
+        const onUsb = { status: 'active', current_output: 'usb', current_device: 'hw:CARD=DAC,DEV=0' };
+        const elsewhere = { status: 'active', current_output: 'toslink', current_device: 'hw:CARD=PCH,DEV=1' };
+        const services = [
+            { id: 'mpd', label: 'MPD', ...onUsb },
+            { id: 'shairport-sync', label: 'AirPlay', ...onUsb },
+            { id: 'hqplayerd', label: 'HQPlayer Embedded', ...elsewhere },
+        ].map((listed) => (listed.id === service ? { ...listed, ...told } : listed));
+        const popover = { ...POPOVER, screenX: 0, screenY: 0, deviceId: 'dev1' };
+        const host = el({ _steeringPopover: popover, _closeSteeringPopover() {},
+            pipeline: { nodes: [{ id: 'dev1', internal_services: services }] } });
+        const rows = host._renderSteeringPopover().values.find(Array.isArray);
+        const button = rows[services.findIndex(({ id }) => id === service)].values
+            .find((value) => value?.strings?.[0].includes('steering-svc-btn'));
+        await button.values.find((value) => typeof value === 'function')();
+        return { before: popover, now: host._steeringPopover };
+    };
+
+    // Nothing plays through it: there is no music to cut, and nothing to ask.
+    it.each([
+        ['AirPlay stopped', 'shairport-sync', { status: 'inactive', current_output: 'toslink' }],
+        ['HQPlayer stopped', 'hqplayerd', { status: 'inactive' }],
+        ['HQPlayer off as the output: its file names no sound card', 'hqplayerd',
+            { current_output: null, current_device: null }],
+    ])('without a question where it cuts nothing: %s', async (_, service, told) => {
+        apiPost.mockResolvedValue({ success: true });
+        const { now } = await press(service, told);
+        expect(showConfirm).not.toHaveBeenCalled();
+        expect(apiPost.mock.calls).toEqual([
+            ['/steering/switch-output', { service, output: 'usb' }, false]]);
+        expect(now).toMatchObject({ loading: null, result: { success: true } });
+    });
+
+    it('HQPlayer on a sound card no port of the chain stands for is asked first', async () => {
+        showConfirm.mockResolvedValue(false);
+        await press('hqplayerd', { current_output: null });
+        expect(showConfirm).toHaveBeenCalledOnce();
+        expect(apiPost).not.toHaveBeenCalled();
+    });
+
+    // Sent there again, AirPlay or HQPlayer would restart all the same, and the music be cut
+    // for nothing.
+    describe('onto the output it is on already', () => {
+        it('nothing is asked nor sent, and the pop-up says why', async () => {
+            const { before, now } = await press('shairport-sync');
+            expect(showConfirm).not.toHaveBeenCalled();
+            expect(apiPost).not.toHaveBeenCalled();
+            expect(now).toEqual({ ...before,
+                result: { success: true, message: 'Already on this output' } });
+        });
+
+        it('one that is on another is asked, and sent', async () => {
+            showConfirm.mockResolvedValue(true);
+            apiPost.mockResolvedValue({ success: true });
+            await press('hqplayerd');
+            expect(showConfirm).toHaveBeenCalledOnce();
+            expect(apiPost.mock.calls).toEqual([
+                ['/steering/switch-output', { service: 'hqplayerd', output: 'usb' }, false]]);
+        });
+
+        it('MPD is sent all the same: it takes the music back from a network speaker', async () => {
+            apiPost.mockResolvedValue({ success: true });
+            await press('mpd');
+            expect(apiPost).toHaveBeenCalledOnce();
+        });
     });
 });
 
@@ -262,6 +406,41 @@ describe('a network connection\'s figures, at the click', () => {
         await vi.waitFor(() => expect(said).toHaveBeenCalledOnce());
         said.mockRestore();
         expect(flat(diagram._renderNetworkPopover())).toContain('90 Mbps');
+    });
+});
+
+describe('the window that moves a service can be read in every theme', () => {
+    // Its colours are the theme's, whose text colours are held to 4.5:1 (colors.test.js).
+    const own = AgAudioPipeline.styles.map((s) => s.cssText ?? s.strings.join('')).join('\n');
+
+    it('takes every one of its colours from the theme', () => {
+        const rules = cssRules(own).filter(({ selectors }) => selectors.some((s) => s.includes('.steering-')));
+        expect(rules.length).toBeGreaterThan(12);
+        for (const { selectors, body } of rules) {
+            expect(body, selectors[0]).not.toMatch(/#[0-9a-f]{3,8}\b|\b(?:rgb|hsl)a?\(/i);
+        }
+        for (const selector of ['.steering-popover-header', '.steering-svc-btn']) {
+            expect(cssRuleBody(own, selector)).toMatch(/(?<![-\w])color: var\(--accent-primary-text\);/);
+        }
+    });
+
+    it('and the dot of a service, but for the colour of its own that the core gives it', () => {
+        const service = { id: 'svc1', label: 'MPD', current_output: 'p1', flow_color: '#10b981' };
+        const dot = (listed, portId) => flat(el({
+            pipeline: { nodes: [{ ...NODE, internal_services: [listed] }] },
+            _steeringPopover: { portId, portLabel: 'Port', deviceId: 'dev1', loading: null, result: null,
+                node: NODE, screenX: 0, screenY: 0 },
+            _closeSteeringPopover() {},
+        })._renderSteeringPopover()).match(/steering-svc-dot" style="background: ([^;]+);/)[1];
+        expect(dot(service, 'p1')).toBe('#10b981');
+        expect(dot({ ...service, flow_color: null }, 'p1')).toBe('var(--color-success)');
+        expect(dot(service, 'another')).toBe('var(--text-tertiary)');
+    });
+
+    it.each(['success', 'error'])('says how it went in the app\'s own colours: %s', (state) => {
+        const body = cssRuleBody(own, `.steering-result.${state}`);
+        expect(body).toMatch(new RegExp(`\\bcolor: var\\(--color-${state}-text\\);`));
+        expect(body).toMatch(new RegExp(`background: var\\(--color-${state}-bg\\);`));
     });
 });
 

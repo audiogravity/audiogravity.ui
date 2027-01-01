@@ -63,8 +63,8 @@
 import { LitElement, html, nothing } from 'lit';
 import { apiGet, apiPost } from '../../api.js';
 import { loadWithState, reloadCards } from '../utils-lit.js';
-import { showToast, showConfirm } from '../../ui-helpers.js';
 import { tellTracksLeftBehind } from '../../library-api.js';
+import { confirmOutputSwitch, tellSwitchFailed } from '../../output-switch.js';
 import { openLicensePanel, proState } from '../../license-tiers.js';
 import { LicenseController } from '../../core/LicenseController.js';
 import { SectionInViewController } from '../../core/SectionInViewController.js';
@@ -375,23 +375,14 @@ export class AgLibraryOutputs extends LitElement {
         const { service } = this._offer;
         if (!service) return;
 
-        // Claim the in-flight guard up front so a second click (incl. during the
-        // AirPlay confirm dialog) is ignored.
+        // Claim the in-flight guard up front so a second click (incl. while the question
+        // is asked) is ignored.
         this._switching = output.id;
+        // HQPlayer as the output is the box's own where the core says what it is set on
+        // (_isSelected), and restarts to move. One on the network restarts nothing here.
+        const moved = service === 'hqplayer' && this._currentDevices?.hqplayer ? 'hqplayerd' : service;
         try {
-            // MPD switches natively (seamless), but AirPlay has no hot-switch: changing
-            // its output restarts the receiver, interrupting any AirPlay stream in
-            // progress with no resume (AirPlay is sender-driven). Warn first.
-            if (service === 'airplay') {
-                const ok = await showConfirm(
-                    'Switch AirPlay output?',
-                    'Changing the AirPlay output restarts the receiver and will interrupt '
-                    + 'any AirPlay playback in progress — you may need to re-select this '
-                    + 'device on your phone.',
-                    { okLabel: 'Switch', cancelLabel: 'Cancel' },
-                );
-                if (!ok) return;
-            }
+            if (!await confirmOutputSwitch(moved)) return;
             // The backend reports honestly (SPEC §10): a switch that was not applied
             // returns 4xx (error detail), so a resolved POST means it took.
             tellTracksLeftBehind(
@@ -400,8 +391,7 @@ export class AgLibraryOutputs extends LitElement {
             // cards move their marks.
             if (service === 'mpd') announceOutputChange(this);
         } catch (e) {
-            console.error('[outputs] switch failed:', e);
-            showToast('error', 'Output switch failed', e?.message || 'Could not switch output');
+            tellSwitchFailed(e);
         } finally {
             // Re-fetch the real state so the UI reflects what actually happened
             // (rollback to the previous output if the switch did not take). The output

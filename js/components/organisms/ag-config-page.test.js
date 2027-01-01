@@ -34,7 +34,7 @@ vi.mock('./ag-card-grid.js', () => ({}));
 vi.mock('../molecules/ag-config-card.js', () => ({}));
 vi.mock('./ag-modal.js', () => ({}));
 
-import { apiGet, showConfirm } from '../../common.js';
+import { apiGet, apiPost, showConfirm, showToast, handleError } from '../../common.js';
 import { AgConfigPage } from './ag-config-page.js';
 import { templateProps as propsOf } from '../../test-utils.js';
 
@@ -51,6 +51,9 @@ const STATUS = {
 /** A stand-in for <ag-modal>: it renders the template, so Lit calls the
  *  listeners with the modal as `this`. It has none of the page's methods. */
 const THE_MODAL = { tagName: 'AG-MODAL' };
+
+// The page reads it from the window, where js/history.js puts it.
+vi.stubGlobal('addToHistory', vi.fn());
 
 beforeEach(() => vi.clearAllMocks());
 
@@ -207,6 +210,32 @@ describe('HQPlayer Embedded: its output alone is set up here', () => {
     });
 });
 
+describe('the output the guided view starts from', () => {
+    const PCH = { usb_id: null, card_name: 'PCH', device_id: 1 };
+    const ABACUS = { usb_id: '20b1:30ab', card_name: 'Abacus', device_id: 0 };
+
+    /** What the page hands the editor for AirPlay, listed so by the core. */
+    const handed = (airplay) => {
+        const page = new AgConfigPage();
+        page._storeAudioStatus({ ...STATUS, services: [{ service_id: 'airplay', ...airplay }] });
+        page.services = [{ id: 'airplay' }];
+        page.selectedServiceId = 'airplay';
+        return propsOf(page.render()).serviceOutput;
+    };
+
+    it('is the one in use, and not the one last chosen there', () => {
+        // Moved since from the Outputs tab or the Pipeline, which record no choice.
+        expect(handed({ output: ABACUS, output_in_use: PCH })).toEqual(PCH);
+        expect(handed({ output: null, output_in_use: PCH })).toEqual(PCH);
+        expect(handed({ output: ABACUS, output_in_use: null })).toBeNull();
+    });
+
+    it('is the one chosen there with an older core, which does not tell the one in use', () => {
+        expect(handed({ output: ABACUS })).toEqual(ABACUS);
+        expect(handed({ output: null })).toBeNull();
+    });
+});
+
 describe('a Pro service on a Starter box keeps its tile, behind the padlock', () => {
     // The core refuses HQPlayer's file and its NAA's to a Starter box, and marks them
     // `pro` on the list (review, 2026-10-15): the tile stays, padlocked, and leads to the
@@ -266,19 +295,74 @@ describe('a Pro service on a Starter box keeps its tile, behind the padlock', ()
     });
 });
 
-describe('after a guided change, the tiles are read again', () => {
-    // A tile shows the file's date, its backups and its output — all moved by an
-    // apply. Reloading only the status left the tile on the old ones until the
-    // tab was reloaded: HQPlayer Embedded's still said "no output" once set.
-    it('reloads the list the tiles are drawn from, with the status', async () => {
+describe('a configuration changed: all that shows it is read again', () => {
+    // A tile shows the file's date, its backups and its output; the guided view ticks the
+    // output in use, which the status gives, and a reset keeps the service there.
+    const PCH = { usb_id: null, card_name: 'PCH', device_id: 1 };
+
+    /** The page with MPD's file open, on a box that answers its new content. */
+    const open = () => {
+        apiGet.mockImplementation(async (route) => {
+            if (route === '/audio-stack/status') {
+                return { ...STATUS, services: [{ service_id: 'mpd', output_in_use: PCH }] };
+            }
+            if (route.endsWith('/backups')) return { backups: [{ filename: 'mpd.conf.1.bak' }] };
+            return route.endsWith('type=raw') ? { content: `new ${route.split('/')[2]}` } : { data: { new: true } };
+        });
+        apiPost.mockResolvedValue({});
+        showConfirm.mockResolvedValue(true);
         const page = new AgConfigPage();
-        const tiles = vi.spyOn(page.servicesFetch, 'fetch');
-        const status = vi.spyOn(page, '_loadAudioStatus').mockResolvedValue();
+        page._storeAudioStatus(STATUS);
+        page.services = [{ id: 'mpd' }];
+        page.selectedServiceId = 'mpd';
+        page.rawContent = 'old';
+        return { page, tiles: vi.spyOn(page.servicesFetch, 'fetch') };
+    };
+    const WAYS = [
+        ['a guided change', (page) => page._handleConfigChanged()],
+        ['a save', (page) => page._handleSave({ detail: { mode: 'raw', rawContent: 'x' } })],
+        ['a copy put back', (page) => page._handleRestore({ detail: { filename: 'mpd.conf.1.bak' } })],
+    ];
 
-        await page._handleGuidedChanged();
+    it.each(WAYS)('the file, the output in use and the tiles: after %s', async (_, change) => {
+        const { page, tiles } = open();
+        await change(page);
+        expect([page.rawContent, page.formData, page.backups.length]).toEqual(['new mpd', { new: true }, 1]);
+        expect(propsOf(page.render()).serviceOutput).toEqual(PCH);
+        expect(tiles).toHaveBeenCalledOnce();
+    });
 
-        expect(tiles).toHaveBeenCalledTimes(1);
-        expect(status).toHaveBeenCalledTimes(1);
+    it.each(WAYS)('a box that does not answer then is said, and the change is not called a failure: %s',
+        async (_, change) => {
+            const { page, tiles } = open();
+            apiGet.mockRejectedValue(new Error('Network error'));
+            await change(page);
+            expect(handleError.mock.calls.map(([, said]) => said)).toEqual(['Failed to load mpd configuration']);
+            expect(showToast.mock.calls.filter(([kind]) => kind === 'error')).toEqual([]);
+            expect(tiles).toHaveBeenCalledOnce();
+        });
+
+    // The box writes the file and restarts the service meanwhile: a second or two.
+    it.each([['left', null], ['left for another service', 'airplay']])(
+        'the editor %s while it is saved', async (_, now) => {
+            const { page, tiles } = open();
+            apiPost.mockImplementation(async () => {
+                page._resetState();
+                page.selectedServiceId = now;
+            });
+            await page._handleSave({ detail: { mode: 'raw', rawContent: 'x' } });
+            expect(showToast.mock.calls).toEqual([['success', 'Configuration saved', 'mpd restarted with it.']]);
+            expect(page.rawContent).toBe(now ? 'new airplay' : '');
+            expect(tiles).toHaveBeenCalledOnce();
+        });
+
+    it('a file that comes once another one is open is not shown in its place', async () => {
+        const { page } = open();
+        const read = page._reloadServiceConfig('mpd');
+        page.selectedServiceId = 'airplay';
+        page.rawContent = 'of airplay';
+        await read;
+        expect([page.rawContent, page.backups]).toEqual(['of airplay', []]);
     });
 });
 

@@ -186,6 +186,40 @@ describe('ag-library-outputs _activate', () => {
         expect(el._switching).toBe(null);
     });
 
+    describe('HQPlayer as the output', () => {
+        /** The tab for AG's queue on HQPlayer, the core saying where the box's players are set. */
+        const onHqplayer = (devices) => makeEl({ _hqplayerChosen: true, _currentDevices: devices });
+        const OPTICAL = { id: 'toslink', system_device_id: 'hw:CARD=PCH,DEV=1', active: false };
+        /** `hqplayer` is there only while the box's own HQPlayer is the one played through. */
+        const OWN = { mpd: 'hw:CARD=DAC,DEV=0', hqplayerd: 'hw:CARD=DAC,DEV=0', hqplayer: 'hw:CARD=DAC,DEV=0' };
+        const { hqplayer: _own, ...ON_THE_NETWORK } = OWN;
+
+        it('the box\'s own restarts to move: asked first, then posted when accepted', async () => {
+            showConfirm.mockResolvedValue(true);
+            apiPost.mockResolvedValue({ success: true });
+            await onHqplayer(OWN)._activate(OPTICAL);
+            expect(showConfirm.mock.calls.map(([title]) => title)).toEqual(['Switch HQPlayer output?']);
+            expect(apiPost.mock.calls).toEqual([
+                ['/steering/switch-output', { service: 'hqplayer', output: 'toslink' }]]);
+        });
+
+        it('declined: nothing is sent, and the connectors can be tapped again', async () => {
+            showConfirm.mockResolvedValue(false);
+            const el = onHqplayer(OWN);
+            await el._activate(OPTICAL);
+            expect(apiPost).not.toHaveBeenCalled();
+            expect(el._switching).toBe(null);
+        });
+
+        it('one on the network restarts nothing here: no question, the core answers', async () => {
+            const why = 'The NAA\'s output is chosen in the HQPlayer that streams to it, not on this box';
+            apiPost.mockRejectedValue(Object.assign(new Error(why), { status: 400 }));
+            await onHqplayer(ON_THE_NETWORK)._activate(OPTICAL);
+            expect(showConfirm).not.toHaveBeenCalled();
+            expect(showToast.mock.calls).toEqual([['error', 'Output switch failed', why]]);
+        });
+    });
+
     it('tells the speakers\' cards when MPD took the music back from one of them', async () => {
         // The core lets the selected network speaker go when MPD moves to a connector of
         // the box: their cards move their marks without waiting for their next reading.
@@ -355,6 +389,7 @@ describe('HQPlayer turned on or off, the tab open', () => {
 
     it('on: where HQPlayer is set is read then, not before the core could say it', async () => {
         apiPost.mockResolvedValue({ success: true });
+        showConfirm.mockResolvedValue(true);    // the box's own: it restarts, and is asked first
         const { says, start } = open('src_qobuz', false);
         await start();
         await el._load();

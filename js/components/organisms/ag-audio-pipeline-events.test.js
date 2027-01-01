@@ -35,6 +35,9 @@ vi.mock('../../core/pipeline-state.js', async (importOriginal) => ({
 }));
 vi.mock('../../ag-icons.js', () => ({
     iconMusicNote: '', iconCrosshair: '', iconZoomIn: '', iconZoomOut: '',
+    // Pulled in by library-constants, which names the services for output-switch.js.
+    iconRadio: '', iconHardDrive: '', iconWifi: '', iconLibrary: '',
+    iconExternalLink: '', iconCast: '',
 }));
 vi.mock('../atoms/ag-pipeline-node.js', () => ({ renderPipelineNode: () => '' }));
 vi.mock('../atoms/ag-pipeline-link.js', () => ({ renderPipelineLink: () => '' }));

@@ -507,9 +507,11 @@ describe('colours — components read roles, never values (règle 6)', () => {
         // the rule enforced here is not "no literals" but "no unexplained
         // literal" — a new one appears the day someone writes it without a
         // reason, which is exactly the day it should be questioned.
+        //
+        // The CSS a component writes too: a colour written out there is the same in the
+        // light themes and in the dark ones.
         const offenders = [];
         for (const file of COMPONENTS) {
-            if (!file.endsWith('.css')) continue;
             const raw = fs.readFileSync(file, 'utf8');
             for (const m of raw.matchAll(/(?<![-\w])color\s*:\s*(#[0-9a-fA-F]{3,8}|rgba?\([^)]*\))/g)) {
                 // A comment anywhere in the 600 characters above it counts as the

@@ -20,7 +20,12 @@
  *   which offers "Reset to default" (from /audio-stack/status; true when unknown).
  * @prop {Array} outputs - Detected output candidates (from /audio-stack/status).
  * @prop {Array} librarySources - Detected library sources.
- * @prop {Object} serviceOutput - The service's currently pinned output, or null.
+ * @prop {Object} serviceOutput - The output the service plays on, or would while it is stopped
+ *   (from /audio-stack/status); null when none is known.
+ * @prop {string|null} serviceStatus - The service's systemd state, as its tile shows it
+ *   (active, inactive, failed…); null when unknown.
+ * @prop {string|null} serviceDevice - The device its configuration names, as its tile shows
+ *   it; null when it names none.
  * @prop {boolean|null} serviceDop - Whether MPD sends DSD as DoP to the output it plays
  *   on, as MPD says it (from /audio-stack/status); null when it cannot say.
  * @prop {boolean|null} serviceDsdFullVolume - Whether the DAC MPD plays on has its own
@@ -32,6 +37,7 @@
  *   under DSD.
  * @fires guided-changed - Bubbles, after a successful apply or reset (parent refreshes).
  * @dependency js/api.js
+ * @dependency js/output-switch.js
  * @dependency js/ui-helpers.js
  * @dependency js/components/utils-lit.js
  * @dependency js/components/molecules/ag-prov-output-picker.js
@@ -42,6 +48,7 @@
  */
 import { LitElement, html, nothing } from 'lit';
 import { apiPost } from '../../api.js';
+import { AIRPLAY_RESTARTS, confirmOutputSwitch, mayBePlaying } from '../../output-switch.js';
 import { showToast, handleError, showConfirm, showPasswordConfirm } from '../../ui-helpers.js';
 import { svgIcon } from '../utils-lit.js';
 import { iconRefresh } from '../../ag-icons.js';
@@ -56,6 +63,16 @@ import { AgProvLibraryPicker } from '../molecules/ag-prov-library-picker.js';
  * only what holds whoever set it: AG on a box where no output takes DSD as it is, or a
  * format written by hand in MPD's configuration. */
 export const DSD_VOLUME_NOTE = 'The volume works on DSD too: MPD converts it to PCM before the volume.';
+
+/**
+ * What "Reset to default" cuts, by service: the one it resets is restarted. Nothing for the
+ * UPnP bridge: the music it was sent is played by MPD, and goes on (upmpdcli 1.10.1 with
+ * MPD 0.24.5, tried 2026-12-31).
+ */
+const RESET_CUTS = {
+    mpd: 'It restarts MPD, which interrupts the music it plays.',
+    airplay: `It ${AIRPLAY_RESTARTS}`,
+};
 
 /**
  * Guided fields per provisionable service. Data-driven so it can grow (a future
@@ -77,6 +94,8 @@ export class AgGuidedConfig extends LitElement {
         outputs: { type: Array },
         librarySources: { type: Array },
         serviceOutput: { type: Object },
+        serviceStatus: { type: String },
+        serviceDevice: { type: String },
         serviceDop: { type: Object },
         serviceDsdFullVolume: { type: Object },
         serviceVolumeOnDsd: { type: Object },
@@ -95,6 +114,8 @@ export class AgGuidedConfig extends LitElement {
         this.outputs = [];
         this.librarySources = [];
         this.serviceOutput = null;
+        this.serviceStatus = null;
+        this.serviceDevice = null;
         this.serviceDop = null;
         this.serviceDsdFullVolume = null;
         this.serviceVolumeOnDsd = null;
@@ -120,12 +141,10 @@ export class AgGuidedConfig extends LitElement {
         return GUIDED_FIELDS[this.serviceId] || [];
     }
 
-    /** Pre-select the pinned output, and re-anchor the library selection when
+    /** Tick the output in use, and re-anchor the library selection when
      * the parent re-fetches the sources under us. */
     willUpdate(changed) {
-        if ((changed.has('outputs') || changed.has('serviceOutput')) && this._selectedOutputId == null) {
-            this._selectedOutputId = this._initialOutputId();
-        }
+        if (changed.has('outputs') || changed.has('serviceOutput')) this._followOutputInUse(changed);
         // librarySources is parent-owned; when it is re-fetched (e.g. after a
         // share is removed) a positional `src:<idx>` selection would silently
         // shift onto a different source. Re-anchor it by identity.
@@ -135,13 +154,72 @@ export class AgGuidedConfig extends LitElement {
         }
     }
 
-    _initialOutputId() {
-        const pin = this.serviceOutput;
-        // The device too, as _outputChanged compares it: a card with several outputs
-        // (HDMI's hw:0,3 beside the jack's hw:0,0) shares its usb_id and card_name.
-        const match = pin && this.outputs.find(o => o.usb_id === pin.usb_id
-            && o.card_name === pin.card_name && (o.device_id ?? 0) === (pin.device_id ?? 0));
-        return match?.hw || this.outputs.find(o => o.recommended)?.hw || this.outputs[0]?.hw || null;
+    /**
+     * Keep the tick on the output in use, which another screen can change while this form is
+     * open — left behind, it would send the music back there with the next change applied. An
+     * output the user picked here stays ticked.
+     *
+     * @param {Map<string, any>} changed - What the update changes, with the values before it.
+     * @returns {void}
+     */
+    _followOutputInUse(changed) {
+        const before = (name) => (changed.has(name) ? changed.get(name) : this[name]);
+        const ticked = this._selectedOutputId;
+        if (ticked == null
+            || ticked === this._initialOutputId(before('outputs') ?? [], before('serviceOutput') ?? null)) {
+            this._tickOutput(this._initialOutputId());
+        }
+    }
+
+    /**
+     * Tick an output. The switches set by hand under it, not applied yet, were for the DAC
+     * ticked until then.
+     *
+     * @param {string|null} hw - The `hw` of a detected output, null for none.
+     * @returns {void}
+     */
+    _tickOutput(hw) {
+        if (hw === this._selectedOutputId) return;
+        this._selectedOutputId = hw;
+        this._dop = null;
+        this._dsdVolume = null;
+    }
+
+    /**
+     * The output ticked while the user has picked none: the one in use. None while that one is
+     * not detected — another would read as the one in use, and a reset would move the service
+     * to it. The recommended one, else the first, only for a service whose output is not known.
+     *
+     * @param {Array} [outputs] - The detected outputs.
+     * @param {Object|null} [used] - The output in use.
+     * @returns {string|null} The `hw` of a detected output.
+     */
+    _initialOutputId(outputs = this.outputs, used = this.serviceOutput) {
+        if (used) return outputs.find(o => this._isInUse(o, used))?.hw ?? null;
+        return outputs.find(o => o.recommended)?.hw || outputs[0]?.hw || null;
+    }
+
+    /**
+     * Whether a detected output is the one the service plays on. The device too: a card with
+     * several outputs (HDMI's hw:0,3 beside the jack's hw:0,0) shares its usb_id and card_name.
+     *
+     * @param {Object} output - A detected output.
+     * @param {Object|null} [used] - The output in use.
+     * @returns {boolean}
+     */
+    _isInUse(output, used = this.serviceOutput) {
+        return Boolean(used)
+            && output.usb_id === used.usb_id
+            && output.card_name === used.card_name
+            && (output.device_id ?? 0) === (used.device_id ?? 0);
+    }
+
+    /** The name of the output in use while it is not detected, null otherwise: nothing is
+     * ticked then, and why is said above the outputs. */
+    get _outputAway() {
+        const used = this.serviceOutput;
+        if (!used || this.outputs.some(o => this._isInUse(o))) return null;
+        return used.card_name ?? used.usb_id;
     }
 
     /** The DoP switch as shown: the user's flip, else what MPD applies. */
@@ -171,15 +249,15 @@ export class AgGuidedConfig extends LitElement {
         return this.outputs.find(o => o.hw === this._selectedOutputId) || null;
     }
 
-    /** True when the selected output differs from the service's current pin. */
+    /** True when the selected output is not the one the service plays on. */
     get _outputChanged() {
         const o = this._selectedOutput;
-        const pin = this.serviceOutput;
-        if (!o) return false;
-        return !pin
-            || o.usb_id !== pin.usb_id
-            || o.card_name !== pin.card_name
-            || (o.device_id ?? 0) !== (pin.device_id ?? 0);
+        return Boolean(o) && !this._isInUse(o);
+    }
+
+    /** Whether a change could cut music (js/output-switch.js). */
+    get _mayBePlaying() {
+        return mayBePlaying(this.serviceId, this.serviceStatus, this.serviceDevice);
     }
 
     get _libraryPayload() {
@@ -228,6 +306,7 @@ export class AgGuidedConfig extends LitElement {
         try {
             if (this._fields.includes('output') && this._outputChanged) {
                 const o = this._selectedOutput;
+                if (this._mayBePlaying && !await confirmOutputSwitch(this.serviceId)) return;
                 await apiPost('/audio-stack/output', {
                     service_id: this.serviceId,
                     card_name: o.card_name,
@@ -301,9 +380,11 @@ export class AgGuidedConfig extends LitElement {
         const nameNote = this.serviceId === 'mpd'
             ? ''
             : 'The name shown to control apps returns to its default. ';
+        const cuts = this._mayBePlaying ? RESET_CUTS[this.serviceId] : null;
         const password = await showPasswordConfirm(
             `Reset ${this.serviceId} to a working default?`,
             'This regenerates a minimal working configuration (the current one is backed up first). '
+            + (cuts ? `${cuts} ` : '')
             + nameNote
             + 'Enter your admin password to confirm.'
         );
@@ -347,8 +428,11 @@ export class AgGuidedConfig extends LitElement {
                 ${fields.includes('output') ? html`
                     <div class="ag-guided-field">
                         <h4>Audio output</h4>
+                        ${this._outputAway ? html`
+                            <p class="ag-guided-note ag-guided-output-note">Set to play on ${this._outputAway},
+                                which is not detected now — switched off or unplugged?</p>` : nothing}
                         <ag-prov-output-picker .outputs=${this.outputs} .selected=${this._selectedOutputId}
-                            @output-select=${(e) => { this._selectedOutputId = e.detail.output.hw; this._dop = null; this._dsdVolume = null; }}></ag-prov-output-picker>
+                            @output-select=${(e) => this._tickOutput(e.detail.output.hw)}></ag-prov-output-picker>
                     </div>` : nothing}
 
                 ${fields.includes('dop') ? html`

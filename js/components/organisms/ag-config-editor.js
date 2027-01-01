@@ -553,6 +553,8 @@ export class AgConfigEditor extends LitElement {
                     <div class="config-guided-editor active">
                         <ag-guided-config .serviceId=${this.service?.id} .outputs=${this.outputs}
                             .librarySources=${this.librarySources} .serviceOutput=${this.serviceOutput}
+                            .serviceStatus=${this.service?.status ?? null}
+                            .serviceDevice=${this.service?.audioOutput ?? null}
                             .serviceDop=${this.serviceDop}
                             .serviceDsdFullVolume=${this.serviceDsdFullVolume}
                             .serviceVolumeOnDsd=${this.serviceVolumeOnDsd}

@@ -3,6 +3,7 @@ import { apiGet, apiPost } from '../../api.js';
 import { currentPipeline, isNewerPipeline, onOutputsMoved } from '../../core/pipeline-state.js';
 import { subscribePlayerState } from '../../library-store.js';
 import { tellTracksLeftBehind } from '../../library-api.js';
+import { confirmOutputSwitch, restartsToMove, tellSwitchFailed } from '../../output-switch.js';
 import { NETWORK_SPEAKER_TYPES, resolutionLabel } from '../../player-utils.js';
 import { ROON_IDS, STEERING_ALIASES, originBadge, originBadgeName } from '../library-constants.js';
 import { iconSmartphone, iconServer, iconCpu, iconAudioWaveform, iconAudioLines, iconVolume, iconMusicNote as iconFileMusic, iconDatabase, iconConnection } from '../../ag-icons.js';
@@ -11,13 +12,15 @@ import '../atoms/ag-source-badge.js';
 /**
  * Pipeline node id → player source id, for the services the two name differently.
  * HQPlayer: the pipeline names the daemon that holds the local PCM
- * (`networkaudiod`), the player names the engine that decides what plays
- * (`src_hqplayer`). A network speaker: the pipeline names its service as the box's
- * are named (`src_…`), the player by its routing handle. Everything else — MPD,
- * Shairport, the UPnP bridge, Roon Bridge — carries the same id on both sides.
+ * (`networkaudiod`, or `hqplayerd` for the box's own), the player names the engine
+ * that decides what plays (`src_hqplayer`). A network speaker: the pipeline names its
+ * service as the box's are named (`src_…`), the player by its routing handle.
+ * Everything else — MPD, Shairport, the UPnP bridge, Roon Bridge — carries the same
+ * id on both sides.
  */
 const PLAYER_SOURCE_ALIAS = {
     src_networkaudiod: 'src_hqplayer',
+    src_hqplayerd: 'src_hqplayer',
     src_upnp_renderer: 'upnp_renderer',
     src_cast_renderer: 'cast_renderer',
     src_airplay_renderer: 'airplay_renderer',
@@ -51,6 +54,21 @@ function ownTrack(svc) {
 }
 
 /**
+ * The track of a source as the player shows it, for a service the pipeline names none of:
+ * HQPlayer, the box's own or the one that streams to its NAA. Driven from its own remote,
+ * HQPlayer tells no title; its state, its format and its volume are known all the same.
+ *
+ * @param {object} source - An entry of the player state's `sources`.
+ * @returns {object} Shaped as ownTrack's, with its line, composed by the core — but for the
+ *   bitrate of a lossy stream, which moves at every read: a radio on MPD, whose card the
+ *   pipeline fills, would redraw the list each time. HQPlayer's line has none.
+ */
+function playerTrack({ title, artist, album, playback_status: status, volume, source_format: line }) {
+    const format = line?.replace(/ \| \d+kbps/, '');
+    return { title, artist, album, state: status?.toLowerCase(), volume, format };
+}
+
+/**
  * Mobile-optimized read-only view of the active audio pipeline — and, on a computer, the
  * column beside the diagram.
  * Shows one "now playing" card per active stream + the full signal chain below.
@@ -65,7 +83,7 @@ export class AgMobilePipeline extends LitElement {
         _loading:   { state: true },
         _steering:  { state: true },
         _switching: { state: true },
-        _origins:   { state: true },
+        _sources:   { state: true },
     };
 
     // Light DOM: inject scoped styles once into <head>
@@ -185,8 +203,9 @@ ag-mobile-pipeline .amp-output-pill.active .amp-pill-dot { background: var(--col
         this._loading = true;
         this._steering = null;
         this._switching = false;
-        /** @type {Object<string, {origin: string, name: string}>} source id → badge input */
-        this._origins = {};
+        /** @type {Object<string, {origin: string, name: string, track: object}>}
+         *  What the player says of each playing source, by its id: its badge, its track. */
+        this._sources = {};
         this._unsubscribeState = null;
         this._unsubscribeOutputs = null;
 
@@ -246,10 +265,10 @@ ag-mobile-pipeline .amp-output-pill.active .amp-pill-dot { background: var(--col
     }
 
     /**
-     * Keep the origin of each playing source from the player-state stream.
+     * Keep the origin and the track of each playing source from the player-state stream.
      *
      * That stream also carries the playback position, so it fires about once a
-     * second. Only what this view displays is kept, and `_origins` is replaced
+     * second. Only what a card can show is kept, and `_sources` is replaced
      * only when it actually differs — otherwise every tick would re-render the
      * whole tab, on the machine that plays the music (CLAUDE.md rule 12).
      *
@@ -259,13 +278,9 @@ ag-mobile-pipeline .amp-output-pill.active .amp-pill-dot { background: var(--col
         const next = {};
         for (const s of state?.sources ?? []) {
             if (!s.playing || !s.origin) continue;
-            next[s.source_id] = { origin: s.origin, name: originBadgeName(s) };
+            next[s.source_id] = { origin: s.origin, name: originBadgeName(s), track: playerTrack(s) };
         }
-        const keys = Object.keys(next);
-        const same = keys.length === Object.keys(this._origins).length
-            && keys.every(k => this._origins[k]?.origin === next[k].origin
-                            && this._origins[k]?.name   === next[k].name);
-        if (!same) this._origins = next;
+        if (JSON.stringify(next) !== JSON.stringify(this._sources)) this._sources = next;
     }
 
     /**
@@ -316,13 +331,29 @@ ag-mobile-pipeline .amp-output-pill.active .amp-pill-dot { background: var(--col
         return null;
     }
 
-    async _switchStreamOutput(stream, outputId) {
+    /**
+     * Move the service a stream goes through to another output, once the user agreed where
+     * that cuts the music.
+     *
+     * @param {object} stream - The stream whose output was tapped.
+     * @param {string} outputId - The output's id.
+     * @param {boolean} [alreadyThere] - Whether the service is on that output: one that
+     *   restarts to move would cut its music for nothing, and the tap is ignored.
+     * @returns {Promise<void>}
+     */
+    async _switchStreamOutput(stream, outputId, alreadyThere = false) {
         const svc = this._steerSvcForStream(stream);
-        if (!svc || this._switching) return;
+        if (!svc || this._switching || (alreadyThere && restartsToMove(svc))) return;
         this._switching = true;
         try {
-            tellTracksLeftBehind(
-                await apiPost('/steering/switch-output', { service: svc, output: outputId }));
+            if (!await confirmOutputSwitch(svc)) return;
+            try {
+                tellTracksLeftBehind(
+                    await apiPost('/steering/switch-output', { service: svc, output: outputId }));
+            } catch (e) {
+                tellSwitchFailed(e);
+            }
+            // Read again either way: a move that did not take may have been undone.
             await this._fetchSteering();
         } finally {
             this._switching = false;
@@ -338,12 +369,13 @@ ag-mobile-pipeline .amp-output-pill.active .amp-pill-dot { background: var(--col
         return html`
             <div class="amp-output-switcher">
                 ${outputs.map(o => {
-                    const isActive = currentDevice
-                        ? o.system_device_id === currentDevice
-                        : o.active;
+                    // `active` marks one when the service's device is not known: a mark to
+                    // show, not a word on where it is.
+                    const isThere = Boolean(currentDevice) && o.system_device_id === currentDevice;
+                    const isActive = currentDevice ? isThere : o.active;
                     return html`
                         <div class="amp-output-pill ${isActive ? 'active' : ''} ${this._switching ? 'switching' : ''}"
-                             @click=${() => this._switchStreamOutput(stream, o.id)}>
+                             @click=${() => this._switchStreamOutput(stream, o.id, isThere)}>
                             <div class="amp-pill-dot"></div>
                             ${o.label}
                         </div>
@@ -386,7 +418,8 @@ ag-mobile-pipeline .amp-output-pill.active .amp-pill-dot { background: var(--col
     // Extract active streams: one card per active service node (src_*).
     // now_playing lives in metadata.service_now_playing on the streamer device node,
     // keyed by the internal service id (e.g. "shairport-sync", "mpd") — or, for a service
-    // the streamer names no track of (Roon), on the service's own node.
+    // the streamer names no track of, on the service's own node (Roon), and for one the
+    // pipeline names none of at all, in the player's state (HQPlayer).
     _getActiveStreams() {
         if (!this._pipeline) return [];
         const nodes = this._pipeline.nodes || [];
@@ -410,11 +443,16 @@ ag-mobile-pipeline .amp-output-pill.active .amp-pill-dot { background: var(--col
             const matchedSvc = (streamerNode?.internal_services || []).find(
                 s => svc.name && s.label === svc.name
             );
+            // The transport node and the player name the same stream with the
+            // same id (src_mpd, src_shairport-sync…) — except HQPlayer, hence
+            // the alias.
+            const source = this._sources[PLAYER_SOURCE_ALIAS[svc.id] ?? svc.id];
             // Roon's own node first: the streamer names one track for its two streams.
             const np = (ROON_IDS.has(svc.id) && ownTrack(svc))
                 || serviceNowPlaying[svcKey]
                 || (matchedSvc ? serviceNowPlaying[matchedSvc.id] : null)
-                || ownTrack(svc);
+                || ownTrack(svc)
+                || source?.track;
 
             // MPD's line comes composed by the core, the one the player shows: the codec,
             // then the bit depth — or the bitrate of a lossy codec, which has none — and
@@ -436,11 +474,6 @@ ag-mobile-pipeline .amp-output-pill.active .amp-pill-dot { background: var(--col
                 }
             }
 
-            // The transport node and the player name the same stream with the
-            // same id (src_mpd, src_shairport-sync…) — except HQPlayer, hence
-            // the alias.
-            const origin = this._origins[PLAYER_SOURCE_ALIAS[svc.id] ?? svc.id] ?? null;
-
             return {
                 id: svc.id,
                 label: svc.name || svcKey,
@@ -451,8 +484,8 @@ ag-mobile-pipeline .amp-output-pill.active .amp-pill-dot { background: var(--col
                 format,
                 state: np?.state,
                 volume: np?.volume != null ? np.volume : null,
-                origin:     origin?.origin ?? null,
-                originName: origin?.name   || null,
+                origin:     source?.origin ?? null,
+                originName: source?.name   || null,
                 // Roon in another room: nothing of it comes out of the box.
                 elsewhere: Boolean(svc.metadata?.zone_elsewhere),
             };
