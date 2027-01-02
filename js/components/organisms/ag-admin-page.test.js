@@ -40,6 +40,7 @@ vi.mock('../molecules/ag-user-card.js', () => ({}));
 import { apiGet, showConfirm } from '../../common.js';
 import { isAdmin } from '../../auth.js';
 import { AgAdminPage } from './ag-admin-page.js';
+import { readStylesheet } from '../../test-utils.js';
 
 describe('ag-admin-page — no connected-users counter', () => {
     let emitted;
@@ -95,6 +96,14 @@ describe('ag-admin-page — no connected-users counter', () => {
 
         expect(el.activeUsers).toEqual(['bob']);
         expect(emitted.map(([name]) => name)).not.toContain('users-stats');
+    });
+});
+
+describe('an empty list of users', () => {
+    it('says so in English, as the other pages do', () => {
+        // It was the one sentence of the app in French, since the first commit.
+        const markup = readStylesheet('js', 'components', 'organisms', 'ag-admin-page.js');
+        expect(markup.match(/empty-message="([^"]+)"/)[1]).not.toMatch(/[à-ÿ]|aucun|utilisateur/i);
     });
 });
 

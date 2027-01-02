@@ -6,8 +6,6 @@
  * 
  * @property {Array} users - List of all registered users
  * @property {Array} activeUsers - List of currently online usernames
- * @property {boolean} loading - Data loading state
- * @property {string} error - Loading error message
  * 
  * @dependency ag-card-grid
  * @dependency ag-user-card
@@ -332,7 +330,7 @@ export class AgAdminPage extends LitElement {
                         class="users-grid" 
                         grid-class="users-grid-container"
                         skeleton-class="system-tile" 
-                        empty-message="Aucun utilisateur trouvé."
+                        empty-message="No users found"
                         .items=${this.users}
                         ?loading=${this.usersFetch.loading}
                         error=${this.usersFetch.error || ''}
