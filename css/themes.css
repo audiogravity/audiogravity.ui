@@ -322,7 +322,7 @@
 :root,
 body {
    --control-border: var(--border-color);
-   --action-positive: var(--color-success);          /* START, ACTIVATE */
+   --action-positive: var(--color-success);          /* START, ACTIVATE, a confirming button */
    --action-positive-text: var(--color-success-text);
    --activity-low-text: var(--color-success-text);   /* a service's figure at rest */
    --health-running: var(--color-success);           /* the running share of a health bar */

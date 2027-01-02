@@ -81,7 +81,7 @@
        and this block matches <html> and <body>, which carry .dark-mode as well — the dark
        --text-* is in force there, and what is inside inherits the resolved value. A subtree
        given a --text-primary of its own would not re-resolve these. */
-    --action-positive: var(--text-primary);       /* START, ACTIVATE */
+    --action-positive: var(--text-primary);       /* START, ACTIVATE, a confirming button */
     --action-positive-text: var(--text-primary);
     --action-tag: var(--text-primary);            /* REFRESH, CHECK UPDATES, NEW USER, CONFIG */
     --action-tag-text: var(--text-primary);
