@@ -14,7 +14,7 @@ export default {
 const Template = (args) => html`
   <div style="height: 600px; padding: 20px;">
     <ag-json-config-modal
-        ?show="${args.show}"
+        ?is-open="${args.show}"
         .configText="${args.configText}"
         .filename="${args.filename ?? 'packages-config.json'}"
         .allowFileTransfer="${args.allowFileTransfer ?? false}"

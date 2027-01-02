@@ -5,8 +5,7 @@
  * @element ag-profiles-page
  * 
  * @property {Array} profiles - List of available audio profiles
- * @property {string} activeProfileId - Currently active profile ID
- * @property {boolean} loading - Data loading state
+ * @property {Array} activeProfiles - IDs of the active profiles
  * 
  * @dependency ag-card-grid
  * @dependency ag-profile-card

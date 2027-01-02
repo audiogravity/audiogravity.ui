@@ -5,13 +5,6 @@ import '../organisms/ag-latency-test.js';
 import '../organisms/ag-network-test.js';
 import '../organisms/ag-card-grid.js';
 
-// Setup Mock Environment
-if (!window.AppState) {
-    window.AppState = {
-        currentTab: 'performance'
-    };
-}
-
 export default {
     title: 'Pages/PerformancePage',
     component: 'ag-performance-page',
@@ -52,6 +45,9 @@ const Template = (args) => {
     
     // Mock methods
     el._loadData = () => {};
+    // Storybook tells the pages another tab is open: this one is shown, its RT monitor reads.
+    el._handleTabChanged = () => {};
+    el._shown = true;
 
     return html`
         <div style="padding: 24px; background: var(--bg-primary); min-height: 100vh;">

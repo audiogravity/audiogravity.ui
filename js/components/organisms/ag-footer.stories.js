@@ -6,28 +6,29 @@ export default {
     component: 'ag-footer',
     argTypes: {
         apiUrl: { control: 'text' },
-        isLoggedIn: { control: 'boolean' },
         docsUrl: { control: 'text' },
     },
 };
 
-// `_docsUrl` is normally resolved from the core's own entry point — the API reference is
-// a setting on the box, off by default — so it is set by hand here to render both states.
-const Template = (args) => html`
+// The footer sets both itself: the address from the app's connection ("Connecting..."
+// without one), the API reference from the core's own entry point — a setting on the box,
+// off by default. Kept from it (willUpdate), they are given by hand to render both states.
+const Template = (args) => {
+    const el = document.createElement('ag-footer');
+    el.willUpdate = () => {};
+    el.apiUrl = args.apiUrl;
+    el._docsUrl = args.docsUrl ?? null;
+    return html`
   <div style="background: var(--bg-primary); padding-top: 100px; display: flex; flex-direction: column; height: 300px; justify-content: flex-end;">
-    <ag-footer 
-        .apiUrl="${args.apiUrl}"
-        ._docsUrl="${args.docsUrl ?? null}"
-        ?isLoggedIn="${args.isLoggedIn}">
-    </ag-footer>
+    ${el}
   </div>
 `;
+};
 
 /** A deployed box: the API reference is off, so no button sits beside the address. */
 export const Default = Template.bind({});
 Default.args = {
     apiUrl: 'http://audiogravity.local/api',
-    isLoggedIn: true,
     docsUrl: null,
 };
 
@@ -35,7 +36,6 @@ Default.args = {
 export const WithApiReference = Template.bind({});
 WithApiReference.args = {
     apiUrl: 'http://audiogravity.local/api',
-    isLoggedIn: true,
     docsUrl: 'http://audiogravity.local/api/docs',
 };
 
@@ -46,11 +46,5 @@ WithApiReference.args = {
 export const DarkTheme = () => {
     document.documentElement.classList.add('dark-mode');
     document.body.classList.add('dark-mode');
-    return Template({ apiUrl: 'http://audiogravity.local/api', isLoggedIn: true, docsUrl: null });
-};
-
-export const Guest = Template.bind({});
-Guest.args = {
-    apiUrl: 'http://demo.audiogravity.io/api',
-    isLoggedIn: false
+    return Template({ apiUrl: 'http://audiogravity.local/api', docsUrl: null });
 };

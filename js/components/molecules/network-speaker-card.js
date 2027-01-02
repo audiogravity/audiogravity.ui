@@ -41,6 +41,26 @@ import {
     searchOutcome,
 } from './network-speaker-rows.js';
 
+/** The read of the outputs asked for and not sent yet; null when there is none. */
+let outputsRead = null;
+
+/**
+ * The outputs, in one request for all the cards that ask at the same moment: the three of
+ * the Outputs tab, and Manage's three once it is opened, are created together and all read
+ * again when the stream connects or the output changes.
+ *
+ * Sent once they have all asked, never joined on its way: an answer older than its question
+ * would put the mark back on the output a card has just left.
+ * @returns {Promise<Array<object>|null>} GET /player/outputs.
+ */
+function readOutputs() {
+    outputsRead ??= Promise.resolve().then(() => {
+        outputsRead = null;
+        return apiGet('/player/outputs');
+    });
+    return outputsRead;
+}
+
 export class NetworkSpeakerCard extends LitElement {
 
     static properties = {
@@ -189,7 +209,7 @@ export class NetworkSpeakerCard extends LitElement {
     async _load() {
         const { outputType, routePrefix } = this.constructor;
         try {
-            const outputs = await apiGet('/player/outputs') ?? [];
+            const outputs = await readOutputs() ?? [];
             this._known = outputs.filter(o => o.type === outputType);
             const id = this._activeId;
             if (id) {

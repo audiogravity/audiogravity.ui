@@ -134,7 +134,7 @@ export class AgAudioPipeline extends LitElement {
         offsetY: { type: Number },
         nodePositions: { type: Object },
         showLegend: { type: Boolean },
-        showMinimap: { type: Boolean },  // NEW: Toggle minimap visibility
+        showMinimap: { type: Boolean },
         _isVisible: { type: Boolean, state: true },
         _controlsCollapsed: { type: Boolean, state: true },
         _steeringPopover: { type: Object, state: true },
@@ -512,8 +512,8 @@ export class AgAudioPipeline extends LitElement {
             position: absolute;
             bottom: var(--spacing-sm);
             right: var(--spacing-sm);
-            width: 160px;  /* Réduit de 200px → 160px (-20%) */
-            height: 120px; /* Réduit de 150px → 120px (-20%) */
+            width: 160px;
+            height: 120px;
             background: var(--bg-secondary);
             backdrop-filter: blur(8px);
             border: 1px solid var(--border-color);
@@ -1914,16 +1914,12 @@ export class AgAudioPipeline extends LitElement {
                                     <span>USB</span>
                                 </div>
                                 <div class="legend-item">
-                                    <div class="legend-color-line" style="background: #a855f7;"></div>
-                                    <span>XLR (Balanced)</span>
-                                </div>
-                                <div class="legend-item">
                                     <div class="legend-color-line" style="background: var(--color-success);"></div>
                                     <span>Ethernet / RJ45</span>
                                 </div>
                                 <div class="legend-item" style="grid-column: span 2;">
                                     <div class="legend-color-line" style="background: var(--text-secondary);"></div>
-                                    <span>Analog (RCA, DIN, banana, speaker wire)</span>
+                                    <span>Analog (RCA, XLR, DIN, banana, speaker wire)</span>
                                 </div>
                             </div>
                         </div>
@@ -1968,9 +1964,9 @@ export class AgAudioPipeline extends LitElement {
     }
 
     _renderMinimap(nodes, links, canvasWidth, canvasHeight) {
-        // Minimap dimensions (réduit de 20%)
-        const minimapWidth = 160;  // 200 → 160
-        const minimapHeight = 120; // 150 → 120
+        // Minimap dimensions
+        const minimapWidth = 160;
+        const minimapHeight = 120;
 
         // Calculate scale to fit entire canvas in minimap
         const scaleX = minimapWidth / canvasWidth;

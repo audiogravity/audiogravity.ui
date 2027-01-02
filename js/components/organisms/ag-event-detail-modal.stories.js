@@ -13,9 +13,9 @@ export default {
 const Template = (args) => html`
   <div style="height: 500px; padding: 20px;">
     <ag-event-detail-modal 
-        ?show="${args.show}"
-        .event="${args.event}"
-        @modal-close="${() => console.log('Close requested')}">
+        ?is-open="${args.show}"
+        .eventPayload="${args.event}"
+        @close-request="${() => console.log('Close requested')}">
     </ag-event-detail-modal>
   </div>
 `;

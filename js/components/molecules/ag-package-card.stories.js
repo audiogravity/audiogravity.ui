@@ -6,8 +6,7 @@ export default {
     title: 'Molecules/PackageCard',
     component: 'ag-package-card',
     argTypes: {
-        isChecking: { control: 'boolean' },
-        isGuest: { control: 'boolean' }
+        isChecking: { control: 'boolean' }
     },
 };
 
@@ -35,7 +34,6 @@ const Template = (args) => html`
         .configuredByAg="${args.configuredByAg !== false}"
         .restartRequired="${Boolean(args.restartRequired)}"
         ?isChecking="${args.isChecking}"
-        ?isGuest="${args.isGuest}"
         @package-action="${(e) => console.log('Action:', e.detail)}"
         @package-restart-service="${(e) => console.log('Restart:', e.detail)}">
     </ag-package-card>
@@ -45,8 +43,7 @@ const Template = (args) => html`
 export const InstalledWithUpdate = Template.bind({});
 InstalledWithUpdate.args = {
     pkg: pkgMock,
-    isChecking: false,
-    isGuest: false
+    isChecking: false
 };
 
 export const NotInstalled = Template.bind({});
@@ -57,8 +54,7 @@ NotInstalled.args = {
         installed_version: null, 
         available_version: null 
     },
-    isChecking: false,
-    isGuest: false
+    isChecking: false
 };
 
 export const Installing = Template.bind({});
@@ -68,8 +64,7 @@ Installing.args = {
         status: 'installing',
         installed_version: null
     },
-    isChecking: false,
-    isGuest: false
+    isChecking: false
 };
 
 /** Blocked by another package — Roon Server already contains the Bridge. */
@@ -84,8 +79,7 @@ BlockedByConflict.args = {
         availability: 'blocked',
         availability_reason: 'Roon Bridge is installed — the two cannot run together'
     },
-    isChecking: false,
-    isGuest: false
+    isChecking: false
 };
 
 /** The vendor has nothing for this system — permanent, and said as such. */
@@ -100,8 +94,7 @@ NotAvailableHere.args = {
         availability: 'unsupported',
         availability_reason: 'vendor publishes no build for aarch64'
     },
-    isChecking: false,
-    isGuest: false
+    isChecking: false
 };
 
 /** The source could not be reached: unknown, not incompatible — worth retrying. */
@@ -116,8 +109,7 @@ AvailabilityUnknown.args = {
         availability: 'unknown',
         availability_reason: 'vendor download site unreachable'
     },
-    isChecking: false,
-    isGuest: false
+    isChecking: false
 };
 
 /**
@@ -136,8 +128,7 @@ InstalledButNoLongerPublished.args = {
         availability: 'unsupported',
         availability_reason: 'vendor publishes no build for x86_64'
     },
-    isChecking: false,
-    isGuest: false
+    isChecking: false
 };
 
 /**
@@ -158,8 +149,7 @@ InstalledSourceUnreachable.args = {
         availability: 'unknown',
         availability_reason: 'repository answered HTTP 503'
     },
-    isChecking: false,
-    isGuest: false
+    isChecking: false
 };
 
 /**
@@ -181,8 +171,7 @@ InstalledNotConfigured.args = {
         available_version: '0.24.5-1'
     },
     configuredByAg: false,
-    isChecking: false,
-    isGuest: false
+    isChecking: false
 };
 
 /**
@@ -200,8 +189,7 @@ InstalledUpToDate.args = {
         installed_version: '4.3.7-1',
         available_version: '4.3.7-1'
     },
-    isChecking: false,
-    isGuest: false
+    isChecking: false
 };
 
 /**
@@ -225,8 +213,7 @@ RestartOwed.args = {
         available_version: '5.6.3-dietpi1'
     },
     restartRequired: true,
-    isChecking: false,
-    isGuest: false
+    isChecking: false
 };
 
 /** A failed install leaves nothing on disk: the way out is to try again. */
@@ -238,8 +225,7 @@ FailedInstall.args = {
         installed_version: null,
         available_version: null
     },
-    isChecking: false,
-    isGuest: false
+    isChecking: false
 };
 
 /**
@@ -265,6 +251,5 @@ InstalledOnAVendorTrial.args = {
         trial_notice: HQPLAYERD_TRIAL_NOTICE
     },
     configuredByAg: true,
-    isChecking: false,
-    isGuest: false
+    isChecking: false
 };

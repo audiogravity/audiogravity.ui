@@ -10,21 +10,21 @@ export default {
     },
 };
 
+/** As GET /auth/users sends one. */
 const userMock = {
     username: 'admin',
-    role: 'administrator',
-    last_login: '2026-03-03 14:20:00',
+    role: 'admin',
+    last_login: '2026-03-03T14:20:00+00:00',
     persistent_auth: true,
-    enabled: true,
-    id: 1
+    enabled: true
 };
 
 const Template = (args) => html`
   <div style="padding: 20px; max-width: 350px;">
     <ag-user-card 
         .user="${args.user}"
-        ?isMe="${args.isMe}"
-        ?isActive="${args.isActive}">
+        ?is-me="${args.isMe}"
+        ?is-active="${args.isActive}">
     </ag-user-card>
   </div>
 `;
@@ -38,7 +38,7 @@ Administrator.args = {
 
 export const Guest = Template.bind({});
 Guest.args = {
-    user: { username: 'visitor', role: 'guest', last_login: 'Never' },
+    user: { ...userMock, username: 'visitor', role: 'guest', last_login: null },
     isMe: false,
     isActive: false
 };

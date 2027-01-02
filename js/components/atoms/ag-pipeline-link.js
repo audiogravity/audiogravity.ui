@@ -58,7 +58,6 @@ export const renderPipelineLink = (link, sourceNode) => {
         'optical': '#22d3ee',
         'usb-b': 'var(--color-info)',     // Blue
         'usb-a': 'var(--color-info)',
-        'xlr': '#a855f7',                 // Purple
         'rj45': 'var(--color-success)',   // Green
         'antenna': 'var(--color-info)'    // Blue
     };
@@ -74,9 +73,13 @@ export const renderPipelineLink = (link, sourceNode) => {
     };
 
     const linkStyle = linkStyles[link_type] || { stroke: 'var(--color-warning)', width: 3, dashArray: '' };
-    // Analog connectors carry no digital service identity — use neutral color, ignore flow_color
+    // Analog connectors carry no digital service identity — use neutral color, ignore flow_color.
+    // Only a cable has one: a network link names its protocol there, a control link the app
+    // that drives the service, and "airplay" contains "air", the stretch from the speakers to
+    // the listener.
     const ANALOG_CONNECTORS = ['rca', 'din', 'banana', 'xlr', 'jack', 'spk', 'air'];
-    const isAnalog = ANALOG_CONNECTORS.some(c => (connector || '').toLowerCase().includes(c));
+    const isCable = link_type !== 'network' && link_type !== 'control';
+    const isAnalog = isCable && ANALOG_CONNECTORS.some(c => (connector || '').toLowerCase().includes(c));
     const baseColor = isAnalog ? 'var(--text-secondary)' : (flow_color || linkStyle.stroke);
     // Inactive links: gray color instead of nearly invisible
     const strokeColor = active ? baseColor : 'var(--text-tertiary)';

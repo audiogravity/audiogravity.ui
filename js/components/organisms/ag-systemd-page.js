@@ -29,8 +29,6 @@ import '../molecules/ag-validation-results.js';
  * @element ag-systemd-page
  * 
  * @property {Array} services - List of available systemd services
- * @property {boolean} loading - Data loading state
- * @property {string} error - Loading error message
  * 
  * @dependency ag-card-grid
  * @dependency ag-systemd-card

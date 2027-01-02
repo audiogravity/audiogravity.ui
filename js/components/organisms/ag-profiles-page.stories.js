@@ -3,13 +3,6 @@ import './ag-profiles-page.js';
 import '../molecules/ag-profile-card.js';
 import '../organisms/ag-card-grid.js';
 
-// Setup Mock Environment
-if (!window.AppState) {
-    window.AppState = {
-        currentTab: 'profiles'
-    };
-}
-
 export default {
     title: 'Pages/ProfilesPage',
     component: 'ag-profiles-page',

@@ -26,7 +26,6 @@ const ICON_MAP = {
  * @prop {string} detail
  * @prop {string} type - 'metric' (default) or 'connection'
  * @prop {boolean} connected - for type="connection"
- * @prop {string} connectionId - for type="connection"
  * @prop {string} sparklineColor
  * @prop {Array} sparklineData - Oldest first; null/undefined = not measured (a gap).
  * @prop {number} sparklineSlots - Window capacity: one bar per measurement, filled from the right.
@@ -44,7 +43,6 @@ export class AgSystemTile extends LitElement {
         detail: { type: String },
         type: { type: String },
         connected: { type: Boolean },
-        connectionId: { type: String },
         sparklineColor: { type: String, attribute: 'sparkline-color' },
         sparklineData: { type: Array },
         sparklineSlots: { type: Number, attribute: 'sparkline-slots' },
@@ -60,7 +58,6 @@ export class AgSystemTile extends LitElement {
         this.unit = '';
         this.detail = '';
         this.connected = false;
-        this.connectionId = '';
         this.sparklineData = [];
         this.sparklineSlots = 0;
         this.sparklineSpan = 0;
@@ -117,7 +114,7 @@ export class AgSystemTile extends LitElement {
                         <div class="connection-dot-large ${this.connected ? 'connected' : ''}"></div>
                         <div class="connection-text-large">${this.connected ? 'Connected' : 'Disconnected'}</div>
                     </div>
-                    <div class="metric-detail">${this.connected ? (this.connectionId ? `ID: ${this.connectionId}` : 'Real-time updates active') : 'Connecting...'}</div>
+                    <div class="metric-detail">${this.connected ? 'Real-time updates active' : 'Connecting...'}</div>
                 </div>
             `;
         }

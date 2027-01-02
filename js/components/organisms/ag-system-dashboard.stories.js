@@ -1,17 +1,10 @@
 import { html } from 'lit';
+import { AppState } from '../../common.js';
 import './ag-system-dashboard.js';
 import '../molecules/ag-system-info.js';
 import '../molecules/ag-system-tile.js';
 import '../molecules/ag-network-card.js';
 import '../molecules/ag-audio-card.js';
-
-// Setup Mock Environment
-if (!window.AppState) {
-    window.AppState = {
-        connected: true,
-        connectionId: 'SB-12345'
-    };
-}
 
 export default {
     title: 'Organisms/SystemDashboard',
@@ -25,8 +18,8 @@ const sysinfoMock = {
         kernel: 'Linux 6.1.21-v8+',
         architecture: 'aarch64',
         network_interfaces: [
-            { name: 'eth0', ip: '192.168.1.15', speed: '1000Mb/s', status: 'up' },
-            { name: 'wlan0', ip: '192.168.1.16', speed: '300Mb/s', status: 'up' }
+            { name: 'eth0', ipv4: ['192.168.1.15'], ipv6: [], mac: 'aa:bb:cc:dd:ee:ff', is_up: true },
+            { name: 'wlan0', ipv4: [], ipv6: [], mac: 'aa:bb:cc:dd:ee:00', is_up: false }
         ]
     },
     cpu: {
@@ -59,38 +52,17 @@ const metricsMock = {
 };
 
 const Template = (args) => {
-    // Seeding alone is not enough: on mount, the FetchControllers auto-fetch and
-    // connectedCallback re-reads AppState.connected, so the mocked hardware and
-    // the LIVE badge were both overwritten by failed requests — the story looked
-    // fine in Storybook while rendering "Disconnected" with empty hardware lists.
-    // Disable the auto-fetch and re-apply the connection state after mount.
+    // Seeding alone is not enough: as it comes on screen, the dashboard reads the hardware
+    // and the app's connection for itself. The first is switched off, the second is the
+    // app's own state.
     const el = document.createElement('ag-system-dashboard');
     el.statusFetch.options.autoFetch = false;
     el.audioFetch.options.autoFetch  = false;
     el.metrics = args.metrics;
     el.statusFetch.data = args.sysinfo;
     el.audioFetch.data = { cards: args.audioDevices };
-    el.isConnected = args.isConnected;
-    // isConnected has three writers: the constructor, an EventEmitter
-    // 'connection-status' handler and a ContextConsumer on appContext. The last
-    // two fire asynchronously after mount, so a plain assignment lost the race
-    // and the LIVE badge rendered "Disconnected". Silence the event handler and
-    // re-apply the value once mounted. (Overriding the property itself breaks
-    // Lit's own accessor and the component renders nothing at all.)
-    el._handleConnectionStatus = () => {};
-    const mounted = el.connectedCallback.bind(el);
-    el.connectedCallback = () => {
-        mounted();
-        el.isConnected = args.isConnected;
-    };
-    // Known limitation: the SSE badge still shows "Disconnected". The third
-    // writer is a ContextConsumer built in the constructor, which fires after
-    // mount and cannot be neutralised from outside — and replacing the property
-    // outright breaks Lit's accessor, leaving the component rendering nothing.
-    // Making this honest needs the component to take its connection state as a
-    // property instead of reaching for a global. The hardware panels, which is
-    // what the story is for, are correct.
-    
+    AppState.connected = args.isConnected;
+
     // Simulate some history data
     el._historyStore = {
         cpu: Array.from({length: 60}, () => 10 + Math.random() * 20),

@@ -4,13 +4,6 @@ import '../molecules/ag-config-card.js';
 import '../organisms/ag-config-editor.js';
 import '../organisms/ag-card-grid.js';
 
-// Setup Mock Environment
-if (!window.AppState) {
-    window.AppState = {
-        currentTab: 'config'
-    };
-}
-
 export default {
     title: 'Pages/ConfigPage',
     component: 'ag-config-page',

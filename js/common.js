@@ -24,52 +24,6 @@ import {
 } from './core/config.js';
 
 // =====================
-// PERFORMANCE TIMERS DOCUMENTATION (Phase 1)
-// =====================
-
-/**
- * IMPORTANT: All timers and intervals used in the application
- * are documented here for performance monitoring and optimization.
- *
- * Active Timers:
- * --------------
- * 1. SSE Connection (sse.js)
- *    - Permanent EventSource connection
- *    - Throttled events: sysinfo (500ms), services_metrics (500ms)
- *    - Auto-paused when tab hidden (Visibility API)
- *
- * 2. Uptime Updates (sse.js:264)
- *    - Interval: 30000ms (30 seconds)
- *    - Calls: GET /sysinfo/status
- *    - Auto-stopped when tab hidden (Phase 1 optimization)
- *
- * 3. Service Worker Updates (common.js:685)
- *    - Interval: 300000ms (5 minutes) - Phase 0 optimized from 60s
- *    - Checks for SW updates
- *    - Runs in background
- *
- * 4. Component-specific polling (only when tab active):
- *    - ag-latency-test.js:158 - 500ms during latency tests
- *    - ag-audio-software-page.js:440 - Variable during package operations
- *    - ag-profiles-page.js:142 - Variable for profile monitoring
- *    - ag-log-viewer.js:147 - Based on refreshInterval prop
- *
- * Removed Timers (Phase 1):
- * -------------------------
- * - ag-system-page.js connection check (was 1000ms) → Now uses EventEmitter
- * - ag-system-dashboard.js connection check (was 1000ms) → Now uses EventEmitter
- *
- * Performance Impact:
- * -------------------
- * - Phase 0: Deferred SSE → -50% CPU at load
- * - Phase 0: Lazy-load pages → -70% memory at load
- * - Phase 0: SW interval 60s→300s → -80% SW checks
- * - Phase 1: Remove connection polling → -10% CPU
- * - Phase 1: Uptime cleanup → -2% CPU when hidden
- */
-
-
-// =====================
 // MEMORY-CACHED LOCALSTORAGE
 // =====================
 
@@ -356,12 +310,6 @@ if (document.body) {
 window.apiGet = apiGet;
 window.handleError = handleError;
 
-
-
-
-
-// formatTimestamp() removed - now using window.Utils.formatTimestamp() from utils.js
-
 // =====================
 // NAVIGATION
 // =====================
@@ -373,12 +321,13 @@ function initNavigation() {
     const tabContents = document.querySelectorAll('.tab-content');
 
     // PERFORMANCE OPTIMIZATION (Phase 0):
-    // Initialize SSE on first tab interaction
-    let sseInitialized = false;
-    const initSSEOnFirstInteraction = () => {
-        if (!sseInitialized) {
-            console.log('[Performance] First interaction detected - initializing SSE and metrics');
-            sseInitialized = true;
+    // The live stream opens once: with the first tab shown, 100 ms after the page is ready
+    // (startInitialTab), or on a gesture made before that.
+    let streamOpened = false;
+    const openStreamOnce = () => {
+        if (!streamOpened) {
+            console.log('[Performance] Opening the live stream, reading the first metrics');
+            streamOpened = true;
             connectSSE();
             loadInitialMetrics();
         }
@@ -478,8 +427,7 @@ function initNavigation() {
         // Lazy-load tab content if needed
         lazyLoadTabContent(tabName);
 
-        // Initialize SSE on first tab change
-        initSSEOnFirstInteraction();
+        openStreamOnce();
 
         // Mutation DOM : show/hide tab content
         const updateDOM = () => {
@@ -572,8 +520,7 @@ function initNavigation() {
     const startInitialTab = () => {
         const initialTab = getInitialTab();
         switchToTab(initialTab);
-        // Initialize SSE on initial tab load
-        initSSEOnFirstInteraction();
+        openStreamOnce();
     };
 
     if (document.readyState === 'loading') {
@@ -585,7 +532,7 @@ function initNavigation() {
     // Fallback: connect on ANY interaction if it hasn't connected yet
     const interactionEvents = ['mousedown', 'keydown', 'touchstart', 'scroll'];
     const onInteraction = () => {
-        initSSEOnFirstInteraction();
+        openStreamOnce();
         interactionEvents.forEach(e => document.removeEventListener(e, onInteraction));
     };
     interactionEvents.forEach(e => document.addEventListener(e, onInteraction, { passive: true }));
@@ -609,18 +556,7 @@ function initApp() {
     // Initialize Visibility API
     initVisibilityManager();
 
-    // PERFORMANCE OPTIMIZATION (Phase 0):
-    // Defer SSE connection and metrics loading until first user interaction
-    // This eliminates ~50% CPU activity at rest
-    // SSE will be initialized on first tab change (see initNavigation)
-
-    // Load initial metrics - DEFERRED (will be called when SSE connects)
-    // loadInitialMetrics();
-
-    // Connect to SSE - DEFERRED until first interaction
-    // connectSSE();
-
-
+    // The stream and the first metrics start with the first tab (startInitialTab, above).
 
     // Load histories
     renderHistory('profile');
@@ -759,9 +695,6 @@ window.addEventListener('beforeunload', () => {
 
     // Close SSE connection
     closeSSE();
-
-    // Clear memory cache (optional, helps with testing)
-    // MemoryCache.clear();
 
     // Note: Event listeners with delegation are automatically cleaned up
     // when the page unloads, no manual removal needed

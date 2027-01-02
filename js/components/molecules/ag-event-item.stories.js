@@ -18,19 +18,17 @@ const Template = (args) => html`
 export const InfoEvent = Template.bind({});
 InfoEvent.args = {
     payload: {
-        timestamp: '19:40:01',
-        level: 'INFO',
-        message: 'System initialization complete',
-        details: { mode: 'full-listen', latency: 'low' }
+        type: 'profile_state',
+        data: { profile_id: 'streaming', new_state: 'active' },
+        timestamp: '2026-03-03T19:40:01+01:00'
     }
 };
 
 export const CriticalEvent = Template.bind({});
 CriticalEvent.args = {
     payload: {
-        timestamp: '19:42:15',
-        level: 'ERROR',
-        message: 'Process xcore-audio-daemon crashed',
-        details: { exit_code: 1, signal: 'SIGABRT' }
+        type: 'error',
+        data: { message: 'Failed to mount network drive' },
+        timestamp: '2026-03-03T19:42:15+01:00'
     }
 };

@@ -32,7 +32,7 @@ Reusable components:  one stylesheet per component under css/components/
 Themes:               3 (Slate, Minimal, Gravity)
 CSS variables:        design tokens defined in themes.css
 Utility classes:      utilities.css
-Linting:              Stylelint — pre-commit hook (Husky 9)
+Linting:              Stylelint — pre-commit hook (.husky/pre-commit)
 ```
 
 ---

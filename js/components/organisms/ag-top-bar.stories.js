@@ -1,4 +1,5 @@
 import { html } from 'lit';
+import { AppState } from '../../common.js';
 import './ag-top-bar.js';
 
 export default {
@@ -6,17 +7,17 @@ export default {
     component: 'ag-top-bar',
     argTypes: {
         connected: { control: 'boolean' },
-        user: { control: 'object' },
         metrics: { control: 'object' },
         showMetrics: { control: 'boolean' }
     },
 };
 
-const Template = (args) => html`
+const Template = (args) => {
+    AppState.connected = args.connected;    // what the bar reads as it comes on screen
+    return html`
   <div style="background: var(--bg-primary); padding-bottom: 100px;">
     <ag-top-bar 
         ?connected="${args.connected}"
-        .user="${args.user}"
         .metrics="${args.metrics}"
         .showMetrics="${args.showMetrics ?? true}">
     </ag-top-bar>
@@ -25,18 +26,17 @@ const Template = (args) => html`
     </div>
   </div>
 `;
+};
 
 export const Connected = Template.bind({});
 Connected.args = {
     connected: true,
-    user: { username: 'admin' },
     metrics: { uptime: 3600, cpu_percent: 12.5, temp: 45.2, memory_percent: 35.8 }
 };
 
 export const Disconnected = Template.bind({});
 Disconnected.args = {
     connected: false,
-    user: null,
     metrics: { uptime: 0, cpu_percent:0, temp: 0, memory_percent: 0 }
 };
 
@@ -44,7 +44,6 @@ Disconnected.args = {
 export const MetricsHidden = Template.bind({});
 MetricsHidden.args = {
     connected: true,
-    user: { username: 'admin' },
     metrics: { uptime: 3600, cpu_percent: 12.5, temp: 45.2, memory_percent: 35.8 },
     showMetrics: false
 };

@@ -1,17 +1,6 @@
 import { html } from 'lit';
 import './ag-config-editor.js';
 
-// Setup Mock Environment
-if (!window.showConfirm) {
-    window.showConfirm = (title, msg) => {
-        console.log('CONFIRM', title, msg);
-        return Promise.resolve(true);
-    };
-}
-if (!window.showToast) {
-    window.showToast = (type, title, msg) => console.log('TOAST', type, title, msg);
-}
-
 export default {
     title: 'Organisms/ConfigEditor',
     component: 'ag-config-editor',
@@ -62,7 +51,7 @@ const Template = (args) => html`
         .rawContent="${args.rawContent}"
         .configFormat="${args.configFormat}"
         .backups="${args.backups}"
-        ?is-guest="${args.isGuest}"
+        .isGuest="${args.isGuest}"
         .guided="${args.guided}"
         .outputs="${args.outputs}"
         .librarySources="${args.librarySources}"

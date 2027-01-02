@@ -3,14 +3,6 @@ import './ag-services-page.js';
 import '../molecules/ag-service-card.js';
 import '../organisms/ag-card-grid.js';
 
-// Setup Mock Environment
-if (!window.AppState) {
-    window.AppState = {
-        currentTab: 'services',
-        connected: true
-    };
-}
-
 export default {
     title: 'Pages/ServicesPage',
     component: 'ag-services-page',

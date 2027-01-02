@@ -1,5 +1,6 @@
 /**
- * Unit tests for ag-performance-page — what Apply All offers, and the load history.
+ * Unit tests for ag-performance-page — what Apply All offers, the load history, and when
+ * its RT monitor reads the box.
  *
  * Apply All offered the first core's governor as read at the last load of the
  * page, and changing a core on its card reloads nothing: a governor just chosen
@@ -8,6 +9,9 @@
  * Each core's load is kept like the System tab's metrics: a window of the newest
  * samples, a gap after a pause in the stream, and the arrival times, from which a
  * card says how long its bars cover.
+ *
+ * The page stays mounted behind the other tabs: it tells its RT monitor whether it is the
+ * one shown, or that went on reading the box for as long as the app was open.
  *
  * Covers:
  * 1. after a choice on a card, Apply All offers that governor
@@ -18,6 +22,7 @@
  * 6. the samples are timed, for the span a card writes
  * 7. the speed above the cards reads "Slowed down" on a Raspberry Pi short of power only;
  *    an Intel processor's measured speed stays, and no speed reads N/A
+ * 8. the RT monitor is told it is shown with the Performance tab, and only then
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { CPU_CORE_METRICS_WINDOW, MAX_SAMPLE_GAP_MS, spanOfLast } from '../../core/metrics-window.js';
@@ -154,6 +159,27 @@ describe('Apply All', () => {
         const el = page();
         el.cpuInfo[0].current_governor = '<b>x</b>';
         expect(await offered(el)).toBe('Set "<b>x</b>" governor on all CPUs?');
+    });
+});
+
+describe('the RT process monitor', () => {
+    /** What the page tells its monitor: whether it is the one shown. */
+    function told(el) {
+        el.dataFetch = { loading: false, error: null };
+        const { strings, values } = el.render();
+        const at = strings.findIndex((text) => text.endsWith('<ag-rt-monitor ?visible='));
+        expect(at).toBeGreaterThan(-1);
+        return values[at];
+    }
+
+    it('is told it is shown with the Performance tab, and only then', () => {
+        const el = page();
+        el._handleTabChanged({ active: 'performance' });
+        expect(told(el)).toBe(true);
+        el._handleTabChanged({ active: 'library' });
+        expect(told(el)).toBe(false);
+        el._handleTabChanged({ active: 'performance' });
+        expect(told(el)).toBe(true);
     });
 });
 

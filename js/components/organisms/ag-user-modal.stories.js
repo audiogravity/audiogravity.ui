@@ -6,17 +6,15 @@ export default {
     component: 'ag-user-modal',
     argTypes: {
         show: { control: 'boolean' },
-        user: { control: 'object' },
-        isEdit: { control: 'boolean' }
+        user: { control: 'object' }
     },
 };
 
 const Template = (args) => html`
   <div style="height: 500px; padding: 20px;">
     <ag-user-modal 
-        ?show="${args.show}"
+        ?is-open="${args.show}"
         .user="${args.user}"
-        ?isEdit="${args.isEdit}"
         @modal-close="${() => console.log('Close requested')}"
         @save="${(e) => console.log('Save user:', e.detail)}">
     </ag-user-modal>
@@ -27,13 +25,11 @@ const Template = (args) => html`
 export const CreateUser = Template.bind({});
 CreateUser.args = {
     show: true,
-    user: null,
-    isEdit: false
+    user: null
 };
 
 export const EditUser = Template.bind({});
 EditUser.args = {
     show: true,
-    user: { id: 1, username: 'admin', role: 'administrator' },
-    isEdit: true
+    user: { id: 1, username: 'admin', role: 'admin' }
 };
