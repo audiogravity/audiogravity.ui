@@ -87,13 +87,9 @@ export class AgPackageCard extends LitElement {
     }
 
     createRenderRoot() {
-        return this; // Light DOM needed for audio-software.css classes
-    }
-
-    connectedCallback() {
-        super.connectedCallback();
-        // Do NOT add 'display-contents' - breaks grid layout
-        // Grid CSS expects ag-package-card to exist as a container
+        // Light DOM needed for audio-software.css classes. Never 'display-contents': the
+        // grid expects ag-package-card to be a box.
+        return this;
     }
 
     _handleAction(action) {

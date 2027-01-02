@@ -33,12 +33,11 @@ vi.mock('../../core/pipeline-state.js', async (importOriginal) => {
     };
 });
 vi.mock('../../ag-icons.js', () => ({
-    iconSmartphone: '', iconServer: '', iconCpu: '', iconAudioWaveform: '',
-    iconAudioLines: '', iconVolume: '', iconMusicNote: '', iconDatabase: '',
-    iconConnection: '',
+    iconServer: '', iconCpu: '', iconAudioWaveform: '', iconAudioLines: '',
+    iconVolume: '', iconConnection: '',
     // Pulled in by library-constants, which the origin badge resolves through.
-    iconRadio: '', iconHardDrive: '', iconWifi: '', iconLibrary: '',
-    iconExternalLink: '', iconCast: '',
+    iconRadio: '', iconHardDrive: '', iconMusicNote: '', iconWifi: '',
+    iconLibrary: '', iconExternalLink: '', iconCast: '',
 }));
 vi.mock('../atoms/ag-source-badge.js', () => ({}));
 // The player-state stream is the component's second input. Subscribing is

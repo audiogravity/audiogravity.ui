@@ -492,14 +492,12 @@ export async function getHraPlaylistGroups(kind, opts) {
  * never kept, so the next visit asks again rather than leaving the advanced form with
  * two empty menus for as long as it stays open.
  *
- * @param {object} [opts]
- * @param {boolean} [opts.force] - Bypass the cache and refetch.
  * @returns {Promise<{formats: Array<object>, moods: Array<object>, sorts: Array<object>}>}
  *   all three empty on any failure
  */
-export async function getHraSearchFilters({ force = false } = {}) {
+export async function getHraSearchFilters() {
     const empty = { formats: [], moods: [], sorts: [] };
-    if (!force && isFresh(hraSearchFilters, TTL_SOURCE_LISTS)) return hraSearchFilters.value;
+    if (isFresh(hraSearchFilters, TTL_SOURCE_LISTS)) return hraSearchFilters.value;
     const inFlight = hraSearchFilters.inFlight
         ?? fetchInto(hraSearchFilters, '/library/highresaudio-search-filters');
     return inFlight
@@ -562,12 +560,10 @@ function _sanitizeHraConnection(body) {
  * nor be handed to a caller who asked after the change — it was the previous
  * account's question.
  *
- * @param {object} [opts]
- * @param {boolean} [opts.force] - Bypass the cache and refetch.
  * @returns {Promise<{connected: boolean, has_subscription?: boolean|null}|null>}
  */
-export async function getHraConnection({ force = false } = {}) {
-    if (!force && isFresh(hraConnection, TTL_HRA_CONNECTION)) return hraConnection.value;
+export async function getHraConnection() {
+    if (isFresh(hraConnection, TTL_HRA_CONNECTION)) return hraConnection.value;
     if (!hraConnection.inFlight) {
         const gen = hraConnection.gen;
         hraConnection.inFlight = apiGet('/highresaudio/connection')
@@ -811,12 +807,11 @@ export function subscribeFavorites(sourceId, cb) {
  * Returns a COPY — the internal cache is never handed out, so a later toggle can't
  * mutate a Set a caller already holds.
  * @param {string} sourceId
- * @param {{force?: boolean}} [opts]
  * @returns {Promise<Set<string>>}
  */
-export async function getFavoriteAlbumIds(sourceId, { force = false } = {}) {
+export async function getFavoriteAlbumIds(sourceId) {
     const e = _favEntry(sourceId);
-    if (!force && isFresh(e, TTL_FAVORITES)) return new Set(e.value);
+    if (isFresh(e, TTL_FAVORITES)) return new Set(e.value);
     if (e.inFlight) return e.inFlight.then((v) => new Set(v));
     e.inFlight = fetchFavoriteIds(sourceId, 'album')
         .then((ids) => { e.value = new Set(ids); e.fetchedAt = Date.now(); return e.value; })

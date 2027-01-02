@@ -115,8 +115,8 @@ describe('the span of a chart', () => {
 
 describe('only what an update measured enters a chart', () => {
     it('adds nothing for an update that carries no charted metric', () => {
-        // sse.js emits {uptime} on its own; it used to add a sample to every chart,
-        // copied from the previous one — or the constructor's zeros.
+        // An uptime alone used to add a sample to every chart, copied from the previous
+        // one — or the constructor's zeros.
         const el = dashboard();
         el._handleSysinfoUpdate({ uptime: 1234 });
         expect(el._historyStore.cpu).toEqual([]);
@@ -141,7 +141,7 @@ describe('only what an update measured enters a chart', () => {
 
     it('takes a reading of 0 as a reading', () => {
         const el = dashboard();
-        el._handleSysinfoUpdate({ cpu_percent: 0, temperature: 0 });
+        el._handleSysinfoUpdate({ cpu_percent: 0, cpu_temp: 0 });
         expect(el._historyStore.cpu).toEqual([0]);
         expect(el._historyStore.temperature).toEqual([0]);
     });

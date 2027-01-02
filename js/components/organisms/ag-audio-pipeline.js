@@ -218,9 +218,6 @@ export class AgAudioPipeline extends LitElement {
         .link-path.active {
             animation: flow var(--flow-speed, 1s) linear infinite;
         }
-        .link-path.active.software {
-            stroke-dasharray: 6 6;
-        }
         @keyframes flow {
             from { stroke-dashoffset: 24; }
             to { stroke-dashoffset: 0; }
@@ -508,12 +505,6 @@ export class AgAudioPipeline extends LitElement {
             width: 20px;
             height: 3px;
             border-radius: 2px;
-        }
-
-        .legend-color-line.dashed {
-            border-top: 2px dashed;
-            height: 0;
-            background: none !important;
         }
 
         /* Minimap styles */
@@ -1102,14 +1093,8 @@ export class AgAudioPipeline extends LitElement {
         let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
 
         for (const n of nodes) {
-            let hw, hh;
-            if (n.type === 'device') {
-                hw = 110;
-                hh = (this._deviceDims?.[n.id]?.deviceHeight ?? 150) / 2;
-            } else {
-                hw = 35;
-                hh = 35;
-            }
+            const hw = 110;
+            const hh = (this._deviceDims?.[n.id]?.deviceHeight ?? 150) / 2;
             minX = Math.min(minX, n.x - hw);
             minY = Math.min(minY, n.y - hh);
             maxX = Math.max(maxX, n.x + hw);
@@ -1299,9 +1284,7 @@ export class AgAudioPipeline extends LitElement {
         const node = (this.pipeline?.nodes || []).find(n => n.id === this._selectedNode.id) || this._selectedNode;
         // Dot background: a graphic.
         const statusFill = node.status === 'active' ? 'var(--color-success)' : 'var(--text-tertiary)';
-        const subtitle = node.type === 'device'
-            ? `${node.manufacturer || ''} ${node.model || ''}`.trim()
-            : node.type;
+        const subtitle = `${node.manufacturer || ''} ${node.model || ''}`.trim();
 
         return html`
             <div class="node-detail-panel" @mousedown=${(e) => e.stopPropagation()}>
@@ -1311,7 +1294,7 @@ export class AgAudioPipeline extends LitElement {
                     <button class="ndp-close" @click=${() => { this._selectedNode = null; }}>×</button>
                 </div>
                 ${subtitle ? html`<div class="ndp-section" style="padding: 5px 12px; font-size: var(--font-size-xxs); color: var(--text-tertiary);">${subtitle}</div>` : ''}
-                ${node.type === 'device' ? this._renderDeviceDetail(node) : this._renderServiceDetail(node)}
+                ${this._renderDeviceDetail(node)}
             </div>
         `;
     }
@@ -1418,36 +1401,6 @@ export class AgAudioPipeline extends LitElement {
         `;
     }
 
-    _renderServiceDetail(node) {
-        const meta = node.metadata || {};
-        // Painted as the colour of a word, so the reading variants.
-        const statusColors = { 'Playing': 'var(--color-success-text)', 'Paused': 'var(--color-warning-text)', 'Stopped': 'var(--text-tertiary)' };
-        const statusColor = statusColors[meta.playback_status] || 'var(--text-tertiary)';
-
-        return html`
-            <div class="ndp-section">
-                ${meta.playback_status ? html`
-                    <div class="ndp-row">
-                        <span class="ndp-label">Status</span>
-                        <span style="color: ${statusColor}; font-size: var(--font-size-xxs); font-weight: 600;">${meta.playback_status}</span>
-                    </div>
-                ` : ''}
-                ${node.volume != null ? html`
-                    <div class="ndp-row"><span class="ndp-label">Volume</span><span class="ndp-value">${node.volume}%</span></div>
-                ` : ''}
-            </div>
-            ${meta.title ? html`
-                <div class="ndp-section">
-                    <div class="ndp-section-title">Now Playing</div>
-                    <div style="font-size: var(--font-size-xs); color: var(--text-primary); margin-bottom: 2px;">${meta.title}</div>
-                    ${meta.artist ? html`<div style="font-size: var(--font-size-xxs); color: var(--text-secondary); margin-bottom: 2px;">${meta.artist}</div>` : ''}
-                    ${meta.album ? html`<div style="font-size: var(--font-size-xxs); color: var(--text-tertiary); margin-bottom: 4px;">${meta.album}</div>` : ''}
-                    ${meta.source_format ? html`<div style="font-size: var(--font-size-xxs); color: var(--color-success-text);">${meta.source_format}</div>` : ''}
-                </div>
-            ` : ''}
-        `;
-    }
-
     // ── Link bubble ───────────────────────────────────────────────────────────
 
     _openLinkBubble(linkId, screenX, screenY) {
@@ -1476,7 +1429,7 @@ export class AgAudioPipeline extends LitElement {
         const sampleBits = sourceNode?.format?.sample_bits || sourceNode?.metadata?.sample_bits;
         const formatStr = resolutionLabel(sampleBits, sampleRate) || null;
 
-        const typeLabel = { alsa: 'ALSA', physical: 'Physical', software: 'Software', internal: 'Internal', network: 'Network', control: 'Control' };
+        const typeLabel = { physical: 'Physical', network: 'Network', control: 'Control' };
         const title = `${typeLabel[link.link_type] || link.link_type}${link.connector ? ' · ' + link.connector.toUpperCase() : ''}`;
 
         return html`
@@ -1591,7 +1544,7 @@ export class AgAudioPipeline extends LitElement {
             `;
         }
 
-        // Shallow-clone nodes so layout mutations (x, y, width, height) never
+        // Shallow-clone nodes so layout mutations (x, y) never
         // touch the original pipeline data owned by this.pipeline.
         let nodes = (this.pipeline.nodes || []).map(n => ({ ...n }));
         let links = this.pipeline.links || [];
@@ -1639,13 +1592,8 @@ export class AgAudioPipeline extends LitElement {
         // Services (MPD, AirPlay, etc.) are now displayed inside the streamer node
         // as internal_services — hide them as standalone nodes.
         const serviceNodeIds = new Set(
-            nodes.filter(n => n.type === 'service' || n.type === 'source').map(n => n.id)
+            nodes.filter(n => n.type === 'service').map(n => n.id)
         );
-        // Build set of internal service IDs per device ("device_id:svc_id")
-        const internalServicePortIds = new Set();
-        nodes.forEach(n => {
-            (n.internal_services || []).forEach(svc => internalServicePortIds.add(`${n.id}:${svc.id}`));
-        });
 
         // Hide software links (services are shown as internal_services inside device nodes)
         links = links.filter(l => l.link_type !== 'software');
@@ -1653,22 +1601,17 @@ export class AgAudioPipeline extends LitElement {
         // Single-pass node indexing (replaces 12 sequential .filter() calls)
         // No 'processing' bucket: that type existed for CamillaDSP, which the core
         // never shipped and no longer declares. It can never reach this loop.
-        const alsaOutputs = [];
-        const devices = [];
         const addedOutputs = [];
         const devicesByType = {
             controller: [], server: [], storage: [], streamer: [],
             source: [], converter: [], amplifier: [], output: [], endpoint: [],
         };
         for (const n of nodes) {
-            if (n.type === 'alsa_output') alsaOutputs.push(n);
-            else if (n.type === 'device') {
-                devices.push(n);
-                // Placed apart (below): in the speakers' column it moved the chain you
-                // described and its link crossed your converter and amplifier.
-                if (isAddedOutputNode(n)) addedOutputs.push(n);
-                else if (n.device_type in devicesByType) devicesByType[n.device_type].push(n);
-            }
+            if (n.type !== 'device') continue;
+            // Placed apart (below): in the speakers' column it moved the chain you
+            // described and its link crossed your converter and amplifier.
+            if (isAddedOutputNode(n)) addedOutputs.push(n);
+            else if (n.device_type in devicesByType) devicesByType[n.device_type].push(n);
         }
 
         const canvasWidth = 2200;
@@ -1683,17 +1626,6 @@ export class AgAudioPipeline extends LitElement {
 
         // Helper to get auto-calculated position if no manual position exists
         this._currentAutoPositions = positions;
-
-        // Position ALSA outputs (normally hidden since services are internal)
-        alsaOutputs.forEach((n, i) => {
-            const autoPos = { x: 200, y: calculateY(i, alsaOutputs.length, canvasHeight) };
-            const manualPos = this.nodePositions[n.id];
-            n.x = manualPos ? manualPos.x : autoPos.x;
-            n.y = manualPos ? manualPos.y : autoPos.y;
-            positions[n.id] = { x: n.x, y: n.y };
-            n.width = 60;
-            n.height = 60;
-        });
 
         // Column X positions for each device type
         const deviceColumnX = {
@@ -1819,7 +1751,7 @@ export class AgAudioPipeline extends LitElement {
 
                 <svg class="svg-canvas" viewBox="0 0 ${canvasWidth} ${canvasHeight}" preserveAspectRatio="xMidYMid meet"
                     @network-interface-click=${(e) => this._openNetworkPopover(e.detail)}
-                    @click=${(e) => { if (!e.target.closest('[data-ni]')) this._networkPopover = null; }}>
+                    @click=${() => { this._networkPopover = null; }}>
                     <g transform="translate(${this.offsetX}, ${this.offsetY}) scale(${this.zoom})">
                         <!-- Network links (behind audio links) -->
                         ${this.showNetworkLinks ? (() => {
@@ -1861,48 +1793,26 @@ export class AgAudioPipeline extends LitElement {
 
                             // Calculate link end points - handle ports for devices
                             const getPortPosition = (node, portId, isSource) => {
-                                if (node.type === 'device') {
-                                    // Device with ports - must match ag-pipeline-node.js exactly
-                                    const { deviceHeight, servicesSectionHeight, nowPlayingSectionHeight } = deviceDims[node.id];
+                                // Device with ports - must match ag-pipeline-node.js exactly
+                                const { deviceHeight, servicesSectionHeight, nowPlayingSectionHeight } = deviceDims[node.id];
 
-                                    const ports = isSource ? (node.outputs || []) : (node.inputs || []);
-                                    // Use search for specific port OR fallback for software links
-                                    let portIndex = ports.findIndex(p => String(p.id) === String(portId));
+                                const ports = isSource ? (node.outputs || []) : (node.inputs || []);
+                                const portIndex = ports.findIndex(p => String(p.id) === String(portId));
 
-                                    if (portIndex === -1 && !isSource && (link.link_type === 'software' || link.link_type === 'alsa')) {
-                                        // Fallback: point software streams to the first available/active input
-                                        portIndex = ports.findIndex(p => p.active);
-                                        if (portIndex === -1 && ports.length > 0) {
-                                            portIndex = 0;
-                                        }
-                                    }
-
-                                    if (portIndex === -1) {
-                                        // Still not found, use center of the device
-                                        return { x: isSource ? 110 : -110, y: 0 };
-                                    }
-
-                                    const totalPortsHeight = ports.length * _portH;
-                                    const bodyHeight = deviceHeight - _hdr - servicesSectionHeight - nowPlayingSectionHeight - 10;
-                                    const startY = _hdr + servicesSectionHeight + nowPlayingSectionHeight + 5 + (bodyHeight - totalPortsHeight) / 2;
-                                    const portY_absolute = startY + portIndex * _portH + (_portH / 2);
-
-                                    const portY = portY_absolute - (deviceHeight / 2);
-                                    const portX = isSource ? 110 : -110;
-
-                                    return { x: portX, y: portY };
-                                } else if (node.type === 'service' || node.type === 'source') {
-                                    // Dynamic badge width from ag-pipeline-node.js
-                                    const metadata = node.metadata || {};
-                                    const trackText = metadata.artist ? `${metadata.artist} - ${metadata.title}` : metadata.title || '';
-                                    const maxTextLength = Math.max(node.name.length, trackText.length, (metadata.source_format || '').length);
-                                    const badgeWidth = Math.min(350, Math.max(180, maxTextLength * 7 + 60));
-                                    return { x: isSource ? badgeWidth / 2 : -badgeWidth / 2, y: 0 };
-                                } else if (node.type === 'alsa_output' || node.type === 'output') {
-                                    return { x: isSource ? 30 : -30, y: 0 }; // Circle radius
-                                } else {
-                                    return { x: isSource ? 25 : -25, y: 0 }; // Default
+                                if (portIndex === -1) {
+                                    // Not found, use center of the device
+                                    return { x: isSource ? 110 : -110, y: 0 };
                                 }
+
+                                const totalPortsHeight = ports.length * _portH;
+                                const bodyHeight = deviceHeight - _hdr - servicesSectionHeight - nowPlayingSectionHeight - 10;
+                                const startY = _hdr + servicesSectionHeight + nowPlayingSectionHeight + 5 + (bodyHeight - totalPortsHeight) / 2;
+                                const portY_absolute = startY + portIndex * _portH + (_portH / 2);
+
+                                const portY = portY_absolute - (deviceHeight / 2);
+                                const portX = isSource ? 110 : -110;
+
+                                return { x: portX, y: portY };
                             };
 
                             const sourcePortPos = getPortPosition(sourceNode, link.source_port, true);
@@ -1946,20 +1856,13 @@ export class AgAudioPipeline extends LitElement {
                         <!-- Selection highlight overlay -->
                         ${this._selectedNode ? (() => {
                             const sn = nodes.find(n => n.id === this._selectedNode.id);
-                            if (!sn) return null;
-                            if (sn.type === 'device') {
-                                const dims = deviceDims[sn.id];
-                                if (!dims) return null;
-                                return svg`<rect
-                                    x="${sn.x - 113}" y="${sn.y - dims.deviceHeight / 2 - 3}"
-                                    width="226" height="${dims.deviceHeight + 6}"
-                                    rx="11" fill="none"
-                                    stroke="var(--accent-primary)" stroke-width="2"
-                                    style="opacity: 0.55; pointer-events: none;"
-                                />`;
-                            }
-                            return svg`<circle cx="${sn.x}" cy="${sn.y}" r="36"
-                                fill="none" stroke="var(--accent-primary)" stroke-width="2"
+                            const dims = sn && deviceDims[sn.id];
+                            if (!dims) return null;
+                            return svg`<rect
+                                x="${sn.x - 113}" y="${sn.y - dims.deviceHeight / 2 - 3}"
+                                width="226" height="${dims.deviceHeight + 6}"
+                                rx="11" fill="none"
+                                stroke="var(--accent-primary)" stroke-width="2"
                                 style="opacity: 0.55; pointer-events: none;"
                             />`;
                         })() : ''}

@@ -28,25 +28,20 @@ import { fileURLToPath } from 'node:url';
  * Names the compatibility layer publishes on `window` and that pre-module scripts still
  * read bare.
  *
- * They are assigned in `js/common.js`, `js/api.js`, `js/core/event-bus.js`,
- * `js/history.js` and `js/ui-helpers.js`, and read without an import by the older
- * non-module code. `readonly` on purpose: the call sites consume them, and the modules
- * that publish them do so through `window.x =`, which is a property write rather than a
- * global assignment, so nothing here needs to be writable.
+ * They are assigned in `js/common.js`, `js/api.js`, `js/history.js` and
+ * `js/ui-helpers.js`, and read without an import by the older non-module code. `readonly`
+ * on purpose: the call sites consume them, and the modules that publish them do so through
+ * `window.x =`, which is a property write rather than a global assignment, so nothing here
+ * needs to be writable.
  */
 const AG_COMPAT_GLOBALS = {
     AppState: 'readonly',
     EventEmitter: 'readonly',
     MemoryCache: 'readonly',
     addToHistory: 'readonly',
-    apiCall: 'readonly',
-    apiCallWithRetry: 'readonly',
     apiGet: 'readonly',
-    apiPost: 'readonly',
-    apiUpload: 'readonly',
     applyTheme: 'readonly',
     escapeHtml: 'readonly',
-    getUserFriendlyError: 'readonly',
     handleError: 'readonly',
     showConfirm: 'readonly',
     showToast: 'readonly',

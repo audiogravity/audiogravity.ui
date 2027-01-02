@@ -38,7 +38,7 @@ const DAC = { id: 'mpd_0', type: 'mpd_output', name: 'Abacus', output_id: 0, act
 function makeEl(overrides = {}) {
     const el = Object.create(AgCastRendererCard.prototype);
     Object.assign(el, {
-        _known: [], _status: null, _volume: null, _loading: false,
+        _known: [], _status: null, _volume: null,
         _loaded: true, _scanning: false, _discovered: null, _switching: null,
         _swipe: { styleFor: () => '', swiping: false, start() {}, move() {}, end() {} },
     }, overrides);
@@ -66,12 +66,12 @@ describe('AgCastRendererCard._load', () => {
         apiGet.mockImplementation(async (url) => url === '/player/outputs'
             ? [DAC, { ...SALON, active: true }, { id: 'uuid:r', type: 'upnp_renderer' }]
             : { volume: 42, transport_state: 'PLAYING' });
-        const el = makeEl();
+        const el = makeEl({ _loaded: false });
         await el._load();
         expect(el._known.map(s => s.id)).toEqual(['cast-1']);
         expect(apiGet).toHaveBeenCalledWith('/cast-renderer/cast-1/status');
         expect(el._volume).toBe(42);
-        expect(el._loading).toBe(false);
+        expect(el._loaded).toBe(true);
     });
 
     it('forgets a stale status when no speaker is selected', async () => {
@@ -84,10 +84,10 @@ describe('AgCastRendererCard._load', () => {
 
     it('a failed load leaves empty lists', async () => {
         apiGet.mockRejectedValue(new Error('down'));
-        const el = makeEl({ _known: [SALON] });
+        const el = makeEl({ _known: [SALON], _loaded: false });
         await el._load();
         expect(el._known).toEqual([]);
-        expect(el._loading).toBe(false);
+        expect(el._loaded).toBe(true);
     });
 });
 
@@ -300,11 +300,11 @@ describe('AgCastRendererCard._onStatusEvent', () => {
 
 describe('AgCastRendererCard render', () => {
     it('nothing before the first load ends', () => {
-        expect(makeEl({ _loading: true, _loaded: false }).render()).toBeNull();
+        expect(makeEl({ _loaded: false }).render()).toBeNull();
     });
 
-    it('a reload keeps the rows and, in Manage, the search button in place', () => {
-        const out = str(makeEl({ mode: 'manage', _loading: true, _known: [SALON] }).render());
+    it('in Manage: the speakers and the search button', () => {
+        const out = str(makeEl({ mode: 'manage', _known: [SALON] }).render());
         expect(out).toContain('Salon');
         expect(out).toContain('Scan Cast speakers');
     });

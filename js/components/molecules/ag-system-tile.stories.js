@@ -18,7 +18,6 @@ const Template = (args) => html`
         .detail="${args.detail}"
         .sparklineData="${args.sparklineData}"
         .sparklineColor="${args.sparklineColor}"
-        .sparklineFill="${args.sparklineFill}"
         .sparklineSlots="${args.sparklineSlots}"
         .sparklineSpan="${args.sparklineSpan}">
     </ag-system-tile>
@@ -35,7 +34,6 @@ CPU.args = {
     detail: 'Load: 0.42, 0.38, 0.35',
     sparklineData: Array.from({ length: 60 }, (_, i) => 18 + (i % 7) + (i === 41 ? 20 : 0)),
     sparklineColor: 'var(--chart-cpu)',
-    sparklineFill: 'var(--chart-cpu-bg)',
     sparklineSlots: 60,
     sparklineSpan: 590 * 1000,
 };
@@ -58,7 +56,6 @@ Temperature.args = {
     detail: 'Core Temp',
     sparklineData: [50, 51, 52, null, 53, 52, 52, 52, 51, 52],
     sparklineColor: 'var(--chart-temperature)',
-    sparklineFill: 'var(--chart-temperature-bg)',
     sparklineSlots: 60,
     sparklineSpan: 90 * 1000,
 };

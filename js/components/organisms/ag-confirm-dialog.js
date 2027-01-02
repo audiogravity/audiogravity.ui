@@ -56,7 +56,6 @@ export class AgConfirmDialog extends LitElement {
         this.destructive = false;
         this.okLabel = 'OK';
         this.cancelLabel = 'Cancel';
-        this._previousFocus = null;
     }
 
     createRenderRoot() {

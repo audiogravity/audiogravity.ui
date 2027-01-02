@@ -51,7 +51,7 @@ export class AgTopBar extends LitElement {
         this.connected = false;
         this.metrics = { ...NO_METRICS };
         // Read here rather than on connection, so a caller (a story) can still set it.
-        this.showMetrics = AppState ? AppState.topBarMetrics !== false : true;
+        this.showMetrics = AppState.topBarMetrics !== false;
         this._listening = false;
 
         this._handleSysinfo = this._handleSysinfo.bind(this);
@@ -131,8 +131,6 @@ export class AgTopBar extends LitElement {
         let temp = this.metrics.temp;
         if (data.cpu_temp !== undefined && data.cpu_temp !== null) {
             temp = data.cpu_temp;
-        } else if (data.temperature !== undefined && data.temperature !== null) {
-            temp = data.temperature;
         } else if (data.max_temp !== undefined && data.max_temp !== null && data.max_temp < 150) {
             temp = data.max_temp;
         }

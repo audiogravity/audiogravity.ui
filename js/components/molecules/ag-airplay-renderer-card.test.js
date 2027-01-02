@@ -49,7 +49,7 @@ const DAC = { id: 'mpd_0', type: 'mpd_output', name: 'Abacus', output_id: 0, act
 function makeEl(overrides = {}) {
     const el = Object.create(AgAirPlayRendererCard.prototype);
     Object.assign(el, {
-        _known: [], _status: null, _volume: null, _loading: false,
+        _known: [], _status: null, _volume: null,
         _loaded: true, _scanning: false, _discovered: null, _switching: null, _asking: null,
         _swipe: { styleFor: () => '', swiping: false, start() {}, move() {}, end() {} },
     }, overrides);
@@ -223,7 +223,7 @@ describe('AgAirPlayRendererCard selection', () => {
 
 describe('AgAirPlayRendererCard render', () => {
     it('nothing before the first load ends', () => {
-        expect(makeEl({ _loading: true, _loaded: false }).render()).toBeNull();
+        expect(makeEl({ _loaded: false }).render()).toBeNull();
     });
 
     it('in the Outputs tab: the selected speaker shows Disconnect, a tap on another plays there', () => {

@@ -33,32 +33,18 @@
 /* Font sizes */
 .text-sm { font-size: var(--font-size-sm); }
 
-/* Text transform */
-.uppercase { text-transform: uppercase; }
-.capitalize { text-transform: capitalize; }
-
 /* =====================
    DISPLAY UTILITIES
    ===================== */
 
 .d-none { display: none !important; }
 .inline-flex { display: inline-flex; }
-.flex { display: flex; }
 
 .flex-center {
     display: flex;
     align-items: center;
     gap: var(--spacing-sm);
 }
-
-.flex-end {
-    display: flex;
-    justify-content: flex-end;
-    gap: var(--spacing-sm);
-}
-
-/* Display: contents for web components */
-.display-contents { display: contents; }
 
 /* =====================
    CHART CONTAINERS
@@ -197,9 +183,4 @@
 /* Stagger animation with CSS custom property */
 .stagger-delay {
     animation-delay: calc(var(--delay-index, 0) * 0.05s);
-}
-
-/* For tiles/cards with dynamic delays */
-[data-delay-index] {
-    animation-delay: calc(attr(data-delay-index number, 0) * 0.05s);
 }

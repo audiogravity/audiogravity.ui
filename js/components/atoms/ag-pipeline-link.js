@@ -13,16 +13,14 @@ import { resolutionLabel } from '../../player-utils.js';
  * @param {number} link.targetY - Ending Y coordinate.
  * @param {boolean} link.active - Whether the link is currently carrying a signal.
  * @param {boolean} [link.bitPerfect] - Whether the signal is bit-perfect.
- * @param {string} [link.link_type] - Type of link (software, alsa, physical, internal).
+ * @param {string} [link.link_type] - Type of link (physical, network, control).
  * @param {string} [link.connector] - Physical connector type (toslink, rca, etc.).
  * @param {string} [link.flow_color] - Override for the link color.
- * @param {boolean} [link.showBitrate] - Whether to show bitrate badge.
- * @param {boolean} [link.showBitPerfect] - Whether to show bit-perfect badge.
  * @param {Object} [sourceNode] - The source node data (used for audio format info).
  * @returns {import('lit').TemplateResult} SVG fragment representing the link.
  */
 export const renderPipelineLink = (link, sourceNode) => {
-    const { sourceX, sourceY, targetX, targetY, active, bitPerfect, link_type, connector, flow_color, showBitrate = true, showBitPerfect = true, animationsEnabled = true, link_id } = link;
+    const { sourceX, sourceY, targetX, targetY, active, bitPerfect, link_type, connector, flow_color, animationsEnabled = true, link_id } = link;
     const sampleRate = sourceNode?.format?.sample_rate;
     const sampleBits = sourceNode?.format?.sample_bits;
 
@@ -58,12 +56,9 @@ export const renderPipelineLink = (link, sourceNode) => {
     const connectorStrokes = {
         'toslink': '#22d3ee', // Cyan
         'optical': '#22d3ee',
-        'rca': 'var(--color-error)',      // Rose/Red
         'usb-b': 'var(--color-info)',     // Blue
         'usb-a': 'var(--color-info)',
         'xlr': '#a855f7',                 // Purple
-        'banana': 'var(--color-warning)', // Amber
-        'spk': 'var(--color-warning)',
         'rj45': 'var(--color-success)',   // Green
         'antenna': 'var(--color-info)'    // Blue
     };
@@ -73,10 +68,7 @@ export const renderPipelineLink = (link, sourceNode) => {
     // codebase for text colours. The base tokens are the ones chosen for
     // graphics, and the legend swatches read the same ones.
     const linkStyles = {
-        'software': { stroke: 'var(--color-info)', width: 2, dashArray: '4 4' },
-        'alsa': { stroke: 'var(--color-success)', width: 2.5, dashArray: '' },
         'physical': { stroke: connectorStrokes[connector?.toLowerCase()] || 'var(--color-warning)', width: 3, dashArray: '' },
-        'internal': { stroke: 'var(--text-secondary)', width: 1.5, dashArray: '2 2' },
         'network': { stroke: 'var(--color-success)', width: 2, dashArray: '8 4' },
         'control': { stroke: 'var(--color-warning)', width: 1.5, dashArray: '5 3' },
     };
@@ -131,16 +123,16 @@ export const renderPipelineLink = (link, sourceNode) => {
             <!-- OPTIMIZATION: full-resolution and format badges with cache (stable values).
                  FULL RES, not BIT-PERFECT: the check is that the connector can carry
                  the format sent to the card, not that nothing upstream altered it. -->
-            ${cache((active && bitPerfect && showBitPerfect) ? svg`
+            ${cache((active && bitPerfect) ? svg`
                 <g transform="translate(${(sourceX + targetX)/2}, ${(sourceY + targetY)/2 - 10})">
                     <rect x="-35" y="-12" width="70" height="14" rx="7" style="fill: none; stroke: ${bitPerfectStroke}; stroke-width: 1.5;" />
                     <text y="-2" style="fill: ${bitPerfectInk}; font-size: 7px; font-weight: bold; text-anchor: middle; letter-spacing: 0.5px;">FULL RES</text>
-                    ${(formatInfo && showBitrate) ? svg`
+                    ${formatInfo ? svg`
                         <text y="8" style="fill: ${bitPerfectInk}; font-size: 6px; font-weight: 600; text-anchor: middle;">${formatInfo}</text>
                     ` : ''}
                 </g>
             ` : null)}
-            ${cache((active && !bitPerfect && formatInfo && showBitrate) ? svg`
+            ${cache((active && !bitPerfect && formatInfo) ? svg`
                 <g transform="translate(${(sourceX + targetX)/2}, ${(sourceY + targetY)/2 - 10})">
                     <rect x="${-formatInfo.length * 2.5}" y="-7" width="${formatInfo.length * 5}" height="14" rx="7" style="fill: var(--bg-primary); stroke: ${strokeColor}; fill-opacity: 0.8;" />
                     <text y="3" style="fill: ${strokeColor}; font-size: 7px; font-weight: 600; text-anchor: middle;">${formatInfo}</text>

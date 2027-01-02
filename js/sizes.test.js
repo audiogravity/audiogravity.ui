@@ -122,10 +122,10 @@ describe('sizes come from the scale', () => {
 
     it('leaves the pipeline diagram off the scale', () => {
         // Not an oversight — a boundary. Those numbers are chosen against a viewBox, and a
-        // future sweep should find this case rather than "tidy" ninety-one of them.
+        // future sweep should find this case rather than "tidy" them.
         const svg = ['js/components/atoms/ag-pipeline-node.js', 'js/components/atoms/ag-pipeline-link.js'];
         const literals = svg.reduce((n, f) => n + [...read(f).matchAll(/font-size:\s*[0-9.]+(px|rem)/g)].length, 0);
-        expect(literals, 'the diagram stopped sizing its own text').toBeGreaterThan(20);
+        expect(literals, 'the diagram stopped sizing its own text').toBeGreaterThan(12);
 
         const onScale = svg.filter(f => /font-size:\s*var\(--font-size/.test(read(f)));
         expect(onScale, 'diagram text put on the page scale').toEqual([]);

@@ -376,16 +376,6 @@ ag-service-card.is-focused > .service-tile {
     color: var(--color-success-text);
 }
 
-.service-enabled-badge.clickable.error {
-    border-color: var(--color-error);
-    color: var(--color-error-text);
-}
-
-.service-enabled-badge.clickable.secondary {
-    border-color: var(--text-tertiary);
-    color: var(--text-secondary);
-}
-
 /* Service/Profile state indicator alignment */
 .service-state-indicator,
 .profile-status-indicator {

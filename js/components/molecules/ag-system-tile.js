@@ -28,7 +28,6 @@ const ICON_MAP = {
  * @prop {boolean} connected - for type="connection"
  * @prop {string} connectionId - for type="connection"
  * @prop {string} sparklineColor
- * @prop {string} sparklineFill
  * @prop {Array} sparklineData - Oldest first; null/undefined = not measured (a gap).
  * @prop {number} sparklineSlots - Window capacity: one bar per measurement, filled from the right.
  * @prop {number} sparklineSpan - Milliseconds the held measurements cover, for the duration caption.
@@ -47,7 +46,6 @@ export class AgSystemTile extends LitElement {
         connected: { type: Boolean },
         connectionId: { type: String },
         sparklineColor: { type: String, attribute: 'sparkline-color' },
-        sparklineFill: { type: String, attribute: 'sparkline-fill' },
         sparklineData: { type: Array },
         sparklineSlots: { type: Number, attribute: 'sparkline-slots' },
         sparklineSpan: { type: Number }
@@ -100,35 +98,14 @@ export class AgSystemTile extends LitElement {
     }
 
     createRenderRoot() {
-        return this; // Light DOM
-    }
-
-    connectedCallback() {
-        super.connectedCallback();
-        // Do NOT add 'display-contents' - breaks grid layout
-        // Grid CSS expects ag-system-tile to exist as a container
-    }
-
-    /**
-     * Proxy method to update the internal sparkline.
-     * If simple querySelector fails (not yet in DOM), it tries to find it.
-     */
-    async addDataPoint(val) {
-        // Ensure we've rendered at least once
-        if (this.updateComplete) await this.updateComplete;
-
-        const spark = this.querySelector('ag-sparkline');
-        if (spark && typeof spark.addDataPoint === 'function') {
-            spark.addDataPoint(val);
-        }
+        // Light DOM. Never 'display-contents': the grid expects ag-system-tile to be a box.
+        return this;
     }
 
     _renderIcon(iconClass) {
         const svgContent = ICON_MAP[iconClass];
-        if (svgContent) {
-            return html`<svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${svgContent}</svg>`;
-        }
-        return html`<span class="${iconClass}"></span>`;
+        if (!svgContent) return nothing;
+        return html`<svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${svgContent}</svg>`;
     }
 
     render() {
@@ -160,7 +137,6 @@ export class AgSystemTile extends LitElement {
                             slots=${this.sparklineSlots}
                             .data=${this.sparklineData}
                             line-color="${this.sparklineColor}"
-                            fill-color="${this.sparklineFill || 'transparent'}"
                             caption-start=${this._maxCaption()}
                             caption-end=${this._spanCaption()}
                             auto-scale>

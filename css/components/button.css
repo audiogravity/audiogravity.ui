@@ -12,8 +12,7 @@
  * @description Action button of the tiles, cards and panels: always compact (its size is
  * the shared compact box, further down), or in a dialog's footer (the medium box).
  * `.tile-action-btn` is the tiles' name for the same button and shares every rule here;
- * two of its variants have names of their own — `.start` / `.activate` are `.success`,
- * `.stop` / `.deactivate` are `.error`.
+ * one of its variants has names of its own — `.start` / `.activate` are `.success`.
  * Variants: `.success`, `.error`, `.warning`, and the modifier `.btn-action--ghost`.
  */
 .btn-action,
@@ -63,14 +62,13 @@
 }
 
 /* Error variant */
-.btn-action.error,
-.tile-action-btn:is(.stop, .deactivate) {
+.btn-action.error {
     border-color: var(--color-error);
     color: var(--color-error-text);
 }
 
 @media (hover: hover) {
-    :is(.btn-action.error, .tile-action-btn:is(.stop, .deactivate)):hover:where(:not(:disabled, [aria-disabled="true"])) {
+    .btn-action.error:hover:where(:not(:disabled, [aria-disabled="true"])) {
         background: var(--color-error-bg, var(--btn-error-hover-bg));
         border-color: var(--color-error);
         transform: translateY(-1px) scale(1.05);
@@ -179,19 +177,6 @@
     }
 }
 
-/* Success : bouton de confirmation/sauvegarde */
-.action-btn.success {
-    border-color: var(--action-positive);
-    color: var(--action-positive-text);
-}
-
-@media (hover: hover) {
-    .action-btn.success:hover:where(:not(:disabled, [aria-disabled="true"])) {
-        background: var(--action-positive);
-        color: var(--bg-primary);
-    }
-}
-
 /* The variant of every button that deletes, removes or interrupts (user decision: one
    colour for what destroys; a window's Cancel Operation took it, 2026-10-11). The label carries the orange too, as on .btn-action.warning: the
    amber border alone reads at 2.1:1 on a light page, under the 3:1 a control's edge
@@ -208,15 +193,6 @@
     .action-btn.warning:hover:where(:not(:disabled, [aria-disabled="true"])) {
         background: var(--color-warning);
         color: var(--text-on-warning);
-    }
-}
-
-.action-btn.error { border-color: var(--color-error); }
-
-@media (hover: hover) {
-    .action-btn.error:hover:where(:not(:disabled, [aria-disabled="true"])) {
-        background: var(--color-error);
-        color: var(--bg-primary);
     }
 }
 
@@ -291,30 +267,6 @@
         background: var(--bg-hover);
         color: var(--text-primary);
         border-color: var(--text-primary);
-    }
-}
-
-.icon-btn [class^="icon-"] {
-    transition: transform var(--transition-fast);
-}
-
-@media (hover: hover) {
-    .icon-btn:hover [class^="icon-"] {
-        transform: scale(1.2); /* Basic hover animation */
-    }
-}
-
-/* Specific rotation for Documentation icon */
-@media (hover: hover) {
-    .icon-btn:hover .icon-books {
-        transform: scale(1.2) rotate(-10deg);
-    }
-}
-
-/* Specific shift for Exit icon */
-@media (hover: hover) {
-    .icon-btn:hover .icon-exit {
-        transform: translateX(2px) scale(1.1);
     }
 }
 

@@ -1,7 +1,6 @@
 import { ContextProvider } from '@lit/context';
 import { appContext } from './app-context.js';
 import { EventBus, AppState } from './event-bus.js';
-import { getCurrentUser } from '../auth.js';
 
 /**
  * AppContextProvider mounts to document.body and provides 
@@ -25,7 +24,6 @@ class AppContextProvider {
     _updateState() {
         // Collect current state to broadcast
         const state = {
-            user: getCurrentUser(),
             theme: AppState.theme,
             currentTab: AppState.currentTab,
             connected: AppState.connected

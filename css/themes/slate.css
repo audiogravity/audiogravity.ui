@@ -69,17 +69,6 @@
 
     /* red-500 - ≥ 500 µs */
 
-    /* Sparkline activity level colors (Services tab) */
-    --activity-low: #10B981;
-
-    /* green  — low activity  */
-    --activity-medium: #F59E0B;
-
-    /* amber  — medium activity */
-    --activity-high: #EF4444;
-
-    /* red    — high activity  */
-
     /* Sparkline chart colors (System, Performance, Services). A bar owes 3:1 on its
        ground (WCAG 1.4.11, js/colors.test.js). The lighter shades these replace read 1.5
        to 2.1:1 once faded, and the amber and the green 2.0 to 2.5:1 even at full
@@ -90,7 +79,6 @@
     --chart-memory: #6D28D9;
     --chart-memory-bg: rgb(139 92 246 / 0.15);
     --chart-temperature: #B45309;
-    --chart-temperature-bg: rgb(245 158 11 / 0.15);
     --chart-network: #047857;
     --chart-network-bg: rgb(16 185 129 / 0.15);
     --chart-disk: #BE185D;
@@ -265,17 +253,6 @@
     --histogram-critical: #F87171;
 
     /* red-400 - ≥ 500 µs */
-
-    /* Sparkline activity level colors — Dark Mode */
-    --activity-low: #34D399;
-
-    /* emerald-400 — low activity  */
-    --activity-medium: #FBBF24;
-
-    /* amber-400   — medium activity */
-    --activity-high: #F87171;
-
-    /* red-400     — high activity  */
 
     /* Accent Colors (for buttons, links, etc.) */
     --accent-primary: #818CF8;

@@ -1278,7 +1278,6 @@ export class AgNowPlayingFullscreen extends LitElement {
                             </svg>
                         </button>
                         <ag-sleep-timer
-                            ?playing=${s?.playing ?? false}
                             .sleepEnd=${this._sleepEnd}
                             @sleep-set=${(e) => this._setSleepTimer(e.detail.minutes)}
                             @sleep-cancel=${() => this._cancelSleepTimer()}

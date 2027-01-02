@@ -11,7 +11,6 @@ import { showBoxNotice } from './core/box-notice.js';
 export const sseStats = {
     totalEvents: 0,
     eventsByType: {},
-    lastEventTime: null,
     eventsInLastSecond: 0,
     startTime: Date.now()
 };
@@ -81,7 +80,6 @@ export function handleWorkerMessage(e) {
     // Update Stats (Phase 3)
     const now = Date.now();
     sseStats.totalEvents++;
-    sseStats.lastEventTime = now;
     sseStats.eventsByType[type] = (sseStats.eventsByType[type] || 0) + 1;
     eventCountThisSecond++;
 
@@ -199,7 +197,7 @@ export function connectSSE() {
         // No usable credential: a worker connected anyway would collect a 403 and
         // reconnect every few seconds for the life of the tab. Returning (rather than
         // throwing on .toString(), as this used to) also keeps the caller's sequence
-        // alive — loadInitialMetrics() and startUptimeUpdates() run after this call.
+        // alive — loadInitialMetrics() runs after this call.
         console.warn('[SSE] No credentials — dashboard stream not opened.');
         return;
     }
@@ -212,7 +210,6 @@ export function connectSSE() {
             // (Vite serves public/js/sse-worker.js at /js/sse-worker.js)
             sseWorker = new Worker('/js/sse-worker.js');
             sseWorker.onmessage = handleWorkerMessage;
-            AppState.sseConnection = sseWorker;
         } catch (e) {
             console.error('Failed to create SSE Worker, falling back to main thread (disabled for now):', e);
             return;
@@ -234,7 +231,6 @@ export function connectSSE() {
 export function closeSSE() {
     if (!sseWorker) return;
     sseWorker.postMessage({ action: 'close' });
-    AppState.sseConnection = null;
 }
 
 /**
@@ -313,30 +309,4 @@ export async function loadInitialMetrics() {
     } catch (error) {
         console.error('Failed to load initial metrics:', error);
     }
-}
-
-async function loadUptime() {
-    try {
-        const status = await apiGet('/sysinfo/status');
-
-        if ((window.EventEmitter || EventEmitter) && status.uptime_seconds !== undefined) {
-            (window.EventEmitter || EventEmitter).emit('sysinfo-update', { uptime: status.uptime_seconds });
-        }
-    } catch (error) {
-        console.error('Failed to load uptime:', error);
-    }
-}
-
-// PERFORMANCE OPTIMIZATION (Phase 3):
-// Uptime is now included in the 'sysinfo' SSE event.
-// We no longer need a separate timer for it.
-export function startUptimeUpdates() {
-    loadUptime(); // Initial load
-    // Timer removed in favor of SSE (Full-SSE Migration)
-}
-
-
-// Global attachment for legacy code
-if (typeof window !== 'undefined') {
-    window.connectSSE = connectSSE;
 }

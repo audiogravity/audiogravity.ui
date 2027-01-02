@@ -7,7 +7,7 @@ export default {
         active: { control: 'boolean' },
         link_type: {
             control: 'select',
-            options: ['software', 'alsa', 'physical', 'internal']
+            options: ['physical', 'network', 'control']
         },
         connector: {
             control: 'select',
@@ -68,18 +68,6 @@ PhysicalToslink.args = {
     sourceY: 50,
     targetX: 350,
     targetY: 150
-};
-
-export const SoftwareLink = Template.bind({});
-SoftwareLink.args = {
-    active: true,
-    link_type: 'software',
-    sampleRate: 44100,
-    sampleBits: 16,
-    sourceX: 50,
-    sourceY: 100,
-    targetX: 350,
-    targetY: 100
 };
 
 export const InactivePhysical = Template.bind({});

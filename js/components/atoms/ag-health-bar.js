@@ -14,20 +14,17 @@ import { LitElement, html } from 'lit';
  * @attr {number}  active        - Count of active / running items
  * @attr {number}  failed        - Count of failed items
  * @attr {number}  idle          - Count of idle / inactive items
- * @attr {boolean} showCounters  - When set, renders counters (e.g. "2 running · 3 stopped") beside the bar
  *
  * @dependency css/components/health-bar.css - Classes .health-bar, .health-segment, .health-bar-row, …
  *
  * @example
  * <ag-health-bar active="3" failed="1" idle="2"></ag-health-bar>
- * <ag-health-bar active="3" failed="1" idle="2" show-counters></ag-health-bar>
  */
 export class AgHealthBar extends LitElement {
     static properties = {
         active:       { type: Number },
         failed:       { type: Number },
-        idle:         { type: Number },
-        showCounters: { type: Boolean, attribute: 'show-counters' }
+        idle:         { type: Number }
     };
 
     constructor() {
@@ -35,7 +32,6 @@ export class AgHealthBar extends LitElement {
         this.active       = 0;
         this.failed       = 0;
         this.idle         = 0;
-        this.showCounters = false;
     }
 
     createRenderRoot() {
@@ -74,8 +70,6 @@ export class AgHealthBar extends LitElement {
                 ${this.idle   ? html`<span class="health-segment idle"   style="width:${pct(this.idle)}"></span>`   : ''}
             </div>
         `;
-
-        if (!this.showCounters) return bar;
 
         return html`
             <div class="health-bar-row">

@@ -9,7 +9,6 @@
  * @attr {string} heading - Panel title (the `title` property). Never `title`: on the element it
  *   is a tooltip over the whole panel.
  * @attr {Array} items - History items array: [{ timestamp, action, success }]
- * @attr {number} maxItems - Maximum visible items
  *
  * @dependency css/components/history-panel.css - History zone, header and item styles
  *
@@ -25,7 +24,6 @@ export class AgHistoryPanel extends LitElement {
         type: { type: String },
         title: { type: String, attribute: 'heading' },
         items: { type: Array },
-        maxItems: { type: Number },
     };
 
     constructor() {
@@ -33,7 +31,6 @@ export class AgHistoryPanel extends LitElement {
         this.type = 'general';
         this.title = 'HISTORY';
         this.items = [];
-        this.maxItems = 20;
     }
 
     createRenderRoot() {

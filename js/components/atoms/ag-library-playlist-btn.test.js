@@ -59,12 +59,9 @@ describe('ag-library-playlist-btn', () => {
         expect(el.querySelector('button').className).toBe('lib-lr-pl');
     });
 
-    it('is named for assistive technology, and the name can be changed', async () => {
+    it('is named for assistive technology', async () => {
         const el = await mount();
         expect(el.querySelector('button').getAttribute('aria-label')).toBe('Add to playlist');
-        el.label = 'Add the album to a playlist';
-        await el.updateComplete;
-        expect(el.querySelector('button').getAttribute('aria-label')).toBe('Add the album to a playlist');
     });
 });
 

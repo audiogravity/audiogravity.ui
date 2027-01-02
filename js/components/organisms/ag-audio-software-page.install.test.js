@@ -55,7 +55,6 @@ function page() {
     Object.defineProperty(el, '_installDialogFor', { value: HQPLAYERD, writable: true });
     Object.defineProperty(el, '_uninstallDialogFor', { value: null, writable: true });
     el._openLogsModal = vi.fn();
-    el._startPolling = vi.fn();
     return el;
 }
 

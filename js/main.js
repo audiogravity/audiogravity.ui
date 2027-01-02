@@ -29,7 +29,7 @@ import './utils.js';
 // Authentication and common functions (base dependencies)
 import './auth.js';
 import './common.js';
-import { showTabHUD, showToast } from './ui-helpers.js';
+import { showTabHUD } from './ui-helpers.js';
 
 // PWA Install Prompt Manager
 import './pwa-install-prompt.js';

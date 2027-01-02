@@ -5,7 +5,6 @@
  */
 
 import { LitElement, html, svg, nothing } from 'lit';
-import { classMap } from 'lit/directives/class-map.js';
 import { isMeasured } from '../../core/metrics-window.js';
 
 /** Headroom above the highest measurement on a zero-based scale, so its peak never touches the top. */
@@ -89,41 +88,33 @@ export function monotonePath(pts) {
  * Sparkline Chart Web Component
  * @element ag-sparkline
  *
- * @attr {number} max-points - Max number of visible points (default: 60)
  * @attr {string} line-color - Custom line color hex/var
  * @attr {string} fill-color - Custom fill color hex/var
- * @attr {string} activity-level - High/Medium/Low preset colors (CSS class)
- * @attr {string} variant - 'line' (default, stretched curve with gradient), 'area'
- *   (thin smoothed line over a flat area, end dot) or 'bars' (one bar per measurement).
- *   'area' and 'bars' leave a gap where a value is null, and with auto-scale start
- *   their scale at zero; 'bars' draws the first series only. A measurement alone
- *   between two gaps is drawn as a point. The end dot ('area') and the full bar
- *   ('bars') mark the newest slot only when it holds a measurement: a stale value is
- *   not presented as the current one. Their colours are applied as CSS, so a var()
- *   in line-color / fill-color / second-line-color resolves without JS.
- * @attr {number} slots - Window capacity for 'area' and 'bars': values fill it from
- *   the right. 0 (default) spreads the values over the whole width.
- * @attr {string} caption-start - Short text drawn above the chart, left ('area'/'bars').
- * @attr {string} caption-end - Short text drawn above the chart, right ('area'/'bars').
+ * @attr {string} variant - 'area' (default: thin smoothed line over a flat area, end
+ *   dot) or 'bars' (one bar per measurement). Both leave a gap where a value is null,
+ *   and with auto-scale start their scale at zero; 'bars' draws the first series only.
+ *   A measurement alone between two gaps is drawn as a point. The end dot ('area') and
+ *   the full bar ('bars') mark the newest slot only when it holds a measurement: a stale
+ *   value is not presented as the current one. Their colours are applied as CSS, so a
+ *   var() in line-color / fill-color / second-line-color resolves without JS.
+ * @attr {number} slots - Window capacity: values fill it from the right. 0 (default)
+ *   spreads the values over the whole width.
+ * @attr {string} caption-start - Short text drawn above the chart, left.
+ * @attr {string} caption-end - Short text drawn above the chart, right.
  *
- * @dependency css/components/sparkline.css - SVG styling and activity classes
+ * @dependency css/components/sparkline.css - SVG styling
  * @dependency ResizeObserver - For automatic container sizing
  */
 export class AgSparkline extends LitElement {
     static properties = {
         data: { type: Array },
         data2: { type: Array },
-        maxPoints: { type: Number, attribute: 'max-points' },
         lineColor: { type: String, attribute: 'line-color' },
         fillColor: { type: String, attribute: 'fill-color' },
         secondLineColor: { type: String, attribute: 'second-line-color' },
-        activityLevel: { type: String, attribute: 'activity-level' },
-        lineWidth: { type: Number, attribute: 'line-width' },
         minValue: { type: Number, attribute: 'min-value' },
         maxValue: { type: Number, attribute: 'max-value' },
         autoScale: { type: Boolean, attribute: 'auto-scale' },
-        showGrid: { type: Boolean, attribute: 'show-grid' },
-        smooth: { type: Boolean },
         variant: { type: String },
         slots: { type: Number },
         captionStart: { type: String, attribute: 'caption-start' },
@@ -136,47 +127,33 @@ export class AgSparkline extends LitElement {
         super();
         this.data = [];
         this.data2 = null;
-        this.maxPoints = 60;
-        // null = the variant's own default (2 for 'line', 1.25 for 'area').
-        this.lineWidth = null;
-        this.variant = 'line';
+        this.variant = 'area';
         this.slots = 0;
         this.captionStart = '';
         this.captionEnd = '';
         this.minValue = 0;
         this.maxValue = 100;
         this.autoScale = false;
-        this.showGrid = false;
-        this.smooth = true;
-        this.activityLevel = '';
         this.secondLineColor = null;
 
         // Internal state
         this.width = 100;
         this.height = 40;
-        this._gradientId = `spk-${Math.random().toString(36).substr(2, 6)}`;
     }
 
     createRenderRoot() {
         return this;
     }
 
-    connectedCallback() {
-        super.connectedCallback();
-        // Layout styles now handled by CSS (components/sparkline.css)
-    }
-
     firstUpdated() {
         // Observe the component itself (which is inside the parent's container)
-        if (this) {
-            this._resizeObserver = new ResizeObserver((entries) => {
-                for (let entry of entries) {
-                    this.width = entry.contentRect.width || 100;
-                    this.height = entry.contentRect.height || 40;
-                }
-            });
-            this._resizeObserver.observe(this);
-        }
+        this._resizeObserver = new ResizeObserver((entries) => {
+            for (let entry of entries) {
+                this.width = entry.contentRect.width || 100;
+                this.height = entry.contentRect.height || 40;
+            }
+        });
+        this._resizeObserver.observe(this);
     }
 
     disconnectedCallback() {
@@ -187,118 +164,8 @@ export class AgSparkline extends LitElement {
     }
 
     /**
-     * Public API equivalent to old SparklineChart.addDataPoint
-     */
-    addDataPoint(value) {
-        // Direct mutation + strict assignment to trigger Lit's data reactivity
-        const newData = [...this.data, value];
-        if (newData.length > this.maxPoints) {
-            newData.shift();
-        }
-        this.data = newData;
-    }
-
-    _getEffectiveColors() {
-        const bodyStyle = getComputedStyle(document.body);
-        let effLine = this.lineColor;
-        let effFill = this.fillColor;
-
-        // Try to evaluate CSS variables manually (SVG <stop> tags often fail to parse them)
-        const resolveVar = (val) => {
-            if (val && val.includes('var(')) {
-                const match = val.match(/var\((--[^,)]+)(?:,\s*([^)]+))?\)/);
-                if (match) {
-                    const resolved = bodyStyle.getPropertyValue(match[1]).trim();
-                    return resolved || match[2] || val;
-                }
-            }
-            return val;
-        };
-
-        effLine = resolveVar(effLine) || bodyStyle.getPropertyValue('--chart-cpu').trim() || '#000000';
-        effFill = resolveVar(effFill) || bodyStyle.getPropertyValue('--chart-cpu-bg').trim() || 'rgba(85, 85, 85, 0.12)';
-
-        return { line: effLine, fill: effFill };
-    }
-
-    _getScaleRange() {
-        if (this.autoScale && this.data.length > 0) {
-            const allData = this.data2?.length ? [...this.data, ...this.data2] : this.data;
-            const min = Math.min(...allData);
-            const max = Math.max(...allData);
-            const range = max - min;
-
-            const minScale = Math.max(max * 0.5, 1);
-            const effectiveRange = Math.max(range, minScale);
-            const padding = effectiveRange * 0.05;
-
-            return {
-                min: Math.max(0, min - padding),
-                max: max + padding
-            };
-        }
-        return { min: this.minValue, max: this.maxValue };
-    }
-
-    _calculatePoints(minVal, valueRange, dataset = this.data) {
-        const padding = 4;
-        const chartWidth = this.width - (padding * 2);
-        const chartHeight = this.height - (padding * 2);
-        const stepX = dataset.length > 1 ? chartWidth / (dataset.length - 1) : chartWidth;
-
-        return dataset.map((value, index) => {
-            const x = padding + (index * stepX);
-            const normalizedValue = (value - minVal) / (valueRange || 1);
-            const y = padding + chartHeight - (normalizedValue * chartHeight);
-            return { x, y };
-        });
-    }
-
-    _resolveColor(val) {
-        if (!val?.includes('var(')) return val;
-        const match = val.match(/var\((--[^,)]+)(?:,\s*([^)]+))?\)/);
-        if (!match) return val;
-        const resolved = getComputedStyle(document.body).getPropertyValue(match[1]).trim();
-        return resolved || match[2] || val;
-    }
-
-    _generateLinePath(points) {
-        if (points.length === 0) return '';
-        if (points.length === 1) {
-            return `M 0,${points[0].y} L ${this.width},${points[0].y}`;
-        }
-
-        if (this.smooth && points.length > 2) {
-            let path = `M ${points[0].x},${points[0].y}`;
-            for (let i = 0; i < points.length - 1; i++) {
-                const xc = (points[i].x + points[i + 1].x) / 2;
-                const yc = (points[i].y + points[i + 1].y) / 2;
-                path += ` Q ${points[i].x},${points[i].y} ${xc},${yc}`;
-            }
-            path += ` L ${points[points.length - 1].x},${points[points.length - 1].y}`;
-            return path;
-        } else {
-            let path = `M ${points[0].x},${points[0].y}`;
-            for (let i = 1; i < points.length; i++) {
-                path += ` L ${points[i].x},${points[i].y}`;
-            }
-            return path;
-        }
-    }
-
-    _generateFillPath(points, linePath) {
-        if (points.length === 0) return '';
-        if (points.length === 1) {
-            return `${linePath} L ${this.width},${this.height} L 0,${this.height} Z`;
-        }
-        const lastPoint = points[points.length - 1];
-        const firstPoint = points[0];
-        return `${linePath} L ${lastPoint.x},${this.height} L ${firstPoint.x},${this.height} Z`;
-    }
-
-    /**
-     * Scale for the 'area' and 'bars' variants: from zero to just above the highest
-     * measurement with auto-scale, else the declared min/max.
+     * The chart's scale: from zero to just above the highest measurement with
+     * auto-scale, else the declared min/max.
      * @param {number[]} values - Measured values only.
      * @returns {{lo: number, hi: number}}
      */
@@ -309,11 +176,11 @@ export class AgSparkline extends LitElement {
     }
 
     /**
-     * Render the 'area' and 'bars' variants: only what was measured, on a fixed
-     * window when `slots` is set, gaps kept, zero-based with auto-scale.
+     * Only what was measured is drawn, on a fixed window when `slots` is set, gaps
+     * kept, zero-based with auto-scale.
      * @returns {import('lit').TemplateResult}
      */
-    _renderMeasured() {
+    render() {
         // Colours go to the CSS `fill` / `stroke` properties, where var() resolves, so
         // there is no JS resolution (a getComputedStyle per draw, on every sample) and a
         // theme change applies at once, not at the next sample.
@@ -360,7 +227,6 @@ export class AgSparkline extends LitElement {
             const top = (hasCaption ? CAPTION_BAND : 0) + 3, bottom = h - 1.5;
             const y = v => top + (bottom - top) * (1 - Math.min(1, Math.max(0, (v - lo) / span)));
             const toXY = run => run.map(p => [x(p.slot), y(p.value)]);
-            const width = this.lineWidth ?? 1.25;
             const runs = measuredRuns(first.points);
             // A measurement alone between two gaps is still a measurement: a point.
             const point = (p, cls, color, r) => svg`<circle class=${cls} cx="${x(p.slot)}" cy="${y(p.value)}" r="${r}" style="fill: ${color}"></circle>`;
@@ -376,7 +242,7 @@ export class AgSparkline extends LitElement {
                     return svg`
                         <path class="sparkline-area" stroke="none" style="fill: ${fill}"
                             d="${d} L ${pts[pts.length - 1][0]},${h - 1} L ${pts[0][0]},${h - 1} Z"></path>
-                        <path class="sparkline-line" fill="none" stroke-width="${width}" style="stroke: ${line}"
+                        <path class="sparkline-line" fill="none" stroke-width="1.25" style="stroke: ${line}"
                             stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" d="${d}"></path>`;
                 })}
                 ${current ? point(current, 'sparkline-dot', line, 2) : nothing}
@@ -388,70 +254,6 @@ export class AgSparkline extends LitElement {
                 ${captions}
                 <line class="sparkline-baseline" x1="0" x2="${w}" y1="${baseline}" y2="${baseline}"></line>
                 ${body}
-            </svg>
-        `;
-    }
-
-    render() {
-        if (this.variant === 'area' || this.variant === 'bars') return this._renderMeasured();
-        const { line, fill } = this._getEffectiveColors();
-        const range = this._getScaleRange();
-        const valueRange = range.max - range.min;
-        const points = this._calculatePoints(range.min, valueRange);
-
-        let pathLine = '';
-        let pathFill = '';
-        if (this.data.length > 0) {
-            pathLine = this._generateLinePath(points);
-            pathFill = this._generateFillPath(points, pathLine);
-        }
-
-        // Second series (no fill, line only)
-        let pathLine2 = '';
-        if (this.data2?.length > 0) {
-            const points2 = this._calculatePoints(range.min, valueRange, this.data2);
-            pathLine2 = this._generateLinePath(points2);
-        }
-
-        const gridLines = [];
-        if (this.showGrid) {
-            const numLines = 4;
-            for (let i = 0; i <= numLines; i++) {
-                gridLines.push((this.height / numLines) * i);
-            }
-        }
-
-        const lineClasses = {
-            'sparkline-line': true,
-            [`activity-${this.activityLevel}`]: !!this.activityLevel
-        };
-
-        const resolvedSecondColor = this.secondLineColor
-            ? this._resolveColor(this.secondLineColor)
-            : null;
-
-        return html`
-            <svg class="sparkline-svg" viewBox="0 0 ${this.width} ${this.height}" preserveAspectRatio="xMidYMid meet">
-                <defs>
-                    <linearGradient id="${this._gradientId}" x1="0%" y1="0%" x2="0%" y2="100%">
-                        <stop offset="0%" stop-color="${fill}" stop-opacity="1" />
-                        <stop offset="100%" stop-color="${fill}" stop-opacity="0.1" />
-                    </linearGradient>
-                </defs>
-
-                ${this.showGrid ? svg`
-                    <g class="sparkline-grid">
-                        ${gridLines.map(y => svg`
-                            <line x1="0" y1="${y}" x2="${this.width}" y2="${y}" stroke="var(--chart-grid)" stroke-width="1" />
-                        `)}
-                    </g>
-                ` : ''}
-
-                <path class="sparkline-fill" fill="url(#${this._gradientId})" stroke="none" d="${pathFill}"></path>
-                <path class=${classMap(lineClasses)} fill="none" stroke="${line}" stroke-width="${this.lineWidth ?? 2}" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" d="${pathLine}"></path>
-                ${pathLine2 ? svg`
-                    <path class="sparkline-line" fill="none" stroke="${resolvedSecondColor || line}" stroke-width="${this.lineWidth ?? 2}" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 2" vector-effect="non-scaling-stroke" d="${pathLine2}"></path>
-                ` : ''}
             </svg>
         `;
     }

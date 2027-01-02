@@ -35,8 +35,6 @@ import { readStylesheet, cssRules, cssRuleBody, appSources, openingTags } from '
 const ROLES = [
     ['START, ACTIVATE', 'css/components/button.css', '.tile-action-btn:is(.start, .activate)', 'border-color', '--action-positive', '--color-success'],
     ['their words', 'css/components/button.css', '.tile-action-btn:is(.start, .activate)', 'color', '--action-positive-text', '--color-success-text'],
-    ['a confirming button', 'css/components/button.css', '.action-btn.success', 'border-color', '--action-positive', '--color-success'],
-    ['its words', 'css/components/button.css', '.action-btn.success', 'color', '--action-positive-text', '--color-success-text'],
     ['a plain action written as a badge', 'css/components/badge.css', '.badge.action-tag.success:is(button, .clickable)', 'border-color', '--action-tag', '--color-success'],
     ['its words', 'css/components/badge.css', '.badge.action-tag.success:is(button, .clickable)', 'color', '--action-tag-text', '--color-success-text'],
     ['the orange one', 'css/components/badge.css', '.badge.action-tag.warning:is(button, .clickable)', 'border-color', '--action-tag', '--color-warning'],
@@ -46,7 +44,7 @@ const ROLES = [
     ['"1 running"', 'css/components/health-bar.css', '.health-count.running', 'color', '--health-running-text', '--color-success-text'],
     ['the stripe of a critical service', 'css/components/tile.css', '.config-tile.critical', 'border-left-color', '--critical-mark', '--color-warning'],
     ['its CRITICAL tag', 'css/components/badge.css', '.badge.critical-tag', 'color', '--critical-mark-text', '--color-warning-text'],
-    ['the tag\'s tint', 'css/components/badge.css', '.badge:not(button, .clickable, .filled).critical-tag', 'background', '--critical-mark-bg', '--color-warning-bg'],
+    ['the tag\'s tint', 'css/components/badge.css', '.badge:not(button, .clickable).critical-tag', 'background', '--critical-mark-bg', '--color-warning-bg'],
     ['a profile\'s critical services', 'css/profiles.css', '.critical-service-item', 'background', '--critical-mark-bg', '--color-warning-bg'],
     ['their stripe', 'css/profiles.css', '.critical-service-item', 'border-left', '--critical-mark', '--color-warning'],
     ['the stripe of an installed package', 'css/audio-software.css', '.software-card.installed', 'border-left-color', '--installed-mark', '--color-success'],

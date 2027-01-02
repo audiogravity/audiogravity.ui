@@ -102,14 +102,11 @@ export class AgServiceCard extends LitElement {
         return iso ? formatTimestamp(iso) : null;
     }
 
-    connectedCallback() {
-        super.connectedCallback();
-        // Do NOT add 'display-contents' - breaks grid layout
-        // The grid expects ag-service-card to be display:block with .service-tile inside
-    }
-
     createRenderRoot() {
-        return this; // Light DOM for global CSS (tile.css, .service-header, etc.)
+        // Light DOM for global CSS (tile.css, .service-header, etc.). Never
+        // 'display-contents': the grid expects ag-service-card to be a box, with
+        // .service-tile inside.
+        return this;
     }
 
     // Helper functions (NOW imported from utils-lit.js)

@@ -55,7 +55,6 @@ import { iconRefresh } from '../../ag-icons.js';
 import '../molecules/ag-prov-output-picker.js';
 import '../molecules/ag-prov-dop-switch.js';
 import '../molecules/ag-prov-dsd-volume-switch.js';
-import '../molecules/ag-prov-library-picker.js';
 import '../molecules/ag-library-scan-indicator.js';
 import { AgProvLibraryPicker } from '../molecules/ag-prov-library-picker.js';
 

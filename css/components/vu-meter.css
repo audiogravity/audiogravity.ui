@@ -17,11 +17,6 @@ ag-vu-meter .ag-vu-faces {
     gap: var(--spacing-md);
 }
 
-ag-vu-meter[layout="row"] .ag-vu-faces {
-    flex-direction: row;
-    gap: var(--spacing-xl);
-}
-
 /* Side by side in landscape, left above right in portrait: the showcase on a tablet. */
 ag-vu-meter[layout="auto"] .ag-vu-faces {
     flex-direction: row;
@@ -46,7 +41,6 @@ ag-vu-meter .ag-vu-face {
 /* Side by side, the two dials share the width. Only there: stacked, a flex basis of 0
    is a height of 0 — the dials collapsed to their borders (measured in Chromium, 390 px
    wide, 2026-11-01). */
-ag-vu-meter[layout="row"] .ag-vu-face,
 ag-vu-meter[layout="auto"] .ag-vu-face {
     flex: 1 1 0;
 }

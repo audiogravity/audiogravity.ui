@@ -88,15 +88,6 @@ describe('the Escape listener', () => {
     it('survives being disconnected without ever having been shown', () => {
         expect(() => aModal().disconnectedCallback()).not.toThrow();
     });
-
-    it('is not installed at all when escape-close is refused', () => {
-        const modal = aModal();
-        modal.noEscapeClose = true;
-        modal.show = true;
-        modal.updated(new Map([['show', true]]));
-
-        expect(installed.size).toBe(0);
-    });
 });
 
 describe('the dialog\'s accessible name', () => {

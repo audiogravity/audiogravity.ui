@@ -57,7 +57,6 @@ export class AgTerminal extends LitElement {
         this._errorMsg = '';
         this._ws = null;
         this._term = null;
-        this._fitAddon = null;
         this._resizeObserver = null;
     }
 
@@ -252,7 +251,6 @@ export class AgTerminal extends LitElement {
             fitAddon.fit();
 
             this._term = term;
-            this._fitAddon = fitAddon;
 
             /**
              * Write one PTY frame, whatever form it arrived in.

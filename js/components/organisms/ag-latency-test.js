@@ -89,7 +89,6 @@ export class AgLatencyTest extends LitElement {
         this.resultData = null;
         this.currentTestId = null;
         this._chartInstance = null;
-        this._pollingInterval = null;
         this._testHistory = getTestHistory().filter(e => e.type === 'latency');
         this._historyOpen = false;
 
@@ -111,7 +110,6 @@ export class AgLatencyTest extends LitElement {
 
     disconnectedCallback() {
         super.disconnectedCallback();
-        this._stopPolling();
         if (this._chartInstance) {
             this._chartInstance.destroy();
             this._chartInstance = null;
@@ -166,8 +164,6 @@ export class AgLatencyTest extends LitElement {
             this.currentTestId = result.test_id;
 
             addToHistory('performance', `Started latency test (ID: ${result.test_id})`, true);
-
-            this._startPolling();
         } catch (error) {
             handleError(error, 'Failed to start test');
             addToHistory('performance', 'Failed to start latency test', false);
@@ -187,7 +183,6 @@ export class AgLatencyTest extends LitElement {
 
         try {
             await apiPost(`/performance/latency/test/${this.currentTestId}/cancel`);
-            this._stopPolling();
             this.testState = 'idle';
             this.statusData = null;
         } catch (error) {
@@ -195,18 +190,9 @@ export class AgLatencyTest extends LitElement {
         }
     }
 
-    _startPolling() {
-        // Polling removed in favor of SSE (Phase 3)
-    }
-
-    _stopPolling() {
-        // Polling removed in favor of SSE (Phase 3)
-    }
-
     _handleSSEProgress(data) {
         if (data.test_id === this.currentTestId) {
             this._updateStatus(data);
-            this._stopPolling(); // SSE active, stop manual poll
         }
     }
 
@@ -214,7 +200,6 @@ export class AgLatencyTest extends LitElement {
         this.statusData = status;
 
         if (status.status === 'completed' || status.status === 'failed') {
-            this._stopPolling();
             this.testState = status.status;
 
             if (status.status === 'completed') {
@@ -583,7 +568,7 @@ export class AgLatencyTest extends LitElement {
                             </ag-stat-box>
                             <ag-stat-box variant="tertiary" custom-class="stagger-item animate-stagger" custom-style="--delay-index: 4"
                                 label="Std Dev" unit="µs" value-class="xlarge monospace"
-                                .value=${this._formatStat(this.resultData.stats.stddev_us !== undefined ? this.resultData.stats.stddev_us : this.resultData.stats.std_dev_us)}>
+                                .value=${this._formatStat(this.resultData.stats.stddev_us)}>
                             </ag-stat-box>
                         </div>
                         

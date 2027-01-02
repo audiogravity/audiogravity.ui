@@ -1,6 +1,6 @@
 /**
  * @module AgStatBox
- * @description Atomic component for displaying a metric or static value with an optional state color.
+ * @description Atomic component for displaying a metric or static value.
  * Replaces hardcoded .stat-box and .metric-box HTML structures.
  */
 
@@ -13,7 +13,6 @@ import { classMap } from 'lit/directives/class-map.js';
  *
  * @attr {string} label - The label for the statistic
  * @attr {string} value - The value to display
- * @attr {string} state - Activity coloring ('low', 'medium', 'high', 'active', 'warning', 'error', 'success')
  * @attr {string} unit - Optional unit string to append
  * @attr {string} variant - Box styling ('secondary', 'tertiary', etc.)
  * @attr {string} customClass - Additional CSS classes to apply to the box (for animations, etc.)
@@ -25,7 +24,6 @@ export class AgStatBox extends LitElement {
     static properties = {
         label: { type: String },
         value: { type: Object }, // Can be string, number, etc.
-        state: { type: String },
         unit: { type: String },
         variant: { type: String },
         customClass: { type: String, attribute: 'custom-class' },
@@ -37,7 +35,6 @@ export class AgStatBox extends LitElement {
         super();
         this.label = '';
         this.value = '--';
-        this.state = '';
         this.unit = '';
         this.variant = '';
         this.customClass = '';
@@ -50,19 +47,10 @@ export class AgStatBox extends LitElement {
     }
 
     render() {
-        // Map states to existing metric classes if needed, or stick to literal class names
         const valueClasses = {
             'metric-value': true,
             'stat-value': true // compatibility alias
         };
-
-        if (this.state) {
-            // Support exact class names like "active", "warning", or pre-mapped "activity-high"
-            if (this.state === 'low') valueClasses['activity-low'] = true;
-            else if (this.state === 'medium') valueClasses['activity-medium'] = true;
-            else if (this.state === 'high') valueClasses['activity-high'] = true;
-            else valueClasses[this.state] = true;
-        }
 
         // Add custom value classes (monospace, xlarge, etc.)
         if (this.valueClass) {

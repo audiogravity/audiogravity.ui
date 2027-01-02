@@ -46,7 +46,7 @@ Audiogravity uses **3 distinct event mechanisms** with different purposes:
 #### `badge-click`
 **Fired when**: A clickable badge (`clickable` attribute) is clicked  
 **Payload**: `{ type: string, label: string }`  
-**Source**: [ag-badge.js:60](js/components/atoms/ag-badge.js#L60)
+**Source**: [ag-badge.js:55](js/components/atoms/ag-badge.js#L55)
 
 ```javascript
 badge.addEventListener('badge-click', (e) => {
@@ -59,9 +59,9 @@ badge.addEventListener('badge-click', (e) => {
 
 ### `<ag-button>`
 #### `btn-click`
-**Fired when**: The button is clicked and is not disabled  
+**Fired when**: The button is clicked  
 **Payload**: `{}`  
-**Source**: [ag-button.js:69](js/components/atoms/ag-button.js#L69)
+**Source**: [ag-button.js:71](js/components/atoms/ag-button.js#L71)
 
 ```javascript
 button.addEventListener('btn-click', () => {
@@ -377,7 +377,7 @@ configEditor.addEventListener('save', (e) => {
 #### `clear-history`
 **Fired when**: The user clears the event history  
 **Payload**: `{}`  
-**Source**: [ag-history-panel.js:44](js/components/organisms/ag-history-panel.js#L44)
+**Source**: [ag-history-panel.js:41](js/components/organisms/ag-history-panel.js#L41)
 
 ---
 

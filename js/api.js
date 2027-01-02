@@ -6,7 +6,6 @@ import { getAuthToken, fetchInSession, fetchJsonInSession } from './auth.js';
 // API UTILITIES
 // =====================
 
-import { getUserFriendlyError } from './ui-helpers.js';
 import { throwForStatus, readJson, isRetryableFailure } from './net-errors.js';
 
 /**
@@ -205,12 +204,5 @@ export async function apiUpload(endpoint, file) {
 
 // Global attachment for legacy code
 if (typeof window !== 'undefined') {
-    window.getUserFriendlyError = getUserFriendlyError;
-    // other window API properties can remain unassigned until common logic is removed,
-    // or we can assign them:
-    window.apiCall = apiCall;
-    window.apiCallWithRetry = apiCallWithRetry;
     window.apiGet = apiGet;
-    window.apiPost = apiPost;
-    window.apiUpload = apiUpload;
 }

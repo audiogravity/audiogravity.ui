@@ -42,7 +42,7 @@ vi.mock('../../common.js', () => ({
 vi.mock('../../auth.js', () => ({ isGuest: () => false }));
 vi.mock('../../core/FetchController.js', () => ({ FetchController: class {} }));
 vi.mock('../../core/app-context.js', () => ({ appContext: {} }));
-vi.mock('../../utils.js', () => ({ logger: { debug: vi.fn(), error: vi.fn(), log: vi.fn(), warn: vi.fn() } }));
+vi.mock('../../utils.js', () => ({ logger: { log: vi.fn(), warn: vi.fn() } }));
 vi.mock('../../components/molecules/ag-rt-monitor.js', () => ({}));
 vi.mock('../atoms/ag-button.js', () => ({}));
 vi.mock('./ag-card-grid.js', () => ({}));

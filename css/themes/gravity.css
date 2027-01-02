@@ -41,11 +41,6 @@
     --histogram-average: #f59e0b;
     --histogram-critical: #f43f5e;
 
-    /* Sparkline activity */
-    --activity-low: #10b981;
-    --activity-medium: #f59e0b;
-    --activity-high: #f43f5e;
-
     /* Sparkline chart colors (System, Performance, Services). A bar owes 3:1 on its
        ground (WCAG 1.4.11, js/colors.test.js). The lighter shades these replace read 1.5
        to 2.1:1 once faded, and the amber and the green 1.9 to 2.5:1 even at full
@@ -56,7 +51,6 @@
     --chart-memory: #7e22ce;
     --chart-memory-bg: rgb(168 85 247 / 0.12);
     --chart-temperature: #b45309;
-    --chart-temperature-bg: rgb(245 158 11 / 0.12);
     --chart-network: #047857;
     --chart-network-bg: rgb(16 185 129 / 0.12);
     --chart-disk: #be185d;
@@ -193,11 +187,6 @@
     --histogram-good: #00f2fe;
     --histogram-average: #ffb703;
     --histogram-critical: #ff4d6d;
-
-    /* Activity */
-    --activity-low: #00f5d4;
-    --activity-medium: #ffb703;
-    --activity-high: #ff4d6d;
 
     /* Accent - Neon Blue */
     --accent-primary: #00f2fe;

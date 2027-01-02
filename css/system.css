@@ -377,13 +377,6 @@
     font-size: var(--font-size-xs);
 }
 
-/* Remove scroll trap on System tab events list */
-/* stylelint-disable-next-line selector-id-pattern */
-#systemEventsList {
-    max-height: none;
-    overflow-y: visible;
-}
-
 /* Responsive adjustments */
 @media (width <= 768px) {
     .system-grid {

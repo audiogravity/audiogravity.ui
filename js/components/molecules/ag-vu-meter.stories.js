@@ -9,7 +9,7 @@ export default {
     title: 'Molecules/AgVuMeter',
     tags: ['autodocs'],
     argTypes: {
-        layout: { control: 'select', options: ['stack', 'row', 'auto'] },
+        layout: { control: 'select', options: ['stack', 'auto'] },
         fit: { control: 'boolean', description: 'Fit the dials into the box the parent gives (stack or auto)' },
         level: { control: { type: 'range', min: -40, max: 0, step: 1 }, description: 'dBFS RMS, around which the signal moves' },
     },
@@ -69,11 +69,11 @@ FittedToALowBox.args = { layout: 'auto', level: -12 };
 
 /** The showcase's dials, side by side. */
 export const SideBySide = Template.bind({});
-SideBySide.args = { layout: 'row', level: -12 };
+SideBySide.args = { layout: 'auto', level: -12 };
 
 /** A quiet acoustic recording, near −38 dBFS: the needles barely leave their rest. */
 export const QuietRecording = Template.bind({});
-QuietRecording.args = { layout: 'row', level: -36 };
+QuietRecording.args = { layout: 'auto', level: -36 };
 
 /** A box whose music player has no meter output: the dials say so. */
 export const NotSetUp = Template.bind({});

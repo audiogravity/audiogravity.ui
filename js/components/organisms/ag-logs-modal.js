@@ -23,7 +23,6 @@
 import { LitElement, html } from 'lit';
 import { classMap } from 'lit/directives/class-map.js';
 import { showToast } from '../../common.js';
-import { logger } from '../../utils.js';
 import { copyToClipboard } from '../../ui-helpers.js';
 import { iconCopy } from '../../ag-icons.js';
 import './ag-modal.js';
@@ -135,9 +134,6 @@ export class AgLogsModal extends LitElement {
             showToast('info', 'Nothing to copy', 'The log is empty.');
             return;
         }
-        logger.log("--- SYSTEM LOGS EXPORT ---");
-        logger.log(logsText);
-        logger.log("--------------------------");
         try {
             await copyToClipboard(logsText);
             showToast('success', 'Copied', 'The logs are on your clipboard.');

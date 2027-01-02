@@ -695,16 +695,13 @@ export function chainLine(state, { source = '', output = '' } = {}) {
  * Resolves `null` on tainted-canvas / load error.
  *
  * @param {string} url
- * @param {object} [opts]
- * @param {boolean} [opts.crossOrigin=true] - Set `img.crossOrigin = 'anonymous'`.
- *        Required for cross-origin URLs (e.g. backend cover proxy); set false
- *        for same-origin / blob URLs where CORS would block decoding.
  * @returns {Promise<{r:number, g:number, b:number}|null>}
  */
-export function extractDominantColor(url, { crossOrigin = true } = {}) {
+export function extractDominantColor(url) {
     return new Promise((resolve) => {
         const img = new Image();
-        if (crossOrigin) img.crossOrigin = 'anonymous';
+        // Required for cross-origin URLs (e.g. backend cover proxy).
+        img.crossOrigin = 'anonymous';
         img.onload = () => {
             try {
                 const canvas = document.createElement('canvas');

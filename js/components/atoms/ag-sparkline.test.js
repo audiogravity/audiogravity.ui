@@ -1,11 +1,11 @@
 /**
- * Unit tests for ag-sparkline.js — the measured variants ('area', 'bars').
+ * Unit tests for ag-sparkline.js.
  *
- * What these variants promise the reader: only what was measured is drawn, where
+ * What the chart promises the reader, as an area or as bars: only what was measured is drawn, where
  * it was measured. Three measurements sit in three slots on the right of the
  * window instead of stretching across it; a missing one is a gap, never a zero —
  * and, in bars, a zero is never a gap: it keeps a 1 px bar; with auto-scale the scale starts at zero, so a flat line is a stable value and
- * not a magnified wobble. The 'line' variant, used elsewhere, must not move.
+ * not a magnified wobble.
  */
 import { describe, it, expect, beforeAll, afterEach } from 'vitest';
 
@@ -205,19 +205,8 @@ describe("'bars' variant", () => {
     });
 });
 
-describe("'line' variant — unchanged for the charts that use it", () => {
-    it('keeps its 2px stroke and its gradient fill by default', async () => {
-        const el = await mount({ data: [1, 2, 3] });
-        expect(el.querySelector('path.sparkline-line').getAttribute('stroke-width')).toBe('2');
-        expect(el.querySelector('linearGradient')).not.toBeNull();
-    });
-
-    it('still honours an explicit width', async () => {
-        const el = await mount({ data: [1, 2, 3], lineWidth: 1.5 });
-        expect(el.querySelector('path.sparkline-line').getAttribute('stroke-width')).toBe('1.5');
-    });
-
-    it('is what a sparkline without a variant draws', () => {
-        expect(new AgSparkline().variant).toBe('line');
+describe('without a variant', () => {
+    it('draws an area', () => {
+        expect(new AgSparkline().variant).toBe('area');
     });
 });

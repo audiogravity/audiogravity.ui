@@ -157,21 +157,6 @@ describe('a panel that declares a snapshot key', () => {
 
         expect(onError).toHaveBeenCalled();
     });
-
-    it('tells onError that a snapshot was served, since `message` is then null', async () => {
-        // A caller rendering the second argument would otherwise print "null" beside
-        // content that looks live. The third argument is what makes the contract safe.
-        memoryStore({ profiles: PAYLOAD });
-        const onError = vi.fn();
-        const c = new FetchController(fakeHost(), {
-            autoFetch: false, snapshotKey: 'profiles', onError,
-            fetchFn: async () => { throw offlineError(); },
-        });
-
-        await c.fetch();
-
-        expect(onError).toHaveBeenCalledWith(expect.anything(), null, { servedSnapshot: true });
-    });
 });
 
 describe('a failure that carries a status is reported, never papered over', () => {

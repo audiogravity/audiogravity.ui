@@ -17,7 +17,6 @@
  * @attr {string}  heading      - Main label (the `title` property; `title` would be a tooltip)
  * @attr {string}  subtitle     - Secondary label (optional)
  * @attr {boolean} actionable   - When true, render the trailing "+ add" button
- * @attr {string}  action-label - aria/tooltip for the action button (default: "Add to queue")
  * @attr {boolean} favoritable  - When true, render the trailing ★ Favorites toggle
  * @attr {boolean} favorite     - Filled star (item already in Favorites)
  * @attr {boolean} playlistable - When true, render the "Add to playlist" button, between
@@ -58,7 +57,6 @@ export class AgLibraryListRow extends LitElement {
         title:       { type: String, attribute: 'heading' },
         subtitle:    { type: String },
         actionable:  { type: Boolean },
-        actionLabel: { type: String, attribute: 'action-label' },
         favoritable: { type: Boolean },
         favorite:    { type: Boolean },
         playlistable: { type: Boolean },
@@ -81,7 +79,6 @@ export class AgLibraryListRow extends LitElement {
         this.title       = '';
         this.subtitle    = '';
         this.actionable  = false;
-        this.actionLabel = 'Add to queue';
         this.favoritable = false;
         this.favorite    = false;
         this.playlistable = false;
@@ -136,10 +133,7 @@ export class AgLibraryListRow extends LitElement {
                             <ag-library-playlist-btn mode="remove" variant="row"></ag-library-playlist-btn>
                         ` : nothing}
                         ${this.actionable ? html`
-                            <ag-library-add-btn
-                                label=${this.actionLabel}
-                                @click=${this._onAction}>
-                            </ag-library-add-btn>
+                            <ag-library-add-btn @click=${this._onAction}></ag-library-add-btn>
                         ` : nothing}
                     </div>
                 ` : nothing}

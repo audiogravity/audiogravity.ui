@@ -32,11 +32,6 @@
     color: var(--color-success-text);
 }
 
-.validation-success .icon-checkmark {
-    font-size: var(--font-size-xxl);
-    color: var(--color-success-text);
-}
-
 .validation-success strong {
     flex: 1;
 }
@@ -120,12 +115,6 @@
 .validation-header.error .badge.error,
 .validation-header.warning .badge.warning {
     background: var(--bg-secondary);
-}
-
-.validation-header .icon-cross,
-.validation-header .icon-warning,
-.validation-header [class^="icon-"] {
-    font-size: var(--font-size-xl);
 }
 
 .validation-header strong {

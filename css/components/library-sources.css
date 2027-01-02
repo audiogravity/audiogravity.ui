@@ -324,10 +324,6 @@ body.dark-mode .lib-src-mark-dark { display: block; }
     cursor: grab;
 }
 
-.lib-upnp-wrap .lib-src-card.active {
-    border: none;
-}
-
 /* In Manage a server is swiped away, not opened: its header keeps the card's grab
    rather than the pointer of a source to browse. */
 .lib-upnp-wrap .lib-src-card-hd {
@@ -341,23 +337,6 @@ body.dark-mode .lib-src-mark-dark { display: block; }
     align-items: center;
     justify-content: space-between;
     margin-top: 18px;
-}
-
-.lib-upnp-rescan {
-    background: none;
-    border: 0;
-    cursor: pointer;
-    font-family: var(--font-family);
-    font-size: var(--font-size-xxs);
-    color: var(--text-tertiary);
-    letter-spacing: .14em;
-    text-transform: uppercase;
-    padding: 0;
-    transition: color var(--transition-fast);
-}
-
-@media (hover: hover) {
-    .lib-upnp-rescan:hover { color: var(--text-primary); }
 }
 
 .lib-upnp-discover {
@@ -403,10 +382,6 @@ body.dark-mode .lib-src-mark-dark { display: block; }
 /* ── HQPlayer DSP section ─────────────────────────────────────────── */
 
 .lib-hqp-section { margin-top: 18px; }
-
-/* Generic settings section — same layout as lib-hqp-section but decoupled
-   so HQPlayer-specific style changes don't bleed into other sections. */
-.lib-settings-section { margin-top: 18px; }
 
 .lib-hqp-header {
     display: flex;
@@ -830,13 +805,6 @@ ag-airplay-renderer-card[mode="manage"] {
     font-weight: 500;
     background: transparent;
     color: var(--text-primary);
-}
-
-/* ── UPnP Renderer bypass ─────────────────────────────────────────────────── */
-
-.lib-rdr-ic.bypassed {
-    color: var(--text-tertiary);
-    opacity: 0.5;
 }
 
 /* Bypass toggle row reuses .lib-hqp-output-toggle / .lib-hqp-output-label from HQPlayer. */

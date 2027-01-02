@@ -45,7 +45,6 @@ const FOCUS_MARK_MS = 2000;
 export class AgServicesPage extends LitElement {
     static properties = {
         services: { type: Array },
-        config: { type: Object },
         metricsHistory: { type: Object },
         _filter: { type: String, state: true },
         _detailName: { type: String, state: true },
@@ -56,7 +55,6 @@ export class AgServicesPage extends LitElement {
     constructor() {
         super();
         this.services = [];
-        this.config = {};
         // When each service last sent a sample, to tell a pause from the normal rate.
         this._lastSampleAt = {};
         this.metricsHistory = this._loadMetricsHistory();
@@ -75,8 +73,6 @@ export class AgServicesPage extends LitElement {
             autoFetch: false,
             fetchFn: async () => {
                 const config = await apiGet('/profiles/configuration');
-                const servicesConfig = config.services || {};
-
                 const servicesList = [];
                 // Raised when a service could not be read. The loop answers for it rather
                 // than failing, so the caller cannot tell a degraded list from a whole one
@@ -114,7 +110,7 @@ export class AgServicesPage extends LitElement {
                         });
                     }
                 }
-                return { config: servicesConfig, servicesList, degraded };
+                return { servicesList, degraded };
             },
             // See ag-profiles-page: restores this panel on an offline start instead of
             // contradicting the offline banner.
@@ -126,7 +122,6 @@ export class AgServicesPage extends LitElement {
             // because it looks like an answer.
             snapshotWhen: (data) => !data.degraded && (data.servicesList || []).length > 0,
             onSuccess: (data) => {
-                this.config = data.config;
                 this.services = data.servicesList;
                 
                 // PWA Snapshot support
@@ -693,7 +688,6 @@ export class AgServicesPage extends LitElement {
                 </div>
 
                 <ag-health-bar
-                    .showCounters=${true}
                     active=${running}
                     failed=${failed}
                     idle=${idle}
@@ -708,7 +702,7 @@ export class AgServicesPage extends LitElement {
                     .items=${filtered}
                     ?loading=${this.servicesFetch.loading}
                     error=${this.servicesFetch.error || ''}
-                    .renderItem=${(service, _index) => {
+                    .renderItem=${(service) => {
                 // Ensure there is history initialized for this service
                 if (!this.metricsHistory[service.id]) {
                     this._initMetricsHistory(service.id);
@@ -718,8 +712,7 @@ export class AgServicesPage extends LitElement {
                                 id="ag-service-${service.id}"
                                 .service=${service}
                                 .metrics=${service.metrics}
-                                .history=${this.metricsHistory[service.id]}
-                                .delayIndex=${_index}>
+                                .history=${this.metricsHistory[service.id]}>
                             </ag-service-card>
                         `;
             }}

@@ -7,7 +7,6 @@
  *
  * @element ag-library-add-btn
  *
- * @attr {string} label - aria-label (default: "Add to queue")
  * @attr {string} variant - "row" (default, 14px icon inline) | "card" (24×24 overlay with hover fade)
  *
  * @dependency css/components/library-cover.css
@@ -22,7 +21,6 @@ import { libIconButton } from '../utils-lit.js';
 
 export class AgLibraryAddBtn extends LitElement {
     static properties = {
-        label:   { type: String },
         variant: { type: String },
     };
 
@@ -30,13 +28,12 @@ export class AgLibraryAddBtn extends LitElement {
 
     constructor() {
         super();
-        this.label   = 'Add to queue';
         this.variant = 'row';
     }
 
     render() {
         const cls = this.variant === 'card' ? 'lib-ac-add' : 'lib-lr-add';
-        return libIconButton({ cls, label: this.label, icon: iconPlus });
+        return libIconButton({ cls, label: 'Add to queue', icon: iconPlus });
     }
 }
 

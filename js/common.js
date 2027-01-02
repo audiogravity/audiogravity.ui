@@ -3,8 +3,8 @@
 // =====================
 
 import { initAuth, logout, applyRoleClass, requireAuth, tabAllowed } from './auth.js';
-import { apiCall, apiCallWithRetry, apiGet, apiPost, apiUpload } from './api.js';
-import { connectSSE, closeSSE, updateConnectionStatus, updateSystemMetrics, loadInitialMetrics, initVisibilityManager, startUptimeUpdates, sseStats } from './sse.js';
+import { apiCall, apiCallWithRetry, apiGet, apiPost } from './api.js';
+import { connectSSE, closeSSE, updateConnectionStatus, loadInitialMetrics, initVisibilityManager, sseStats } from './sse.js';
 import { showToast, showConfirm, handleError, getUserFriendlyError } from './ui-helpers.js';
 import { addToHistory, clearHistory, renderHistory } from './history.js';
 import { AgTimerManager } from './timer.js';
@@ -161,12 +161,10 @@ const EventEmitter = {
     }
 };
 
-// escapeHtml lives in core/escape-html.js, free of this file's side effects; it is
-// re-exported here and kept global for the pages that call it without importing it.
-export { escapeHtml };
-
 // Make globally available
 window.EventEmitter = EventEmitter;
+// escapeHtml lives in core/escape-html.js, free of this file's side effects; it is kept
+// global for the pages that call it without importing it.
 window.escapeHtml = escapeHtml;
 
 // =====================
@@ -245,7 +243,6 @@ const AppState = {
     topBarMetrics: MemoryCache.get('topBarMetrics', true),
     lockPortrait: MemoryCache.get('lockPortrait', true),
     currentTab: window.location.hash.slice(1) || MemoryCache.get('activeTab', 'profiles'),
-    sseConnection: null,
     profileHistory: MemoryCache.get('profileHistory', []),
     serviceHistory: MemoryCache.get('serviceHistory', []),
     softwareHistory: MemoryCache.get('softwareHistory', []),
@@ -356,10 +353,7 @@ if (document.body) {
 // Error Handling moved to ui-helpers.js to break circular dependency with api.js
 
 // Make API functions globally accessible for legacy support
-window.apiCall = apiCall;
-window.apiCallWithRetry = apiCallWithRetry;
 window.apiGet = apiGet;
-window.apiPost = apiPost;
 window.handleError = handleError;
 
 
@@ -387,7 +381,6 @@ function initNavigation() {
             sseInitialized = true;
             connectSSE();
             loadInitialMetrics();
-            startUptimeUpdates();
         }
     };
 
@@ -624,9 +617,6 @@ function initApp() {
     // Load initial metrics - DEFERRED (will be called when SSE connects)
     // loadInitialMetrics();
 
-    // Load and update uptime - DEFERRED (will be called when SSE connects)
-    // startUptimeUpdates();
-
     // Connect to SSE - DEFERRED until first interaction
     // connectSSE();
 
@@ -791,7 +781,6 @@ export {
     EventEmitter,
 
     // Constants
-    UI_VERSION,
     THEMES,
     API_BASE_URL,
 
@@ -819,20 +808,11 @@ export {
     apiCallWithRetry,
     apiGet,
     apiPost,
-    apiUpload,
 
     // History Management
     addToHistory,
-    clearHistory,
-    renderHistory,
 
     // SSE Connection
-    connectSSE,
     updateConnectionStatus,
-    sseStats,
-
-    // System Metrics
-    applyTheme,
-    updateSystemMetrics,
-    loadInitialMetrics
+    sseStats
 };

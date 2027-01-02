@@ -40,7 +40,7 @@ export class AgPipelinePage extends LitElement {
     connectedCallback() {
         super.connectedCallback();
 
-        const currentTab = window.location.hash.slice(1) || (AppState ? AppState.currentTab : '');
+        const currentTab = window.location.hash.slice(1) || AppState.currentTab;
         this._isActive = (currentTab === 'pipeline');
 
         if (EventEmitter) {

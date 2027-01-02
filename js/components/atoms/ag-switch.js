@@ -43,11 +43,6 @@ export class AgSwitch extends LitElement {
         return this; // Light DOM for global CSS
     }
 
-    connectedCallback() {
-        super.connectedCallback();
-        // Display inline-block now handled by CSS (components/forms.css)
-    }
-
     handleChange(e) {
         if (this.disabled) return;
         e.stopPropagation(); // Prevent native event from bubbling

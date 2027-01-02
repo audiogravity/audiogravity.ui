@@ -64,13 +64,9 @@ export class AgProfileCard extends LitElement {
     }
 
     createRenderRoot() {
-        return this; // Light DOM for global CSS (profiles.css, tile.css)
-    }
-
-    connectedCallback() {
-        super.connectedCallback();
-        // Do NOT add 'display-contents' - breaks grid layout
-        // Grid CSS expects ag-profile-card to exist as a container
+        // Light DOM for global CSS (profiles.css, tile.css). Never 'display-contents': the
+        // grid expects ag-profile-card to be a box.
+        return this;
     }
 
     /**
@@ -100,7 +96,7 @@ export class AgProfileCard extends LitElement {
     _renderCriticalServicesList() {
         if (!this.profile) return html``;
 
-        const startIds = this.profile.services_to_start || this.profile.start || [];
+        const startIds = this.profile.services_to_start || [];
         const criticalIds = startIds.filter(id => this.servicesConfig[id]?.critical);
 
         if (!criticalIds.length) return html``;
@@ -123,7 +119,7 @@ export class AgProfileCard extends LitElement {
     _extractOutput() {
         if (!this.profile || !Object.keys(this.pipelineOutputs).length) return null;
 
-        const startIds = this.profile.services_to_start || this.profile.start || [];
+        const startIds = this.profile.services_to_start || [];
 
         // Build a lookup: logical_name → systemd unit id (e.g. "roon" → "roonbridge")
         const unitMap = {};
@@ -154,24 +150,19 @@ export class AgProfileCard extends LitElement {
      * @returns {import('lit').TemplateResult}
      */
     _renderServicesSummary() {
-        const startIds = this.profile.services_to_start || this.profile.start || this.profile.start_services || [];
-        const stopIds  = this.profile.services_to_stop  || this.profile.stop  || this.profile.stop_services  || [];
+        const startIds = this.profile.services_to_start || [];
+        const stopIds  = this.profile.services_to_stop || [];
         const output   = this._extractOutput();
-
-        if (!this.profile) return html``;
-
-        const startLabels = startIds;
-        const stopLabels  = stopIds;
 
         return html`
             <div class="profile-services-summary">
                 <div class="profile-info-row">
                     <span class="info-label">Starts</span>
-                    <span class="info-value starts">${startLabels.length ? startLabels.join(' · ') : '---'}</span>
+                    <span class="info-value starts">${startIds.length ? startIds.join(' · ') : '---'}</span>
                 </div>
                 <div class="profile-info-row">
                     <span class="info-label">Stops</span>
-                    <span class="info-value stops">${stopLabels.length ? stopLabels.join(' · ') : '---'}</span>
+                    <span class="info-value stops">${stopIds.length ? stopIds.join(' · ') : '---'}</span>
                 </div>
                 <div class="profile-info-row">
                     <span class="info-label">Output</span>
@@ -195,7 +186,6 @@ export class AgProfileCard extends LitElement {
 
         return html`
             <ag-health-bar
-                .showCounters=${true}
                 style="margin-top: var(--spacing-sm)"
                 active=${m.services_active}
                 failed=${m.services_failed}

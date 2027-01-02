@@ -228,7 +228,6 @@ describe('ag-vu-meter — the dials\' layout', () => {
 
     it('shares the width between the dials side by side', () => {
         expect(cssRuleBody(sheet, 'ag-vu-meter[layout="auto"] .ag-vu-face')).toMatch(/flex:\s*1 1 0/);
-        expect(sheet).toMatch(/ag-vu-meter\[layout="row"\] \.ag-vu-face,\s*ag-vu-meter\[layout="auto"\] \.ag-vu-face\s*\{/);
     });
 
     it('fitted, sizes each dial by the box\'s height as well as its width', () => {

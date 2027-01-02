@@ -160,8 +160,7 @@ export class AgSystemDashboard extends LitElement {
         const updated = { ...this.metrics };
 
         if (data.cpu_percent !== undefined) updated.cpu_percent = data.cpu_percent;
-        if (data.load_avg !== undefined) updated.load_avg = data.load_avg;
-        else if (data.load_1min !== undefined) updated.load_avg = [data.load_1min, data.load_5min, data.load_15min];
+        if (data.load_1min !== undefined) updated.load_avg = [data.load_1min, data.load_5min, data.load_15min];
 
         if (data.memory_percent !== undefined) updated.memory_percent = data.memory_percent;
 
@@ -170,7 +169,7 @@ export class AgSystemDashboard extends LitElement {
         if (data.disk_total_gb !== undefined) updated.disk_total_gb = data.disk_total_gb;
 
         // `??`, not `||`: a reading of 0 is a reading.
-        const temp = data.cpu_temp ?? data.temperature ?? data.max_temp;
+        const temp = data.cpu_temp ?? data.max_temp;
         if (temp !== undefined && temp !== null) updated.temperature = temp;
 
         if (data.uptime !== undefined) updated.uptime = data.uptime;
@@ -199,8 +198,8 @@ export class AgSystemDashboard extends LitElement {
 
         // Add to history — what THIS update measured, never the value carried over in
         // `updated` (which is for the figures on screen). An update that measures none
-        // of the charted metrics, such as the uptime-only one sse.js sends on its own,
-        // adds no sample; an absent reading is a null, a gap in its chart.
+        // of the charted metrics adds no sample; an absent reading is a null, a gap in
+        // its chart.
         const readings = {
             cpu: data.cpu_percent,
             memory: data.memory_percent,
@@ -257,8 +256,7 @@ export class AgSystemDashboard extends LitElement {
                     .sparklineData=${this._historyStore.cpu}
                     .sparklineSpan=${this._spanOf('cpu')}
                     sparkline-slots=${this.MAX_HISTORY}
-                    sparkline-color="var(--chart-cpu)" 
-                    sparkline-fill="var(--chart-cpu-bg)">
+                    sparkline-color="var(--chart-cpu)">
                 </ag-system-tile>
 
                 <!-- Temperature Tile -->
@@ -271,8 +269,7 @@ export class AgSystemDashboard extends LitElement {
                     .sparklineData=${this._historyStore.temperature}
                     .sparklineSpan=${this._spanOf('temperature')}
                     sparkline-slots=${this.MAX_HISTORY}
-                    sparkline-color="var(--chart-temperature)" 
-                    sparkline-fill="var(--chart-temperature-bg)">
+                    sparkline-color="var(--chart-temperature)">
                 </ag-system-tile>
 
                 <!-- Memory Tile -->
@@ -285,8 +282,7 @@ export class AgSystemDashboard extends LitElement {
                     .sparklineData=${this._historyStore.memory}
                     .sparklineSpan=${this._spanOf('memory')}
                     sparkline-slots=${this.MAX_HISTORY}
-                    sparkline-color="var(--chart-memory)" 
-                    sparkline-fill="var(--chart-memory-bg)">
+                    sparkline-color="var(--chart-memory)">
                 </ag-system-tile>
 
                 <!-- Disk Tile -->
@@ -299,8 +295,7 @@ export class AgSystemDashboard extends LitElement {
                     .sparklineData=${this._historyStore.disk}
                     .sparklineSpan=${this._spanOf('disk')}
                     sparkline-slots=${this.MAX_HISTORY}
-                    sparkline-color="var(--chart-disk)" 
-                    sparkline-fill="var(--chart-disk-bg)">
+                    sparkline-color="var(--chart-disk)">
                 </ag-system-tile>
 
                 <!-- Network Tile -->
@@ -313,8 +308,7 @@ export class AgSystemDashboard extends LitElement {
                     .sparklineData=${this._historyStore.network}
                     .sparklineSpan=${this._spanOf('network')}
                     sparkline-slots=${this.MAX_HISTORY}
-                    sparkline-color="var(--chart-network)" 
-                    sparkline-fill="var(--chart-network-bg)">
+                    sparkline-color="var(--chart-network)">
                 </ag-system-tile>
                 
                 <!-- Uptime Tile -->

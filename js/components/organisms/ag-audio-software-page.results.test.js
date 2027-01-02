@@ -76,7 +76,6 @@ function page(packages = [HQPLAYERD, MPD, SHAIRPORT]) {
     el._updateGlobalUpdateBadge = vi.fn();
     el._loadPackages = vi.fn();
     el._openLogsModal = vi.fn();
-    el._startPolling = vi.fn();
     return el;
 }
 

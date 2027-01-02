@@ -12,8 +12,7 @@ export default {
             control: 'select',
             options: ['normal', 'large', 'premium']
         },
-        noBackdropClose: { control: 'boolean' },
-        noEscapeClose: { control: 'boolean' }
+        noBackdropClose: { control: 'boolean' }
     },
 };
 
@@ -26,7 +25,6 @@ const Template = (args) => html`
         ?show="${args.show}"
         .size="${args.size}"
         ?no-backdrop-close="${args.noBackdropClose}"
-        ?no-escape-close="${args.noEscapeClose}"
         @modal-close="${() => console.log('Modal close requested')}">
         
         <div slot="body">

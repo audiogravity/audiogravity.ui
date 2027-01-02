@@ -28,11 +28,11 @@ vi.mock('lit/directives/class-map.js', () => ({
 vi.mock('../../ag-icons.js', () => ({
     __esModule: true,
     ...Object.fromEntries(
-        ['iconPower', 'iconRefresh', 'iconTrash', 'iconArrowUp', 'iconArrowDown',
+        ['iconPower', 'iconRefresh', 'iconTrash', 'iconArrowUp',
          'iconFileText', 'iconPencil', 'iconPlay', 'iconSettings',
          'iconInfo', 'iconCheck', 'iconAlert', 'iconClock', 'iconCpu',
          'iconActivity', 'iconChevronDown', 'iconChevronRight', 'iconLock',
-         'iconExternalLink', 'iconZap', 'iconDatabase', 'iconServer',
+         'iconExternalLink', 'iconServer',
         ].map(name => [name, '']),
     ),
 }));

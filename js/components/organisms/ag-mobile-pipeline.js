@@ -6,7 +6,7 @@ import { tellTracksLeftBehind } from '../../library-api.js';
 import { confirmOutputSwitch, restartsToMove, tellSwitchFailed } from '../../output-switch.js';
 import { NETWORK_SPEAKER_TYPES, resolutionLabel } from '../../player-utils.js';
 import { ROON_IDS, STEERING_ALIASES, originBadge, originBadgeName } from '../library-constants.js';
-import { iconSmartphone, iconServer, iconCpu, iconAudioWaveform, iconAudioLines, iconVolume, iconMusicNote as iconFileMusic, iconDatabase, iconConnection } from '../../ag-icons.js';
+import { iconServer, iconCpu, iconAudioWaveform, iconAudioLines, iconVolume, iconConnection } from '../../ag-icons.js';
 import '../atoms/ag-source-badge.js';
 
 /**
@@ -150,16 +150,13 @@ ag-mobile-pipeline .amp-status-dot { width: 8px; height: 8px; border-radius: 50%
 ag-mobile-pipeline .amp-status-dot.active   { background: var(--color-success); }
 ag-mobile-pipeline .amp-status-dot.inactive { background: var(--border-color); }
 ag-mobile-pipeline .amp-device-icon { width: 30px; height: 30px; border-radius: var(--radius-md); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-ag-mobile-pipeline .amp-device-icon span { font-size: var(--font-size-sm); }
-/* Per-device-type icon tints: a deliberate decorative palette (converter/amplifier/
-   controller have no semantic AG token) — kept literal on purpose (UI rule 6 exception). */
-ag-mobile-pipeline .amp-device-icon.controller { background: rgba(245,158,11,0.15); color: #f59e0b; }
+/* Per-device-type icon tints: a deliberate decorative palette (converter and amplifier
+   have no semantic AG token) — kept literal on purpose (UI rule 6 exception). */
 ag-mobile-pipeline .amp-device-icon.server     { background: var(--color-info-bg);  color: var(--color-info-text); }
 ag-mobile-pipeline .amp-device-icon.streamer   { background: var(--accent-primary-alpha);  color: var(--accent-primary-text); }
 ag-mobile-pipeline .amp-device-icon.converter  { background: rgba(139,92,246,0.15);  color: #a78bfa; }
 ag-mobile-pipeline .amp-device-icon.amplifier  { background: rgba(236,72,153,0.15);  color: #f472b6; }
 ag-mobile-pipeline .amp-device-icon.output     { background: var(--color-success-bg);  color: var(--color-success-text); }
-ag-mobile-pipeline .amp-device-icon.source     { background: var(--color-info-bg);  color: var(--color-info-text); }
 ag-mobile-pipeline .amp-device-info { flex: 1; min-width: 0; }
 ag-mobile-pipeline .amp-device-name { font-size: var(--font-size-sm); font-weight: 700; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 ag-mobile-pipeline .amp-device-sub  { font-size: var(--font-size-xxs); color: var(--text-tertiary); margin-top: 1px; }
@@ -395,21 +392,18 @@ ag-mobile-pipeline .amp-output-pill.active .amp-pill-dot { background: var(--col
         // — outputs of the box, where this stream plays on the speaker.
         if (NETWORK_SPEAKER_TYPES.has(s)) return 'default';
         if (s.includes('roon')) return 'roon';
-        if (s.includes('airplay') || s.includes('shairport') || s.includes('apple') || s.includes('tidal_app') || s.includes('qobuz_app')) return 'airplay';
-        if (s.includes('mpd') || s.includes('upnp') || s.includes('jplay')) return 'mpd';
+        if (s.includes('airplay') || s.includes('shairport')) return 'airplay';
+        if (s.includes('mpd') || s.includes('upnp')) return 'mpd';
         return 'default';
     }
 
     _renderDeviceIcon(type) {
         const DEVICE_ICON_MAP = {
-            controller: iconSmartphone,
             server:     iconServer,
             streamer:   iconCpu,
             converter:  iconAudioWaveform,
             amplifier:  iconAudioLines,
             output:     iconVolume,
-            source:     iconFileMusic,
-            storage:    iconDatabase,
         };
         const svgContent = DEVICE_ICON_MAP[type] || iconConnection;
         return html`<svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${svgContent}</svg>`;
@@ -535,10 +529,6 @@ ag-mobile-pipeline .amp-output-pill.active .amp-pill-dot { background: var(--col
                 if (n.metadata?.source_id) return false;    // another stream's
                 if (n.type !== 'device' || n.status !== 'active') return false;
                 if (n.device_type === 'server') return isRoon;
-                if (n.device_type === 'controller') return false;
-                if (n.device_type === 'storage') return false;
-                if (n.device_type === 'source') return false;
-                if (n.device_type === 'endpoint') return false;
                 return ORDER.includes(n.device_type);
             })
             .sort((a, b) => ORDER.indexOf(a.device_type) - ORDER.indexOf(b.device_type));

@@ -341,7 +341,3 @@ body.dark-mode [tabindex]:focus-visible {
 /* stylelint-disable-next-line declaration-no-important */
 .hidden { display: none !important; }
 
-/* ROLE RESTRICTIONS */
-/* stylelint-disable-next-line declaration-no-important */
-body.role-guest .admin-only { display: none !important; }
-
