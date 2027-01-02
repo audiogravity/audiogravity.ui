@@ -5,20 +5,21 @@ export default {
     title: 'Organisms/HistoryPanel',
     component: 'ag-history-panel',
     argTypes: {
-        actions: { control: 'object' }
+        items: { control: 'object' }
     },
 };
 
-const actionsMock = [
-    { id: 1, type: 'service', action: 'restart', target: 'mpd', timestamp: '19:40:01', status: 'success' },
-    { id: 2, type: 'profile', action: 'switch', target: 'Hi-Fi', timestamp: '19:42:15', status: 'success' },
-    { id: 3, type: 'system', action: 'update', target: 'kernel', timestamp: '19:45:00', status: 'error' }
+/** As history.js stores them, newest first. */
+const itemsMock = [
+    { action: 'Failed to save mpd configuration', timestamp: '2026-03-03T19:45:00Z', success: false },
+    { action: 'Saved mpd configuration', timestamp: '2026-03-03T19:42:15Z', success: true },
+    { action: 'Opened mpd configuration', timestamp: '2026-03-03T19:40:01Z', success: true }
 ];
 
 const Template = (args) => html`
   <div style="padding: 20px; max-width: 400px; background: var(--bg-primary);">
     <ag-history-panel 
-        .actions="${args.actions}"
+        .items="${args.items}"
         @clear-history="${() => console.log('History clear requested')}">
     </ag-history-panel>
   </div>
@@ -26,10 +27,10 @@ const Template = (args) => html`
 
 export const Default = Template.bind({});
 Default.args = {
-    actions: actionsMock
+    items: itemsMock
 };
 
 export const Empty = Template.bind({});
 Empty.args = {
-    actions: []
+    items: []
 };

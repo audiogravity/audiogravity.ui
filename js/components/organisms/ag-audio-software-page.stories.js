@@ -4,14 +4,6 @@ import '../molecules/ag-package-card.js';
 import '../organisms/ag-card-grid.js';
 import { AuthState } from '../../auth.js';
 
-// Setup Mock Environment
-if (!window.AppState) {
-    window.AppState = {
-        currentTab: 'audio-software',
-        animationsEnabled: true
-    };
-}
-
 // Render as admin so admin-only controls (the SIMULATE toggle) are visible in stories.
 AuthState.isAuthenticated = true;
 AuthState.user = { role: 'admin' };

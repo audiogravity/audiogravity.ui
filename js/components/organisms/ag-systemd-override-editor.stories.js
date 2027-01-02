@@ -37,7 +37,7 @@ const Template = (args) => html`
     <ag-systemd-override-editor 
         ?is-open="${args.isOpen}"
         .service="${args.service}"
-        ?is-saving="${args.isSaving}"
+        .isSaving="${args.isSaving}"
         @save="${(e) => console.log('SAVE', e.detail)}">
     </ag-systemd-override-editor>
   </div>

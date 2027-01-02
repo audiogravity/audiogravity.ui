@@ -20,8 +20,8 @@ window.fetch = (url, options) => {
         '/auth/users/active': [],
         '/sysinfo/status': { connected: true, uptime: 1000 },
         '/sysinfo/current': { cpu_percent: 10, memory_percent: 20 },
-        '/perf/stats': [],
-        '/performance/cpu/info': []
+        '/performance/cpu/info': [],
+        '/license/online-status': { status: 'no_license' }
     };
 
     const match = Object.keys(mocks).find(key => urlStr.endsWith(key));
@@ -60,6 +60,18 @@ const preview = {
     }
   },
 
+  // The stories are shown one after the other in the same page. What one puts in place of
+  // the page's fetch, or of the app's connection, is taken away after it: left there, it
+  // answered the stories shown next.
+  beforeEach() {
+    const { fetch, AppState } = window;
+    const connected = AppState?.connected;
+    return () => {
+      window.fetch = fetch;
+      if (AppState) AppState.connected = connected;
+    };
+  },
+
   decorators: [
     (story, context) => {
       const { theme, darkMode } = context.globals;
@@ -85,9 +97,6 @@ const preview = {
       // We pass down fake context values depending on storybook globals
       window.__storybookContextProvider.setValue({
           theme: theme || 'slate',
-          darkMode: darkMode === 'dark',
-          user: { username: 'storybook-admin', role: 'admin' },
-          isConnected: true,
           currentTab: 'dashboard'
       });
 

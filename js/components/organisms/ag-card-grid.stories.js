@@ -24,10 +24,10 @@ const Template = (args) => html`
         .error="${args.error}"
         .items="${args.items}"
         .renderItem="${(item) => html`
-            <ag-tile>
-                <div class="tile-header"><strong>${item.title}</strong></div>
-                <div class="tile-body">${item.content}</div>
-            </ag-tile>
+            <div class="system-tile">
+                <h3>${item.title}</h3>
+                <p>${item.content}</p>
+            </div>
         `}">
     </ag-card-grid>
   </div>

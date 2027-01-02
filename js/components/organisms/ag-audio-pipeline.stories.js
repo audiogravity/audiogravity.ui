@@ -6,7 +6,6 @@ export default {
     component: 'ag-audio-pipeline',
     argTypes: {
         zoom: { control: { type: 'number', step: 0.1, min: 0.1, max: 2.0 } },
-        showInactiveSources: { control: 'boolean' },
         showLegend: { control: 'boolean' },
         offsetX: { control: 'number' },
         offsetY: { control: 'number' }
@@ -114,30 +113,30 @@ const mockPipeline = {
     ]
 };
 
-const Template = (args) => html`
+const Template = (args) => {
+    // The diagram reads its pipeline itself: it is told of this one as of a live update.
+    window.dispatchEvent(new CustomEvent('audio-pipeline-update', { detail: args.pipeline || mockPipeline }));
+    return html`
     <div style="width: 100%; height: 600px; border: 1px solid #334155; border-radius: 8px;">
         <ag-audio-pipeline
-            .pipeline="${args.pipeline || mockPipeline}"
             .zoom="${args.zoom || 0.8}"
-            ?showInactiveSources="${args.showInactiveSources}"
             ?showLegend="${args.showLegend}"
             .offsetX="${args.offsetX || 0}"
             .offsetY="${args.offsetY || 0}">
         </ag-audio-pipeline>
     </div>
 `;
+};
 
 export const FullSystem = Template.bind({});
 FullSystem.args = {
     zoom: 0.8,
-    showInactiveSources: true,
     showLegend: false
 };
 
 export const ZoomedIn = Template.bind({});
 ZoomedIn.args = {
     zoom: 1.2,
-    showInactiveSources: true,
     showLegend: false,
     offsetX: 50,
     offsetY: 50
@@ -146,7 +145,6 @@ ZoomedIn.args = {
 export const WithLegend = Template.bind({});
 WithLegend.args = {
     zoom: 0.8,
-    showInactiveSources: true,
     showLegend: true
 };
 
@@ -185,6 +183,5 @@ RoonInAnotherRoom.args = {
         ]
     },
     zoom: 0.8,
-    showInactiveSources: true,
     showLegend: false
 };

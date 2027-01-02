@@ -3,14 +3,6 @@ import './ag-admin-page.js';
 import '../molecules/ag-user-card.js';
 import '../organisms/ag-card-grid.js';
 
-// Setup Mock Environment
-if (!window.AppState) {
-    window.AppState = {
-        currentTab: 'admin',
-        user: { role: 'admin' }
-    };
-}
-
 export default {
     title: 'Pages/AdminPage',
     component: 'ag-admin-page',

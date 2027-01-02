@@ -3,13 +3,6 @@ import './ag-systemd-page.js';
 import '../molecules/ag-systemd-card.js';
 import '../organisms/ag-card-grid.js';
 
-// Setup Mock Environment
-if (!window.AppState) {
-    window.AppState = {
-        currentTab: 'systemd'
-    };
-}
-
 export default {
     title: 'Pages/SystemdPage',
     component: 'ag-systemd-page',

@@ -14,6 +14,10 @@ export default {
         pushSubscribed: { control: 'boolean' },
         docsUrl: { control: 'text' },
     },
+    // As it comes on screen, the panel takes this browser's own answer: the story's is given after.
+    play: ({ canvasElement, args }) => {
+        canvasElement.querySelector('ag-config-panel').pushSubscribed = args.pushSubscribed;
+    },
 };
 
 const Template = (args) => html`
@@ -25,10 +29,7 @@ const Template = (args) => html`
         ._docsUrl="${args.docsUrl ?? null}"
         .theme="${args.theme}"
         .animations="${args.animations}"
-        .pushSubscribed="${args.pushSubscribed}"
-        @close-panel="${() => console.log('Close panel requested')}"
-        @theme-change="${(e) => console.log('Theme change:', e.detail)}"
-        @toggle-animations="${(e) => console.log('Animations toggled:', e.detail)}">
+        .pushSubscribed="${args.pushSubscribed}">
     </ag-config-panel>
   </div>
 `;
