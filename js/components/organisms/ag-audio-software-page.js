@@ -83,7 +83,6 @@ export class AgAudioSoftwarePage extends LitElement {
         this._installDialogFor = null;
         this._uninstallDialogFor = null;
         this._webPasswordDialogFor = null;
-        this._pollInterval = null;
         this._loaded = false;
         try {
             localStorage.removeItem(LEGACY_RESTART_NEEDED_KEY);
@@ -262,8 +261,6 @@ export class AgAudioSoftwarePage extends LitElement {
             this._webPasswordDialog.remove();
             this._webPasswordDialog = null;
         }
-
-        this._stopPolling();
     }
 
     /**
@@ -509,17 +506,16 @@ export class AgAudioSoftwarePage extends LitElement {
      *
      * @param {Object} pkg - Package the action targets.
      * @param {string} action - install | update | uninstall.
-     * @param {string} [label] - The label to name it by; the package's own by default.
      * @returns {string} A sentence to append, or '' when nothing is at stake.
      */
-    _playbackWarningText(pkg, action, label = pkg.label) {
+    _playbackWarningText(pkg, action) {
         // No service_id: nothing AG starts or stops (Roon Server), so nothing to
         // warn about. Installing something that is not there yet is harmless; over
         // a package still installed — REPAIR — it is an update's interruption.
         if (!pkg.service_id || (action === 'install' && !pkg.installed_version)) return '';
         return action === 'uninstall'
-            ? ` This stops and removes ${label} — anything playing through it will stop.`
-            : ` This restarts ${label} if it is running — anything playing through it will stop.`;
+            ? ` This stops and removes ${pkg.label} — anything playing through it will stop.`
+            : ` This restarts ${pkg.label} if it is running — anything playing through it will stop.`;
     }
 
     async _handleAction(e) {
@@ -610,7 +606,6 @@ export class AgAudioSoftwarePage extends LitElement {
         const simulated = this.dryRun;
 
         this._openLogsModal(currentPkg, action, simulated);
-        this._startPolling(packageId);
 
         try {
             const versionParam = version ? `&version=${encodeURIComponent(version)}` : '';
@@ -970,7 +965,7 @@ export class AgAudioSoftwarePage extends LitElement {
             : 'Simulation failed: nothing was changed';
     }
 
-    _updateLogsModal(pkg, logsResponse) {
+    _updateLogsModal(pkg) {
         const modal = document.getElementById('agLogsModal');
         if (!modal) return;
         // Over: a simulation's window ends on its verdict (_closeSimulationLog).
@@ -1000,29 +995,15 @@ export class AgAudioSoftwarePage extends LitElement {
         } else if (['installing', 'updating', 'uninstalling'].includes(pkg.status)) {
             modal.isActive = true;
         }
-
-        if (logsResponse && logsResponse.entries) {
-            modal.appendLogs(logsResponse.entries);
-        }
-    }
-
-    _startPolling(packageId) {
-        // Polling removed in favor of SSE (Phase 3)
-    }
-
-    _stopPolling() {
-        // Polling removed in favor of SSE (Phase 3)
     }
 
     _handleModalCloseRequest() {
         const modal = document.getElementById('agLogsModal');
         if (modal) modal.isOpen = false;
         this._logCursor = { packageId: null, lastSeq: 0 };
-        this._stopPolling();
     }
 
     _handleModalCancelRequest() {
-        this._stopPolling();
         const modal = document.getElementById('agLogsModal');
         if (modal) modal.isOpen = false;
         this._logCursor = { packageId: null, lastSeq: 0 };
@@ -1131,15 +1112,14 @@ export class AgAudioSoftwarePage extends LitElement {
                     .items=${filteredPackages}
                     ?loading=${this.packagesFetch.loading}
                     error=${this.packagesFetch.error || ''}
-                    .renderItem=${(pkg, index) => html`
+                    .renderItem=${(pkg) => html`
                         <ag-package-card
                             id="ag-package-${pkg.id}"
                             .pkg=${pkg}
                             .animationsEnabled=${AppState.animationsEnabled}
                             .isChecking=${pkg.isChecking || false}
                             .restartRequired=${Boolean(pkg.restart_needed)}
-                            .configuredByAg=${!this._unconfigured.has(pkg.service_id)}
-                            .delayIndex=${index}>
+                            .configuredByAg=${!this._unconfigured.has(pkg.service_id)}>
                         </ag-package-card>
                     `}
                     @package-action=${this._handleAction}

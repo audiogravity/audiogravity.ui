@@ -127,11 +127,6 @@ ag-library-outputs [data-outputs] {
     color: var(--color-success-text);
 }
 
-.lib-out-badge.neutral {
-    background: var(--bg-tertiary);
-    color: var(--text-primary);
-}
-
 .lib-out-badge.line {
     background: var(--bg-tertiary);
     color: var(--text-secondary);

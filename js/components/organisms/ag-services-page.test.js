@@ -32,7 +32,7 @@ vi.mock('../../core/FetchController.js', () => ({
     FetchController: class { constructor(host, options) { this.options = options; } },
 }));
 vi.mock('../../core/app-context.js', () => ({ appContext: {} }));
-vi.mock('../../utils.js', () => ({ logger: { debug: vi.fn(), error: vi.fn(), log: vi.fn(), warn: vi.fn() } }));
+vi.mock('../../utils.js', () => ({ logger: { log: vi.fn(), warn: vi.fn() } }));
 vi.mock('../atoms/ag-filter-bar.js', () => ({}));
 vi.mock('../atoms/ag-health-bar.js', () => ({}));
 vi.mock('../molecules/ag-service-detail-modal.js', () => ({}));

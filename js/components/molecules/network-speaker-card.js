@@ -48,7 +48,6 @@ export class NetworkSpeakerCard extends LitElement {
         _known:      { state: true },  // the card's speakers from GET /player/outputs (its outputType)
         _status:     { state: true },  // RendererStatus of the selected speaker (SSE)
         _volume:     { state: true },  // optimistic volume for a responsive slider
-        _loading:    { state: true },
         _loaded:     { state: true },  // a first load has ended: later ones keep the rows shown
         _scanning:   { state: true },
         _discovered: { state: true },  // what the last search found | null
@@ -65,7 +64,6 @@ export class NetworkSpeakerCard extends LitElement {
         this._known      = [];
         this._status     = null;
         this._volume     = null;
-        this._loading    = true;
         this._loaded     = false;
         this._scanning   = false;
         this._discovered = null;
@@ -190,7 +188,6 @@ export class NetworkSpeakerCard extends LitElement {
     /** Load the card's speakers, and the selected speaker's state. */
     async _load() {
         const { outputType, routePrefix } = this.constructor;
-        this._loading = true;
         try {
             const outputs = await apiGet('/player/outputs') ?? [];
             this._known = outputs.filter(o => o.type === outputType);
@@ -209,8 +206,7 @@ export class NetworkSpeakerCard extends LitElement {
             console.warn(`[${outputType}] Load failed:`, e.message);
             this._known = [];
         } finally {
-            this._loading = false;
-            this._loaded  = true;
+            this._loaded = true;
         }
     }
 

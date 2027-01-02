@@ -138,7 +138,7 @@ describe('each file is checked against its own platform, not against every platf
     });
 
     it('accepts the names the compatibility layer publishes, and still catches a typo', async () => {
-        // js/common.js, js/api.js, js/core/event-bus.js and js/history.js assign these to
+        // js/common.js, js/api.js, js/history.js and js/ui-helpers.js assign these to
         // window for pre-module code that reads them bare.
         expect(await undeclaredIn('js/api.js', 'showToast("a"); handleError(1); escapeHtml("b");')).toEqual([]);
         expect(await undeclaredIn('js/api.js', 'sohwToast("a");')).toEqual(['sohwToast']);

@@ -49,7 +49,6 @@ function latencyTest() {
         threads: 1, priority: 99, loops: 10000, interval_us: 100,
         histogram_max_us: 5000, cpu_affinity: '', mlockall: true, quiet: true,
     };
-    el._startPolling = vi.fn();
     return el;
 }
 

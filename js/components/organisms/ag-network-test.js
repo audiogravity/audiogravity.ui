@@ -98,7 +98,6 @@ export class AgNetworkTest extends LitElement {
 
     connectedCallback() {
         super.connectedCallback();
-        this._loadHistory();
         EventEmitter.on('network_test_progress', this._bindSSE);
         EventEmitter.on('sse-event-received', this._bindServiceSSE);
         // A theme (theme-applied) or the light/dark mode (theme-changed) changed.

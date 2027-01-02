@@ -44,8 +44,6 @@ function initElements() {
         usernameInput: document.getElementById('username'),
         passwordInput: document.getElementById('password'),
         loginBtn: document.getElementById('loginBtn'),
-        btnText: document.querySelector('#loginBtn .btn-text'),
-        btnLoader: document.querySelector('#loginBtn .btn-loader'),
         passkeyBtn: document.getElementById('passkeyBtn'),
         passkeyDivider: document.getElementById('passkeyDivider'),
         passkeyOffer: document.getElementById('passkeyOffer'),

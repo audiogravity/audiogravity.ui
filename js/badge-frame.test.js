@@ -14,8 +14,8 @@ import {
     appSources, cssRuleBody, filesUnder, mediaBlock, openingTags, readStylesheet, selectorList,
 } from './test-utils.js';
 
-/** What badge.css calls a tag: a badge that is not a button, not clickable, not filled. */
-const TAG = '.badge:not(button, .clickable, .filled)';
+/** What badge.css calls a tag: a badge that is not a button, not clickable. */
+const TAG = '.badge:not(button, .clickable)';
 
 /**
  * A family of tags drawn by rules of its own, outside .badge, is named so: a class ending
@@ -207,13 +207,6 @@ describe('a pulse', () => {
         expect(cssRuleBody(css, '.badge.animate-pulse')).toMatch(/animation-name:\s*badgeFramePulse/);
         expect(cssRuleBody(css, `${TAG}:is(.animate-pulse, .critical, .success-pulse)`))
             .toMatch(/animation-name:\s*badgeTintPulse/);
-    });
-
-    it('stops on a filled badge, whose frame is the colour of its fill', () => {
-        // Nothing around words sitting on a fill can breathe without taking them along;
-        // a beat of its frame would only repaint, unseen.
-        expect(cssRuleBody(css, '.badge.filled:is(.animate-pulse, .critical, .success-pulse)'))
-            .toMatch(/animation:\s*none/);
     });
 
     it('moves no opacity on a badge or a tag, in any family', () => {

@@ -281,11 +281,9 @@ Format: `.{property}-{value}` (Tailwind-like)
 .text-primary-color   { color: var(--text-primary); }
 .text-secondary-color { color: var(--text-secondary); }
 .text-center  { text-align: center; }
-.uppercase    { text-transform: uppercase; }
 .font-bold    { font-weight: bold; }
 
 /* Display */
-.flex         { display: flex; }
 .flex-center  { display: flex; align-items: center; gap: var(--spacing-sm); }
 .flex-between { display: flex; justify-content: space-between; }
 .inline-flex  { display: inline-flex; }
@@ -448,13 +446,13 @@ Before adding `style="..."`, check whether a utility class already exists in `ut
 ```html
 <!-- ✅ Good -->
 <div class="flex-center mt-md">
-  <h3 class="m-0 uppercase">Title</h3>
+  <h3 class="m-0">Title</h3>
   <span class="text-secondary-color">Subtitle</span>
 </div>
 
 <!-- ❌ Avoid -->
 <div style="display: flex; align-items: center; margin-top: var(--spacing-md);">
-  <h3 style="margin: 0; text-transform: uppercase;">Title</h3>
+  <h3 style="margin: 0;">Title</h3>
 </div>
 ```
 
@@ -574,7 +572,7 @@ return html`
 ```html
 <!-- ✅ Good -->
 <div class="flex-between mb-md">
-  <h3 class="m-0 uppercase">Title</h3>
+  <h3 class="m-0">Title</h3>
   <span class="badge success">Active</span>
 </div>
 ```

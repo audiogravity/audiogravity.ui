@@ -74,14 +74,6 @@ describe('ag-json-config-modal file transfer', () => {
             expect(downloadTextFile).toHaveBeenCalledWith(
                 '{"c":3}', 'audio-topology.json', 'application/json');
         });
-
-        it('falls back to a default name when none is configured', () => {
-            const el = makeEl({ _editor: null, configText: '{}', filename: '' });
-
-            el._handleDownload();
-
-            expect(downloadTextFile).toHaveBeenCalledWith('{}', 'config.json', 'application/json');
-        });
     });
 
     describe('_handleUploadClick', () => {

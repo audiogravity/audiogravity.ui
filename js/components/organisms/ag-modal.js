@@ -16,7 +16,6 @@ import { classMap } from 'lit/directives/class-map.js';
  * @attr {boolean} show - Controls visibility
  * @attr {string} size - Modal size ('normal', 'large', 'premium')
  * @attr {boolean} no-backdrop-close - Prevent closing when clicking outside
- * @attr {boolean} no-escape-close - Prevent closing with Escape key
  *
  * @prop {Object|Array} bodyTemplate - Lit template or DOM node for the modal body
  * @prop {Object|Array} footerTemplate - Lit template or DOM node for the footer buttons
@@ -30,7 +29,6 @@ export class AgModal extends LitElement {
         show: { type: Boolean, reflect: true },
         size: { type: String },
         noBackdropClose: { type: Boolean, attribute: 'no-backdrop-close' },
-        noEscapeClose: { type: Boolean, attribute: 'no-escape-close' },
         bodyTemplate: { type: Object },
         footerTemplate: { type: Object },
         _previousFocus: { state: true }
@@ -42,7 +40,6 @@ export class AgModal extends LitElement {
         this.show = false;
         this.size = 'normal';
         this.noBackdropClose = false;
-        this.noEscapeClose = false;
         this.bodyTemplate = null;
         this.footerTemplate = null;
         this._previousFocus = null;
@@ -91,9 +88,7 @@ export class AgModal extends LitElement {
         if (changedProperties.has('show')) {
             if (this.show) {
                 this._saveFocus();
-                if (!this.noEscapeClose) {
-                    this._setupKeyboardTrap();
-                }
+                this._setupKeyboardTrap();
                 this.classList.add('show');
                 if (this.size === 'premium') this.classList.add('modal-premium');
             } else {

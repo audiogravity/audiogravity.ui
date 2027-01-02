@@ -25,8 +25,8 @@
  * The dials are monochrome: one ink, the theme's text, in the player and the showcase
  * alike (the user's choice, 2026-11-02).
  *
- * @property {'stack'|'row'|'auto'} layout - Left above right, side by side, or side by
- *     side in landscape and stacked in portrait.
+ * @property {'stack'|'auto'} layout - Left above right, or side by side in landscape and
+ *     stacked in portrait.
  * @property {boolean} fit - Fit the dials into the box the parent gives the meter, its
  *     height as well as its width — with layout stack (the full-screen player, in the
  *     cover's square) or auto (the showcase, which must not scroll on a phone on its

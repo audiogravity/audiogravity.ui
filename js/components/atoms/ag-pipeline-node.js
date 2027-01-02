@@ -85,54 +85,34 @@ export function serviceFormatLabel(snp) {
 
 /**
  * @module AgPipelineNode
- * @description Functional atom for rendering a pipeline node within an SVG.
- * Supports both standard software nodes and physical 'device' nodes with ports.
+ * @description Functional atom for rendering a device node of the pipeline, with its ports, within an SVG.
+ * A service has no node of its own: it is a row of the box that runs it.
  * Device ports are dynamically positioned to be vertically centered if the number of ports is less than the maximum possible.
  *
  * @param {Object} node - The node data object.
  * @param {string} node.id - Unique identifier for the node.
  * @param {string} node.name - Display name of the node.
  * @param {string} node.status - Current status ('active', 'inactive', 'error').
- * @param {string} [node.type] - Node type ('service', 'alsa_output', 'device').
+ * @param {string} node.type - Node type; nothing is drawn but a 'device'.
  * @param {number} [node.x=0] - X coordinate.
  * @param {number} [node.y=0] - Y coordinate.
- * @param {number} [node.width=120] - Width of the node (for non-device types).
- * @param {number} [node.height=50] - Height of the node (for non-device types).
  * @param {string} [node.device_type] - Subtype for device nodes ('source', 'converter', 'amplifier', 'output', 'endpoint').
  * @param {Array<Object>} [node.inputs] - Input ports for device nodes.
  * @param {Array<Object>} [node.outputs] - Output ports for device nodes. Centered vertically if count < maxPorts.
  * @param {string} [node.manufacturer] - Manufacturer name.
  * @param {string} [node.model] - Model name.
- * @param {number} [node.volume] - Volume level (0-100).
- * @param {Object} [node.metadata] - Additional metadata (artist, title, format, etc.).
+ * @param {Object} [node.metadata] - Additional metadata (now_playing, service_now_playing).
  * @returns {import('lit').TemplateResult} SVG fragment representing the node.
  */
 export const renderPipelineNode = (node) => {
     const isActive = node.status === 'active';
-    const radius = 30;
-    const width = node.width || 120;
-    const height = node.height || 50;
     const x = node.x || 0;
     const y = node.y || 0;
     const name = node.name || 'Unknown';
-    // Fallback for a node with no type. 'unknown' matches no branch below, so it
-    // lands on the generic render — exactly what the previous 'processing' default
-    // did, that type having had no branch of its own either. Renamed with the type
-    // itself, which the core no longer emits (CamillaDSP was never shipped).
-    const type = node.type || 'unknown';
     const metadata = node.metadata || {};
 
-    const volumePath = "M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z";
-    const playPath = "M8 5v14l11-7z";
-    const pausePath = "M6 4h4v16H6V4zm8 0h4v16h-4V4z";
-    const volumeLevel = node.volume !== undefined && node.volume !== null ? `${node.volume}%` : '';
-    const artist = metadata.artist;
-    const title = metadata.title;
-    const sourceFormat = metadata.source_format;
-    const playbackStatus = metadata.playback_status; // "Playing", "Paused", "Stopped"
-    
-    // New: DEVICE node with ports (rectangle with IN/OUT ports visible)
-    if (type === 'device') {
+    // DEVICE node with ports (rectangle with IN/OUT ports visible)
+    if (node.type === 'device') {
         const deviceType = node.device_type || 'source';
         const inputs = node.inputs || [];
         const outputs = node.outputs || [];
@@ -434,138 +414,4 @@ export const renderPipelineNode = (node) => {
             </g>
         `;
     }
-
-    if (type === 'alsa_output') {
-        const deviceName = name.replace('Output (', '').replace(')', '');
-        // Calculate badge width based on device name length (min 200px, max 280px)
-        const nameLength = deviceName.length;
-        const badgeWidth = Math.min(280, Math.max(200, nameLength * 8.5 + 50));
-        const badgeOffset = -badgeWidth / 2;
-
-        return svg`
-            <g class="pipeline-node output" data-node-id="${node.id}" transform="translate(${x}, ${y})">
-                <circle class="node-circle ${isActive ? 'active' : ''}" cx="0" cy="0" r="${radius}"
-                    style="fill: var(--pipeline-node-output); stroke: var(--pipeline-node-border); stroke-width: 2;" />
-                <g transform="translate(-12, -12)"><path d="${volumePath}" fill="#fff" /></g>
-
-                <!-- Unified Badge (Dynamic width) -->
-                <g transform="translate(${badgeOffset}, 40)">
-                    <rect width="${badgeWidth}" height="34" rx="4" style="fill: var(--bg-tertiary); stroke: var(--border-color); stroke-width: 1;" />
-                    <g transform="translate(8, 8) scale(0.7)"><path d="${volumePath}" fill="var(--color-info)" /></g>
-                    <text x="30" y="21" style="fill: var(--text-secondary); font-size: 10px; font-weight: bold; font-family: var(--font-mono, monospace);">${deviceName}</text>
-                    <text x="${badgeWidth - 8}" y="21" style="fill: var(--accent-primary-text); font-size: 10px; font-weight: bold; font-family: var(--font-mono, monospace); text-anchor: end;">${volumeLevel}</text>
-                </g>
-            </g>
-        `;
-    }
-
-    // New topology nodes: streamer_output, dac_input, dac_output, amplifier, speakers
-    if (type === 'streamer_output' || type === 'dac_input' || type === 'dac_output' || type === 'amplifier' || type === 'speakers') {
-        const connector = metadata.connector || '';
-        const deviceName = name;
-        const badgeWidth = Math.min(250, Math.max(150, deviceName.length * 7 + 40));
-        const badgeOffset = -badgeWidth / 2;
-
-        // Node colors based on type
-        const nodeColors = {
-            'streamer_output': '#6366f1', // Indigo
-            'dac_input': '#8b5cf6',       // Purple
-            'dac_output': '#a855f7',      // Purple lighter
-            'amplifier': '#ec4899',       // Pink
-            'speakers': '#f43f5e'         // Red
-        };
-
-        const nodeColor = nodeColors[type] || '#64748b';
-        const nodeRadius = 25;
-
-        return svg`
-            <g class="pipeline-node ${type}" 
-               data-node-id="${node.id}"
-               transform="translate(${x}, ${y})">
-                <circle class="node-circle ${isActive ? 'active' : ''}" cx="0" cy="0" r="${nodeRadius}"
-                    style="fill: ${nodeColor}; stroke: rgba(255,255,255,0.3); stroke-width: 2; opacity: 0.9;" />
-
-                <!-- Badge below node -->
-                <g transform="translate(${badgeOffset}, ${nodeRadius + 8})">
-                    <rect width="${badgeWidth}" height="28" rx="3"
-                        style="fill: rgba(15, 23, 42, 0.8); stroke: ${nodeColor}; stroke-width: 1;" />
-                    <text x="${badgeWidth / 2}" y="16"
-                        style="fill: #e2e8f0; font-size: 9px; font-weight: 600; text-anchor: middle; font-family: var(--font-mono, monospace);">
-                        ${deviceName}
-                    </text>
-                    ${connector ? svg`
-                        <text x="${badgeWidth / 2}" y="24"
-                            style="fill: ${nodeColor}; font-size: 7px; text-anchor: middle; text-transform: uppercase;">
-                            ${connector}
-                        </text>
-                    ` : ''}
-                </g>
-            </g>
-        `;
-    }
-
-    if (type === 'service' || type === 'source') {
-        const badgeHeight = title ? 48 : 34;
-        const isPaused = playbackStatus === 'Paused';
-        const isPlaying = playbackStatus === 'Playing';
-        const isStopped = playbackStatus === 'Stopped';
-        const statusIcon = isPlaying ? playPath : (isPaused ? pausePath : volumePath);
-        const statusFill = isPlaying ? 'var(--color-success)' : (isPaused ? 'var(--color-warning)' : (isActive ? 'var(--color-info)' : 'var(--text-secondary)'));
-        const opacity = isActive ? 1.0 : 0.6;  // Paused/stopped nodes are semi-transparent
-
-        // Calculate dynamic badge width based on content
-        const trackText = artist ? `${artist} - ${title}` : title || '';
-        const maxTextLength = Math.max(name.length, trackText.length, (sourceFormat || '').length);
-        const badgeWidth = Math.min(350, Math.max(180, maxTextLength * 7 + 60));
-        const badgeOffset = -badgeWidth / 2;
-
-        const maxTrackChars = Math.floor((badgeWidth - 40) / 5.5);
-        const displayTrackText = _truncate(trackText, maxTrackChars);
-
-        return svg`
-            <g class="pipeline-node source" 
-               data-node-id="${node.id}"
-               transform="translate(${x}, ${y})" 
-               opacity="${opacity}">
-                <g transform="translate(${badgeOffset}, ${-badgeHeight/2})">
-                    <rect width="${badgeWidth}" height="${badgeHeight}" rx="4"
-                        style="fill: var(--bg-tertiary); stroke: ${isPaused ? '#f59e0b' : 'var(--border-color)'}; stroke-width: ${isActive ? 2 : 1};" />
-
-                    <!-- Icon/Indicator (Play/Pause/Volume) -->
-                    <g transform="translate(8, 8) scale(0.7)">
-                        <path d="${statusIcon}" fill="${statusFill}" />
-                    </g>
-
-                    <!-- Service Name & Volume -->
-                    <text x="30" y="20" style="fill: var(--text-primary); font-size: 10px; font-weight: bold; font-family: var(--font-mono, monospace);">${name}</text>
-                    <text x="${badgeWidth - 8}" y="20" style="fill: var(--color-info); font-size: 9px; font-weight: bold; font-family: var(--font-mono, monospace); text-anchor: end;">${volumeLevel}</text>
-
-                    ${title ? svg`
-                        <!-- Metadata: Track info -->
-                        <text x="30" y="32" style="fill: var(--text-secondary); font-size: 9px; font-style: italic;">${displayTrackText}</text>
-                        <!-- Quality Info -->
-                        <text x="30" y="42" style="fill: var(--accent-primary-text); font-size: 7px; font-weight: bold; text-transform: uppercase;">${sourceFormat || ''}</text>
-                    ` : svg`
-                        <!-- Quality Info (if no title) -->
-                        <text x="30" y="30" style="fill: var(--accent-primary-text); font-size: 7px; font-weight: bold; text-transform: uppercase;">${sourceFormat || ''}</text>
-                    `}
-
-                    <!-- Software Output Port (Green circle on the right) -->
-                    <circle cx="${badgeWidth}" cy="${badgeHeight / 2}" r="5"
-                        fill="${isPlaying || (isActive && !isPaused && !isStopped) ? 'var(--color-success)' : 'var(--text-tertiary)'}"
-                        stroke="${isPlaying || (isActive && !isPaused && !isStopped) ? 'var(--color-success)' : 'var(--bg-primary)'}"
-                        stroke-width="1.5" />
-                </g>
-            </g>
-        `;
-    }
-
-    const rx = 20;
-    return svg`
-        <g class="pipeline-node processing" transform="translate(${x - width/2}, ${y - height/2})">
-            <rect class="node-rect ${isActive ? 'active' : ''}" width="${width}" height="${height}" rx="${rx}" 
-                style="fill: var(--pipeline-node-proc); stroke: var(--pipeline-node-border-soft); stroke-width: 2;" />
-            <text class="node-text" x="${width/2}" y="${height/2 + 4}" style="fill: #fff; font-size: 11px; font-weight: bold; text-anchor: middle;">${name}</text>
-        </g>
-    `;
 };

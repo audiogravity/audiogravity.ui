@@ -13,11 +13,8 @@ import { classMap } from 'lit/directives/class-map.js';
  *
  * @attr {string} type - Variant type: 'info', 'success', 'warning', 'error', 'neutral', 'critical' (default: 'info')
  * @attr {string} label - Text to display inside the badge
- * @attr {boolean} pill - If true, displays as a fully rounded pill
- * @attr {boolean} filled - If true, uses a solid background instead of the tint of a tag
- *   (or the outline of a clickable badge)
  * @attr {boolean} pulse - If true, the tint (or the outline) breathes; the label never
- *   fades. No effect on a filled badge, whose label sits on the fill.
+ *   fades.
  * @attr {boolean} clickable - If true, adds hover effects and cursor pointer
  *
  * @dependency css/components/badge.css - Classes .badge, .info, .success, etc.
@@ -31,8 +28,6 @@ export class AgBadge extends LitElement {
     static properties = {
         type: { type: String },
         label: { type: String },
-        pill: { type: Boolean },
-        filled: { type: Boolean },
         pulse: { type: Boolean },
         clickable: { type: Boolean }
     };
@@ -41,8 +36,6 @@ export class AgBadge extends LitElement {
         super();
         this.type = 'info';
         this.label = '';
-        this.pill = false;
-        this.filled = false;
         this.pulse = false;
         this.clickable = false;
     }
@@ -71,8 +64,6 @@ export class AgBadge extends LitElement {
         const classes = {
             'badge': true,
             [this.type]: true,
-            'pill': this.pill,
-            'filled': this.filled,
             'animate-pulse': this.pulse,
             'clickable': this.clickable
         };

@@ -41,24 +41,12 @@
 
     /* red - ≥ 500 µs */
 
-    /* Sparkline activity level colors (Services tab) — functional colors kept visible */
-    --activity-low: #22c55e;
-
-    /* green  — low activity  */
-    --activity-medium: #f59e0b;
-
-    /* amber  — medium activity */
-    --activity-high: #333333;
-
-    /* dark   — high activity (neutral, no red in minimal) */
-
     /* Sparkline chart colors (System tab) — strictly monochrome greyscale */
     --chart-cpu: #000000;
     --chart-cpu-bg: rgb(85 85 85 / 0.12);
     --chart-memory: #000000;
     --chart-memory-bg: rgb(85 85 85 / 0.12);
     --chart-temperature: #000000;
-    --chart-temperature-bg: rgb(85 85 85 / 0.12);
     --chart-network: #000000;
     --chart-network-bg: rgb(85 85 85 / 0.12);
     --chart-disk: #000000;
@@ -93,7 +81,7 @@
        and this block matches <html> and <body>, which carry .dark-mode as well — the dark
        --text-* is in force there, and what is inside inherits the resolved value. A subtree
        given a --text-primary of its own would not re-resolve these. */
-    --action-positive: var(--text-primary);       /* START, ACTIVATE, a confirming button */
+    --action-positive: var(--text-primary);       /* START, ACTIVATE */
     --action-positive-text: var(--text-primary);
     --action-tag: var(--text-primary);            /* REFRESH, CHECK UPDATES, NEW USER, CONFIG */
     --action-tag-text: var(--text-primary);
@@ -302,24 +290,12 @@
 
     /* red-400 - ≥ 500 µs */
 
-    /* Sparkline activity level colors — Dark Mode */
-    --activity-low: #4ade80;
-
-    /* green-400 — low activity  */
-    --activity-medium: #fbbf24;
-
-    /* amber-400 — medium activity */
-    --activity-high: #CCCCCC;
-
-    /* light grey — high activity (no white in minimal dark) */
-
     /* Sparkline chart colors — Dark Mode (strictly monochrome greyscale) */
     --chart-cpu: #AAAAAA;
     --chart-cpu-bg: rgb(170 170 170 / 0.12);
     --chart-memory: #AAAAAA;
     --chart-memory-bg: rgb(170 170 170 / 0.12);
     --chart-temperature: #AAAAAA;
-    --chart-temperature-bg: rgb(170 170 170 / 0.12);
     --chart-network: #AAAAAA;
     --chart-network-bg: rgb(170 170 170 / 0.12);
     --chart-disk: #AAAAAA;

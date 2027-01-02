@@ -50,17 +50,16 @@ export class FetchController {
     /**
      * @param {import('lit').ReactiveElement} host - The component host
      * @param {Object} options
-     * @param {string|Function} options.url - The URL to fetch, or a function returning a URL
+     * @param {string} [options.url] - The URL to fetch
      * @param {Function} [options.fetchFn] - Custom fetch function if not using standard apiGet
      * @param {boolean} [options.autoFetch=true] - Whether to fetch automatically when host connects
      * @param {*} [options.initialData=null] - Initial data before fetch completes
      * @param {Function} [options.onSuccess] - Callback when fetch succeeds. Also called
      *        when a snapshot is served, with the snapshot — it is the one function that
      *        knows how to unpack this panel's payload.
-     * @param {Function} [options.onError] - Callback when fetch fails, as
-     *        `(err, message, {servedSnapshot})`. ⚠️ When `servedSnapshot` is true the
-     *        panel is showing data and `this.error` is null: do not render `message`
-     *        from here without checking, or an error appears beside live-looking content.
+     * @param {Function} [options.onError] - Callback when fetch fails, as `(err)`. Also
+     *        called when a snapshot is served: the panel then shows data, and `this.error`
+     *        is null.
      * @param {string} [options.snapshotKey] - Key of the state saved while online. When a
      *        fetch fails *because nothing answered* and a snapshot exists, it is served
      *        instead of the error and `stale` is raised, so the offline banner's promise
@@ -122,22 +121,7 @@ export class FetchController {
                 result = await this.options.fetchFn(...args);
             } else if (this.options.url) {
                 // Standard apiGet
-                const url = typeof this.options.url === 'function' 
-                    ? this.options.url() 
-                    : this.options.url;
-                    
-                const response = await apiGet(url);
-
-                // Handle both {success: true, data: ...} and direct payload formats
-                if (response && response.success !== undefined) {
-                    if (response.success) {
-                        result = response.data;
-                    } else {
-                        throw new Error(response.error || response.message || 'Fetch failed');
-                    }
-                } else {
-                    result = response;
-                }
+                result = await apiGet(this.options.url);
             } else {
                 throw new Error('No URL or custom fetch function provided to FetchController');
             }
@@ -181,11 +165,11 @@ export class FetchController {
                     this.options.onSuccess(this.data);
                 }
             } else {
-                this.error = getUserFriendlyError ? getUserFriendlyError(err) : err.message;
+                this.error = getUserFriendlyError(err);
             }
 
             if (this.options.onError) {
-                this.options.onError(err, this.error, { servedSnapshot: served });
+                this.options.onError(err);
             }
         } finally {
             if (this._disconnected) return;

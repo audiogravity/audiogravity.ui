@@ -9,10 +9,6 @@ export default {
             control: 'select', 
             options: ['active', 'inactive', 'error'] 
         },
-        type: { 
-            control: 'select', 
-            options: ['service', 'alsa_output', 'device'] 
-        },
         device_type: {
             control: 'select',
             options: ['source', 'converter', 'amplifier', 'output', 'endpoint']
@@ -20,7 +16,6 @@ export default {
         name: { control: 'text' },
         manufacturer: { control: 'text' },
         model: { control: 'text' },
-        volume: { control: { type: 'range', min: 0, max: 100 } },
         x: { control: 'number' },
         y: { control: 'number' }
     },
@@ -31,19 +26,13 @@ const Template = (args) => {
         id: 'test-node',
         name: args.name || 'Test Node',
         status: args.status || 'active',
-        type: args.type || 'service',
+        type: 'device',
         device_type: args.device_type || 'source',
         manufacturer: args.manufacturer || 'Manufacturer',
         model: args.model || 'Model X1',
-        volume: args.volume,
         x: args.x || 50,
         y: args.y || 50,
-        metadata: args.metadata || {
-            artist: 'Sample Artist',
-            title: 'Sample Track',
-            source_format: 'FLAC 24/96',
-            playback_status: 'Playing'
-        },
+        metadata: args.metadata || {},
         internal_services: args.internal_services || [],
         inputs: args.inputs || [],
         outputs: args.outputs || []
@@ -58,20 +47,9 @@ const Template = (args) => {
     `;
 };
 
-export const SoftwareService = Template.bind({});
-SoftwareService.args = {
-    name: 'MPD Player',
-    type: 'service',
-    status: 'active',
-    volume: 85,
-    x: 100,
-    y: 100
-};
-
 export const DACDevice = Template.bind({});
 DACDevice.args = {
     name: 'Heed Abacus',
-    type: 'device',
     device_type: 'converter',
     status: 'active',
     manufacturer: 'Heed Audio',
@@ -91,7 +69,6 @@ DACDevice.args = {
 export const StreamerDevice = Template.bind({});
 StreamerDevice.args = {
     name: 'Music Streamer',
-    type: 'device',
     device_type: 'source',
     status: 'active',
     manufacturer: 'Audiogravity',
@@ -110,7 +87,6 @@ StreamerDevice.args = {
 export const Amplifier = Template.bind({});
 Amplifier.args = {
     name: 'Naim NAIT',
-    type: 'device',
     device_type: 'amplifier',
     status: 'active',
     manufacturer: 'Naim Audio',
@@ -127,15 +103,6 @@ Amplifier.args = {
     ]
 };
 
-export const InactiveService = Template.bind({});
-InactiveService.args = {
-    name: 'AirPlay',
-    type: 'service',
-    status: 'inactive',
-    x: 100,
-    y: 100
-};
-
 /**
  * Roon's track on the server, with the player's format, as the core composes it
  * (roon_source_format): what Roon's player on the box is sent. Nothing names the codec
@@ -144,7 +111,6 @@ InactiveService.args = {
 export const RoonServerTrack = Template.bind({});
 RoonServerTrack.args = {
     name: 'Mac mini',
-    type: 'device',
     device_type: 'server',
     status: 'active',
     manufacturer: 'Apple',
@@ -168,7 +134,6 @@ RoonServerTrack.play = async ({ canvasElement }) => {
 export const RoonServerOnTheBox = Template.bind({});
 RoonServerOnTheBox.args = {
     name: 'Music Streamer',
-    type: 'device',
     device_type: 'streamer',
     status: 'active',
     x: 100,

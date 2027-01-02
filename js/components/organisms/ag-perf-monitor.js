@@ -28,7 +28,6 @@ export class AgPerfMonitor extends LitElement {
         this.sse = sseStats;
         this.memory = null;
         this.expanded = false;
-        this._updateTimer = null;
     }
 
     connectedCallback() {
@@ -39,7 +38,7 @@ export class AgPerfMonitor extends LitElement {
         this._lastEps = 0;
         this._lastTimerCount = 0;
 
-        this._updateTimer = AgTimerManager.setInterval('perf-monitor-ui', () => {
+        AgTimerManager.setInterval('perf-monitor-ui', () => {
             const newTotal = sseStats.totalEvents;
             const newEps = sseStats.eventsInLastSecond;
             const newTimerCount = AgTimerManager.listActiveTimers().length;
@@ -51,11 +50,7 @@ export class AgPerfMonitor extends LitElement {
             if (window.performance && window.performance.memory) {
                 const newUsed = Math.round(window.performance.memory.usedJSHeapSize / 1024 / 1024);
                 if (!this.memory || newUsed !== this.memory.used) {
-                    this.memory = {
-                        used: newUsed,
-                        total: Math.round(window.performance.memory.totalJSHeapSize / 1024 / 1024),
-                        limit: Math.round(window.performance.memory.jsHeapLimit / 1024 / 1024)
-                    };
+                    this.memory = { used: newUsed };
                     changed = true;
                 }
             }
@@ -97,8 +92,7 @@ export class AgPerfMonitor extends LitElement {
                 <div class="perf-grid">
                     <ag-stat-box
                         label="SSE Events / Sec"
-                        .value=${this.sse.eventsInLastSecond}
-                        state=${this.sse.eventsInLastSecond > 5 ? 'warning' : 'active'}>
+                        .value=${this.sse.eventsInLastSecond}>
                     </ag-stat-box>
                     <ag-stat-box
                         label="Total SSE Events"
@@ -106,8 +100,7 @@ export class AgPerfMonitor extends LitElement {
                     </ag-stat-box>
                     <ag-stat-box
                         label="Active Timers"
-                        .value="${activeTimerCount} / ${this.timers.length}"
-                        state="active">
+                        .value="${activeTimerCount} / ${this.timers.length}">
                     </ag-stat-box>
                     ${this.memory ? html`
                         <ag-stat-box

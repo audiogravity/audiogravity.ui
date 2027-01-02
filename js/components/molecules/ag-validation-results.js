@@ -6,30 +6,18 @@ import { iconCheck, iconClose, iconWarning, iconFileText } from '../../ag-icons.
  * @element ag-validation-results
  *
  * @prop {Object} result - Validation result object from API
- * @prop {string} successTitle - Title when valid
- * @prop {string} successMessage - Custom message when valid
- * @prop {string} errorTitle - Title when invalid
- * @prop {boolean} showSummary - Whether to show services/profiles count summary
  *
  * @dependency css/validation.css - Validation result styling (.validation-result, .error-list, .warning-list)
  * @dependency css/validation.css, css/utilities.css - Validation and utility classes
  */
 export class AgValidationResults extends LitElement {
     static properties = {
-        result: { type: Object },
-        successTitle: { type: String, attribute: 'success-title' },
-        successMessage: { type: String, attribute: 'success-message' },
-        errorTitle: { type: String, attribute: 'error-title' },
-        showSummary: { type: Boolean, attribute: 'show-summary' }
+        result: { type: Object }
     };
 
     constructor() {
         super();
         this.result = null;
-        this.successTitle = 'Configuration Valid';
-        this.successMessage = '';
-        this.errorTitle = 'Validation Errors';
-        this.showSummary = true;
     }
 
     createRenderRoot() {
@@ -55,11 +43,8 @@ export class AgValidationResults extends LitElement {
         return html`
             <div class="validation-success">
                 <svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${iconCheck}</svg>
-                <strong>${this.successTitle}</strong>
-                ${this.successMessage ? html`
-                    <div class="validation-summary"><span>${this.successMessage}</span></div>
-                ` : nothing}
-                ${this.showSummary && summary ? html`
+                <strong>Configuration Valid</strong>
+                ${summary ? html`
                     <div class="validation-summary">
                         <span>${summary.services_count} services</span>
                         <span>${summary.profiles_count} profiles</span>
@@ -75,7 +60,7 @@ export class AgValidationResults extends LitElement {
             <div class="validation-errors">
                 <div class="validation-header error">
                     <svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${iconClose}</svg>
-                    <strong>${this.errorTitle}</strong>
+                    <strong>Validation Errors</strong>
                     <span class="badge error">${errors.length}</span>
                 </div>
                 <ul class="validation-list">

@@ -108,8 +108,6 @@ export class AgNowPlaying extends LitElement {
         this._controlRecentTime = null;
 
         this._boundCloseDetail = this._closeDetailPopover.bind(this);
-        /** @type {boolean} Whether the document click-outside listener for detail is active */
-        this._detailListenerActive = false;
 
         // Pre-bind handlers — bar listeners use manual add/remove (passive: false requires explicit options match)
         this._boundTouchStart = this._handleTouchStart.bind(this);
@@ -118,7 +116,6 @@ export class AgNowPlaying extends LitElement {
         this._boundTouchCancel = this._handleTouchCancel.bind(this);
 
         this._boundRestore   = () => { this._dismissed = false; this._reportHeight(); };
-        this._unsubscribeRenderer = null;
         this._boundOnline  = () => { this._offline = false; };
         this._boundOffline = () => { this._offline = true; };
     }
@@ -449,7 +446,6 @@ export class AgNowPlaying extends LitElement {
             if (!this._isLocked(item)) this._fetchAlbumTracks(sourceId);
             requestAnimationFrame(() => {
                 document.addEventListener('click', this._boundCloseDetail, { once: true });
-                this._detailListenerActive = true;
             });
         }
     }
@@ -472,7 +468,6 @@ export class AgNowPlaying extends LitElement {
     /** Close the detail popover. */
     _closeDetailPopover() {
         this._detailOpenId = null;
-        this._detailListenerActive = false;
     }
 
     // ------------------------------------------------------------------

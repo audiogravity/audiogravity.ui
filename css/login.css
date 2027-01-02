@@ -154,10 +154,6 @@ html:has(> body.login-page) {
     font-size: 42px;
 }
 
-.login-header h1 {
-    display: none;
-}
-
 .login-subtitle {
     margin: var(--spacing-sm) 0 0;
     font-size: var(--font-size-xs);
@@ -206,11 +202,6 @@ html:has(> body.login-page) {
     font-size: var(--font-size-sm);
     font-weight: 500;
     color: var(--text-primary);
-}
-
-.form-group label [class^="icon-"] {
-    font-size: var(--font-size-md);
-    color: var(--text-secondary);
 }
 
 .form-group input {
@@ -268,11 +259,6 @@ html:has(> body.login-page) {
     color: var(--text-primary);
     font-size: var(--font-size-sm);
     animation: shake 0.4s ease-in-out;
-}
-
-.error-message [class^="icon-"] {
-    font-size: var(--font-size-lg);
-    flex-shrink: 0;
 }
 
 @keyframes shake {

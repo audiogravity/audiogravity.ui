@@ -111,10 +111,7 @@ export const AgTimerManager = {
     }
 };
 
-// Make globally available for legacy support
 if (typeof window !== 'undefined') {
-    window.AgTimerManager = AgTimerManager;
-    
     // Listen for visibility events to manage timers automatically
     document.addEventListener('visibilitychange', () => {
         AgTimerManager._handleVisibilityChange(document.hidden);

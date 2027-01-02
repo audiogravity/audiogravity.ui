@@ -57,7 +57,6 @@ function page(simulated) {
     el._logCursor = { packageId: null, lastSeq: 0 };
     el.requestUpdate = vi.fn();
     el._updateGlobalUpdateBadge = vi.fn();
-    el._startPolling = vi.fn();
     el._syncLogsFromServer = vi.fn();
     return el;
 }

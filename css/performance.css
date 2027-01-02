@@ -829,14 +829,6 @@ body.no-animations .animate-stagger {
     line-height: 1.5;
 }
 
-.rt-monitor-hint code {
-    font-family: var(--font-mono);
-    background: var(--bg-tertiary);
-    padding: 1px 4px;
-    border-radius: var(--radius-xs);
-    font-size: var(--font-size-xs);
-}
-
 /* =====================
    RESPONSIVE
    ===================== */

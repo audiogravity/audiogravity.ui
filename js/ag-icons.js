@@ -385,11 +385,6 @@ export const iconUpload = svg`
     <path d="m17 8-5-5-5 5"/>
     <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>`;
 
-/** Open padlock — unlocked state. (Lucide: lock-open) */
-export const iconUnlock = svg`
-    <rect width="18" height="11" x="3" y="11" rx="2" ry="2"/>
-    <path d="M7 11V7a5 5 0 0 1 9.9-1"/>`;
-
 /** Key — passkey / authentication. (Lucide: key) */
 export const iconKey = svg`
     <path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4"/>
@@ -530,10 +525,6 @@ export const iconSpinner = svg`
     <path d="M2 12h4"/>
     <path d="m4.9 4.9 2.9 2.9"/>`;
 
-/** Lightning bolt — power / zap indicator. (Lucide: zap) */
-export const iconZap = svg`
-    <path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/>`;
-
 /** Open eye — show / reveal. (Lucide: eye) */
 export const iconEye = svg`
     <path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/>
@@ -657,12 +648,6 @@ export const iconTerminal = svg`
     <path d="M12 19h8"/>
     <path d="m4 17 6-6-6-6"/>`;
 
-/** Database cylinders — storage / database. (Lucide: database) */
-export const iconDatabase = svg`
-    <ellipse cx="12" cy="5" rx="9" ry="3"/>
-    <path d="M3 5V19A9 3 0 0 0 21 19V5"/>
-    <path d="M3 12A9 3 0 0 0 21 12"/>`;
-
 /** Smartphone outline — mobile device. (Lucide: smartphone) */
 export const iconSmartphone = svg`
     <rect width="14" height="20" x="5" y="2" rx="2" ry="2"/>
@@ -733,11 +718,6 @@ export const iconHeadphones = svg`
 export const iconArrowUp = svg`
     <path d="m5 12 7-7 7 7"/>
     <path d="M12 19V5"/>`;
-
-/** Arrow pointing down — ingress / download metric. (Lucide: arrow-down) */
-export const iconArrowDown = svg`
-    <path d="M12 5v14"/>
-    <path d="m19 12-7 7-7-7"/>`;
 
 /** Document with lines — file / read metric. (Lucide: file-text) */
 export const iconFileText = svg`

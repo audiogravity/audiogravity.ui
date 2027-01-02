@@ -52,7 +52,7 @@ describe('the badges beside ACTIVATE', () => {
     /** Render a tile for a profile, with the metrics the page hands it. */
     function renderTile(profile, metrics = null) {
         const el = Object.create(AgProfileCard.prototype);
-        el.profile = { id: 'upnp', name: 'UPnP Renderer', state: 'idle', start: [], stop: [], ...profile };
+        el.profile = { id: 'upnp', name: 'UPnP Renderer', state: 'idle', services_to_start: [], services_to_stop: [], ...profile };
         el.isActive = false;
         el.profileMetrics = metrics;
         el.servicesConfig = {};

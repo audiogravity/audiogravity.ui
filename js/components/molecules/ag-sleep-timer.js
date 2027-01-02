@@ -14,7 +14,6 @@
  *
  * @element ag-sleep-timer
  *
- * @attr {boolean} playing   - Whether playback is currently active.
  * @prop {number|null} sleepEnd - Expiry timestamp (Date.now() + ms), or null.
  *
  * @fires sleep-set    - Bubbles. detail: { minutes: number }.
@@ -27,7 +26,6 @@ import { iconAlarm } from '../../ag-icons.js';
 
 export class AgSleepTimer extends LitElement {
     static properties = {
-        playing:  { type: Boolean },
         sleepEnd: { attribute: false },
         _open:    { state: true },
     };
@@ -36,7 +34,6 @@ export class AgSleepTimer extends LitElement {
 
     constructor() {
         super();
-        this.playing  = false;
         this.sleepEnd = null;
         this._open    = false;
         this._tick    = null;

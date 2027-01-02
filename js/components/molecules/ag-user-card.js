@@ -49,13 +49,8 @@ export class AgUserCard extends LitElement {
     }
 
     createRenderRoot() {
-        return this; // Light DOM
-    }
-
-    connectedCallback() {
-        super.connectedCallback();
-        // Do NOT add 'display-contents' - breaks grid layout
-        // Grid CSS expects ag-user-card to exist as a container
+        // Light DOM. Never 'display-contents': the grid expects ag-user-card to be a box.
+        return this;
     }
 
     _handleEdit() {

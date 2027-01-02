@@ -96,53 +96,25 @@
 }
 
 /**
- * @variant .badge.filled
- * @description Variation with solid background color.
- */
-.badge.filled.success {
-    background: var(--color-success);
-    border-color: var(--color-success);
-    color: var(--bg-primary);
-}
-
-.badge.filled.error {
-    background: var(--color-error);
-    border-color: var(--color-error);
-    color: var(--bg-primary);
-}
-
-.badge.filled.warning {
-    background: var(--color-warning);
-    border-color: var(--color-warning);
-    color: var(--bg-primary);
-}
-
-.badge.filled.info {
-    background: var(--color-info);
-    border-color: var(--color-info);
-    color: var(--bg-primary);
-}
-
-/**
  * @rule A frame says the badge can be pressed (user rule, 2026-10-05)
  * @description A badge that is not a button — not a <button>, not .clickable — is a
  * tag: a tint, no frame. Outlined, it had the shape of the buttons beside it (CRITICAL
  * next to EDIT CONFIG read as a second button, FAILED beside START), and the same state
  * looked one way in a row of buttons and another in a card's header. A badge that can be
- * pressed keeps the outline of its variant, above; a filled one keeps its fill. The
- * border stays, transparent, so a tag keeps its height and its row does not move.
+ * pressed keeps the outline of its variant, above. The border stays, transparent, so a
+ * tag keeps its height and its row does not move.
  * A tag without a colour of its own takes the neutral tint, translucent like the others:
  * an opaque --bg-tertiary vanished on the cards drawn in it (the guided configuration's).
  */
-.badge:not(button, .clickable, .filled) {
+.badge:not(button, .clickable) {
     border-color: transparent;
     background: var(--color-neutral-bg);
 }
 
-.badge:not(button, .clickable, .filled):is(.success, .success-pulse) { background: var(--color-success-bg); }
-.badge:not(button, .clickable, .filled).error { background: var(--color-error-bg); }
-.badge:not(button, .clickable, .filled):is(.warning, .critical) { background: var(--color-warning-bg); }
-.badge:not(button, .clickable, .filled).info { background: var(--color-info-bg); }
+.badge:not(button, .clickable):is(.success, .success-pulse) { background: var(--color-success-bg); }
+.badge:not(button, .clickable).error { background: var(--color-error-bg); }
+.badge:not(button, .clickable):is(.warning, .critical) { background: var(--color-warning-bg); }
+.badge:not(button, .clickable).info { background: var(--color-info-bg); }
 
 /**
  * @variant .badge.critical-tag
@@ -153,7 +125,7 @@
  * outranks by order alone.
  */
 .badge.critical-tag { color: var(--critical-mark-text); }
-.badge:not(button, .clickable, .filled).critical-tag { background: var(--critical-mark-bg); }
+.badge:not(button, .clickable).critical-tag { background: var(--critical-mark-bg); }
 
 /**
  * @variant .badge.action-tag
@@ -195,15 +167,8 @@
     animation-name: badgeFramePulse;
 }
 
-.badge:not(button, .clickable, .filled):is(.animate-pulse, .critical, .success-pulse) {
+.badge:not(button, .clickable):is(.animate-pulse, .critical, .success-pulse) {
     animation-name: badgeTintPulse;
-}
-
-/* A filled badge does not pulse: its words sit on the fill, and nothing around them can
-   breathe without taking them along — its frame is the fill's colour, so a beat there
-   would only repaint, unseen. */
-.badge.filled:is(.animate-pulse, .critical, .success-pulse) {
-    animation: none;
 }
 
 /**

@@ -12,7 +12,6 @@
  * @attr {number} lines - Number of lines to fetch
  * @attr {Array} activeLevels - Filter levels: ['info', 'warning', 'error', 'debug']
  * @attr {boolean} auto-refresh - Enabled periodic refresh
- * @attr {number} refresh-interval - Milliseconds between refreshes
  * @attr {boolean} reverse - Newest on top
  * 
  * @dependency ag-badge
@@ -34,7 +33,6 @@ export class AgLogViewer extends LitElement {
         lines: { type: Number },
         activeLevels: { type: Array }, // ['info', 'warning', 'error', 'debug']
         autoRefresh: { type: Boolean, attribute: 'auto-refresh' },
-        refreshInterval: { type: Number, attribute: 'refresh-interval' },
         reverse: { type: Boolean }, // If true, newest on top and scroll to top
         logs: { type: Array },
         animationsEnabled: { type: Boolean }
@@ -48,10 +46,8 @@ export class AgLogViewer extends LitElement {
         this.lines = 50;
         this.activeLevels = ['info', 'warning', 'error'];
         this.autoRefresh = true;
-        this.refreshInterval = 10000;
         this.reverse = false;
         this.logs = [];
-        this._timerId = `log-viewer-${Math.random().toString(36).substr(2, 9)}`;
         this.animationsEnabled = window.AppState ? window.AppState.animationsEnabled !== false : true;
         
         this._bindLogUpdate = this._handleLogUpdate.bind(this);

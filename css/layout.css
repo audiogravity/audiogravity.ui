@@ -114,18 +114,6 @@ body:has(.tabs--vertical) .topbar .connection-status:has(ag-status-indicator[sta
     display: none;
 }
 
-.status-indicator {
-    width: var(--status-indicator-size);
-    height: var(--status-indicator-size);
-    border-radius: 50%;
-    background: var(--color-error);
-    transition: background var(--transition-normal);
-}
-
-.status-indicator.connected {
-    background: var(--color-success);
-}
-
 /* The room between the ends of the bar: the figures read inline or stacked by its width
    (the @container block below), which HQPlayer's logo makes smaller. */
 .topbar-middle {
@@ -232,12 +220,6 @@ body:has(.tabs--vertical) .topbar .connection-status:has(ag-status-indicator[sta
 
     /* Kept above the content while a tab changes (View Transitions, below). */
     view-transition-name: offline-banner;
-}
-
-/* rule 12 exception — em, not a step: this is a glyph beside a label and has to scale
-   with it. A fixed step detaches the two the moment the label changes. */
-.offline-banner span[class^="icon-"] {
-    font-size: 1.2em;
 }
 
 .offline-banner .retry-link {
@@ -1066,10 +1048,6 @@ body:has(.tabs--vertical.tabs--sidebar-hidden) .tab-sidebar-toggle {
     text-decoration-style: solid;
     text-underline-offset: 2px;
     font-weight: 600;
-}
-
-.version-link.clickable {
-    cursor: pointer;
 }
 
 @media (hover: hover) {

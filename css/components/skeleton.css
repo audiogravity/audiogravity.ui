@@ -25,7 +25,6 @@
 }
 
 .skeleton-text.short { width: 60%; }
-.skeleton-text.medium { width: 80%; }
 
 .skeleton-title {
     height: 1.5em;
@@ -36,12 +35,4 @@
 .skeleton-button {
     height: 32px;
     width: 100px;
-}
-
-/* History item skeleton specific */
-.history-item.skeleton {
-    padding: var(--spacing-sm);
-    margin-bottom: var(--spacing-xs);
-    background: var(--bg-secondary);
-    border-radius: var(--radius-sm);
 }

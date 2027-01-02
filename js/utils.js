@@ -1,17 +1,10 @@
 /**
  * @module Utils
  * @description Utility functions for formatting and logging.
- * Formatters are canonical in components/utils-lit.js — re-exported here for backwards compatibility.
+ * formatUptime is canonical in components/utils-lit.js — re-exported here for backwards compatibility.
  */
 
-export {
-    safeToFixed,
-    formatMemory,
-    formatUptime,
-    formatTimestamp,
-    formatRate,
-    autoExpandTextarea
-} from './components/utils-lit.js';
+export { formatUptime } from './components/utils-lit.js';
 
 // =====================
 // DEVELOPMENT LOGGER
@@ -25,7 +18,6 @@ export {
  * import { logger } from './utils.js';
  * logger.log('Component connected');
  * logger.warn('Deprecated prop used');
- * logger.error('Failed to fetch data');
  */
 export const logger = {
     log: (...args) => {
@@ -37,16 +29,6 @@ export const logger = {
     warn: (...args) => {
         if (import.meta.env.DEV || import.meta.env.MODE === 'development') {
             console.warn(...args);
-        }
-    },
-
-    error: (...args) => {
-        console.error(...args);
-    },
-
-    debug: (component, ...args) => {
-        if (import.meta.env.DEV || import.meta.env.MODE === 'development') {
-            console.log(`[${component}]`, ...args);
         }
     }
 };

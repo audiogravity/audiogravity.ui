@@ -8,7 +8,6 @@
  * @attr {string} error - Displays an error message inside the grid
  * @attr {string} empty-message - Message to display when the grid is empty
  * @attr {string} grid-class - CSS class applied to the internal grid container
- * @attr {number} skeleton-count - How many skeleton loaders to show (default 3)
  * @attr {string} skeleton-class - CSS class for the skeleton tile (e.g., system-tile)
  *
  * @prop {Array|null} items - The array of items to render. Null indicates loading state.
@@ -28,7 +27,6 @@ export class AgCardGrid extends LitElement {
         error: { type: String },
         emptyMessage: { type: String, attribute: 'empty-message' },
         gridClass: { type: String, attribute: 'grid-class' },
-        skeletonCount: { type: Number, attribute: 'skeleton-count' },
         skeletonClass: { type: String, attribute: 'skeleton-class' },
         renderItem: { attribute: false }
     };
@@ -40,7 +38,6 @@ export class AgCardGrid extends LitElement {
         this.error = null;
         this.emptyMessage = 'No items found.';
         this.gridClass = '';
-        this.skeletonCount = 3;
         this.skeletonClass = '';
         this.renderItem = () => html``;
     }
@@ -62,7 +59,7 @@ export class AgCardGrid extends LitElement {
         if (this.loading || this.items === null) {
             return html`
                 <div class=${this.gridClass}>
-                    <ag-skeleton-loader type="tile" count=${this.skeletonCount} extraClass=${this.skeletonClass}></ag-skeleton-loader>
+                    <ag-skeleton-loader extraClass=${this.skeletonClass}></ag-skeleton-loader>
                 </div>
             `;
         }

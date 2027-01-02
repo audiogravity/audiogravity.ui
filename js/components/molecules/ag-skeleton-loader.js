@@ -8,29 +8,20 @@
 import { LitElement, html } from 'lit';
 
 /**
- * Skeleton Loader Web Component
+ * Skeleton Loader Web Component: three tiles, in the place of the cards to come.
  * @element ag-skeleton-loader
  *
- * @attr {string} type - Type of skeleton: 'tile', 'list', or 'spinner' (default: 'tile')
- * @attr {number} count - Number of skeleton items to render (default: 3)
- * @attr {string} message - Loading message for spinner type (default: 'Loading...')
- * @attr {string} extraClass - Additional CSS class for tile type
+ * @attr {string} extraClass - Additional CSS class for the tiles
  * 
  * @dependency css/components/skeleton.css - Skeleton animation and layout styles
  */
 export class AgSkeletonLoader extends LitElement {
     static properties = {
-        type: { type: String },
-        count: { type: Number },
-        message: { type: String },
         extraClass: { type: String }
     };
 
     constructor() {
         super();
-        this.type = 'tile';
-        this.count = 3;
-        this.message = 'Loading...';
         this.extraClass = '';
     }
 
@@ -44,9 +35,9 @@ export class AgSkeletonLoader extends LitElement {
         this.style.display = 'contents';
     }
 
-    renderTile() {
+    render() {
         const tiles = [];
-        for (let i = 0; i < this.count; i++) {
+        for (let i = 0; i < 3; i++) {
             tiles.push(html`
                 <div class="tile ${this.extraClass}">
                     <div class="tile-header">
@@ -64,39 +55,6 @@ export class AgSkeletonLoader extends LitElement {
             `);
         }
         return tiles;
-    }
-
-    renderList() {
-        const items = [];
-        for (let i = 0; i < this.count; i++) {
-            items.push(html`
-                <div class="history-item skeleton">
-                    <div class="skeleton-text skeleton-line"></div>
-                </div>
-            `);
-        }
-        return items;
-    }
-
-    renderSpinner() {
-        return html`
-            <div class="loading">
-                <div class="spinner"></div>
-                <span>${this.message}</span>
-            </div>
-        `;
-    }
-
-    render() {
-        switch (this.type) {
-            case 'list':
-                return this.renderList();
-            case 'spinner':
-                return this.renderSpinner();
-            case 'tile':
-            default:
-                return this.renderTile();
-        }
     }
 }
 

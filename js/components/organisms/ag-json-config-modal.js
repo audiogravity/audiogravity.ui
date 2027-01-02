@@ -259,7 +259,7 @@ export class AgJsonConfigModal extends LitElement {
      */
     _handleDownload() {
         const content = this._editor ? this._editor.getValue() : (this.configText || '');
-        downloadTextFile(content, this.filename || 'config.json', 'application/json');
+        downloadTextFile(content, this.filename, 'application/json');
     }
 
     /** Open the native file picker for uploading a replacement file — once the editor is there to show it. */

@@ -43,7 +43,6 @@ function makeEl(overrides = {}) {
     el._known      = [];
     el._status     = null;
     el._volume     = null;
-    el._loading    = false;
     el._scanning   = false;
     el._discovered = null;
     el._switching  = null;

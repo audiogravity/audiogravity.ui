@@ -99,11 +99,6 @@
     }
 }
 
-.ag-audio-output .icon-volume-medium {
-    color: var(--color-info-text);
-    font-size: var(--font-size-sm);
-}
-
 /* =====================
    EDITOR CONTAINER
    ===================== */
@@ -281,18 +276,6 @@
         opacity: 1;
         transform: scale(1.1);
         color: var(--text-primary);
-    }
-}
-
-.version-link.clickable {
-    cursor: pointer;
-    text-decoration: underline;
-}
-
-@media (hover: hover) {
-    .version-link.clickable:hover {
-        color: var(--text-primary);
-        text-decoration: underline;
     }
 }
 

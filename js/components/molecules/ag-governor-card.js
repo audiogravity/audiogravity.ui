@@ -50,14 +50,9 @@ export class AgGovernorCard extends LitElement {
     }
 
     createRenderRoot() {
-        // Use light DOM for global CSS access
+        // Light DOM for global CSS access. Never 'display-contents': the grid expects
+        // ag-governor-card to be a box.
         return this;
-    }
-
-    connectedCallback() {
-        super.connectedCallback();
-        // Do NOT add 'display-contents' - breaks grid layout
-        // Grid CSS expects ag-governor-card to exist as a container
     }
 
     handleChange(e) {

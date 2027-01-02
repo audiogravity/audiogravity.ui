@@ -53,16 +53,14 @@ ag-sparkline .sparkline-svg {
    SPARKLINE SVG
    ===================== */
 
-.sparkline-container .sparkline-svg,
-.sparkline-container .sparkline {
+.sparkline-container .sparkline-svg {
     display: block;
     width: 100%;
     height: 100%;
 }
 
 /* Optimize SVG rendering */
-.sparkline-svg,
-.sparkline {
+.sparkline-svg {
     shape-rendering: geometricprecision;
 }
 
@@ -72,10 +70,6 @@ ag-sparkline .sparkline-svg {
 
 .sparkline-line {
     transition: stroke 0.3s ease;
-}
-
-.sparkline-fill {
-    transition: fill 0.3s ease;
 }
 
 /* =====================
@@ -111,23 +105,6 @@ ag-sparkline .sparkline-svg {
     font-family: var(--font-family);
     font-size: var(--font-size-xxs);
     fill: var(--text-tertiary);
-}
-
-/* =====================
-   ACTIVITY LEVEL COLORS (SERVICES)
-   Colors defined per-theme via --activity-low/medium/high in css/themes/*.css
-   ===================== */
-
-.sparkline-line.activity-low {
-    stroke: var(--activity-low);
-}
-
-.sparkline-line.activity-medium {
-    stroke: var(--activity-medium);
-}
-
-.sparkline-line.activity-high {
-    stroke: var(--activity-high);
 }
 
 /* =====================

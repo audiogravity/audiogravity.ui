@@ -233,7 +233,6 @@
 
    /* Component Elements */
    --burger-menu-size: 32px;
-   --status-indicator-size: 12px;
    --switch-width: 48px;
    --switch-height: 24px;
    --switch-slider-size: 16px;
@@ -294,22 +293,6 @@
    --btn-warning-hover-bg: rgb(245 158 11 / 0.1);
    --btn-warning-hover-shadow: rgb(245 158 11 / 0.3);
 
-   /**
-    * @group Audio pipeline diagram (shared defaults)
-    * @description Node fills the diagram needs and no theme declared, so the
-    * component carried them as hard-coded fallbacks behind tokens that resolved
-    * nowhere — the colours never followed the theme. Declared here at their
-    * former values: nothing changes on screen, and a theme can now override
-    * them. Minimal in particular paints a monochrome pipeline and will want to.
-    * Two border alphas, not one: the output node was outlined at 0.2 and the
-    * processing node at 0.1, and folding them onto a single token silently
-    * doubled the second.
-    */
-   --pipeline-node-output: #ef4444;
-   --pipeline-node-proc: #8b5cf6;
-   --pipeline-node-border: rgb(255 255 255 / 0.2);
-   --pipeline-node-border-soft: rgb(255 255 255 / 0.1);
-
 }
 
 
@@ -339,7 +322,7 @@
 :root,
 body {
    --control-border: var(--border-color);
-   --action-positive: var(--color-success);          /* START, ACTIVATE, a confirming button */
+   --action-positive: var(--color-success);          /* START, ACTIVATE */
    --action-positive-text: var(--color-success-text);
    --activity-low-text: var(--color-success-text);   /* a service's figure at rest */
    --health-running: var(--color-success);           /* the running share of a health bar */
@@ -420,7 +403,6 @@ body.dark-mode {
     --chart-network-bg: rgb(52 211 153 / 0.15);
     --chart-past-opacity: 0.7;   /* 0.55 left past bars at 2.6 to 3.0:1 (2026-10-14) */
     --chart-temperature: #FBBF24;
-    --chart-temperature-bg: rgb(251 191 36 / 0.15);
     --color-success: #34D399;
     --color-warning: #FBBF24;
     --validation-error-border: rgb(248 113 113 / 0.4);
@@ -568,9 +550,7 @@ body.no-animations .icon-btn:active {
     body.no-animations .config-tile:hover,
     body.no-animations .software-card:hover,
     body.no-animations .system-tile:hover,
-    body.no-animations .governor-tile:hover,
-    body.no-animations .icon-btn:hover [class^="icon-"],
-    body.no-animations .version-icon:hover [class^="icon-"] {
+    body.no-animations .governor-tile:hover {
        transform: none !important;
        box-shadow: none !important;
        transition: none !important;
@@ -601,10 +581,6 @@ body.no-animations .btn-link:active {
 
 body.no-animations .premium-progress-fill,
 body.no-animations .premium-progress-fill::after {
-   animation: none !important;
-}
-
-body.no-animations .icon-spinner.pulse {
    animation: none !important;
 }
 

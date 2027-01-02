@@ -35,7 +35,7 @@ export const DATE_NAMES_LOCALE = 'en-GB';
 
 // Theme Registry
 export const THEMES = [
-    { value: 'minimal', label: 'Minimal (Classic)', file: 'css/themes/minimal.css' },
-    { value: 'slate', label: 'Slate (Modern)', file: 'css/themes/slate.css' },
-    { value: 'gravity', label: 'Gravity (Bold & Cosmic)', file: 'css/themes/gravity.css' }
+    { value: 'minimal', label: 'Minimal (Classic)' },
+    { value: 'slate', label: 'Slate (Modern)' },
+    { value: 'gravity', label: 'Gravity (Bold & Cosmic)' }
 ];

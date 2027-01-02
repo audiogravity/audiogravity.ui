@@ -20,7 +20,6 @@ vi.mock('lit/directives/class-map.js', () => ({ classMap: (o) => Object.keys(o).
 // common.js demands authentication at import time and throws in this
 // environment — same reason ag-config-panel.test.js avoids importing it.
 vi.mock('../../common.js', () => ({ escapeHtml: (s) => s, showToast: vi.fn() }));
-vi.mock('../../utils.js', () => ({ logger: { debug: vi.fn(), error: vi.fn() } }));
 vi.mock('../../ui-helpers.js', () => ({ copyToClipboard: vi.fn() }));
 vi.mock('../../ag-icons.js', () => ({ iconCopy: '' }));
 vi.mock('./ag-modal.js', () => ({}));

@@ -24,15 +24,12 @@ export class AgPullTab extends LitElement {
         _visible: { state: true },
         /** @type {boolean} Whether a source is active (controls side toggle) */
         _hasItems: { state: true },
-        /** @type {boolean} Whether the bar is currently dismissed */
-        _dismissed: { state: true },
     };
 
     constructor() {
         super();
         this._visible = false;
         this._hasItems = false;
-        this._dismissed = false;
         this._touchStartY = 0;
         this._boundOnState = this._onNpState.bind(this);
     }
@@ -57,7 +54,6 @@ export class AgPullTab extends LitElement {
      */
     _onNpState(e) {
         this._hasItems = e.detail.hasItems;
-        this._dismissed = e.detail.dismissed;
         this._visible = e.detail.dismissed && e.detail.hasItems;
     }
 

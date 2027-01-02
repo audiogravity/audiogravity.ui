@@ -76,6 +76,11 @@ describe('ag-library-list-row — the trailing controls', () => {
         expect(actions.querySelector('ag-library-add-btn')).not.toBeNull();
     });
 
+    it('names the + for assistive technology', async () => {
+        const el = await mount({ title: 'Innuendo', actionable: true });
+        expect(el.querySelector('ag-library-add-btn button').getAttribute('aria-label')).toBe('Add to queue');
+    });
+
     it('adds no empty cell to a row that carries neither', async () => {
         // An always-rendered wrapper would leave a trailing gap on every plain row.
         const el = await mount({ title: 'Kind of Blue' });

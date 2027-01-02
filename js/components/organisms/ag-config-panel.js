@@ -76,21 +76,18 @@ export class AgConfigPanel extends LitElement {
         this.passkeysLoading = false;
 
         // Load initial state from imported AppState
-        this.appearance = AppState ? AppState.appearance : 'auto';
-        this.animations = AppState ? AppState.animationsEnabled : true;
-        this.topBarMetrics = AppState ? AppState.topBarMetrics : true;
-        this.lockPortrait = AppState ? AppState.lockPortrait : true;
+        this.appearance = AppState.appearance;
+        this.animations = AppState.animationsEnabled;
+        this.topBarMetrics = AppState.topBarMetrics;
+        this.lockPortrait = AppState.lockPortrait;
         // Portrait Lock is a touch affordance — hide the toggle on desktop/mouse,
         // where the overlay never shows and the OS lock is a no-op.
         this._isTouchDevice = typeof window.matchMedia === 'function'
             && window.matchMedia('(any-pointer: coarse)').matches;
-        this.theme = AppState ? AppState.theme : 'minimal';
+        this.theme = AppState.theme;
 
         // Initialize state
-        this.themes = THEMES || [
-            { value: 'slate', label: 'Slate (Modern)' },
-            { value: 'minimal', label: 'Minimal (Classic)' }
-        ];
+        this.themes = THEMES;
 
         this._handleBurgerClick = this._handleBurgerClick.bind(this);
         this._handleClickOutside = this._handleClickOutside.bind(this);
@@ -220,11 +217,6 @@ export class AgConfigPanel extends LitElement {
 
     loadVersions() {
         return this.versionsFetch.fetch();
-    }
-
-
-
-    firstUpdated() {
     }
 
     willUpdate(changedProperties) {

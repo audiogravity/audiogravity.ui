@@ -61,7 +61,6 @@ export class AgProfilesPage extends LitElement {
         this._filter = 'all';
         this._detailProfile = null;
         this._loaded = false;
-        this._pollingInterval = null;
 
         this._bindAppVisible = this._handleAppVisible.bind(this);
         this._bindServiceChanged = this._handleServiceChanged.bind(this);
@@ -174,7 +173,6 @@ export class AgProfilesPage extends LitElement {
 
         if (AppState.currentTab === 'profiles' || window.location.hash === '#profiles') {
             this.updateComplete.then(() => this._loadProfiles());
-            this._startPolling();
         }
     }
 
@@ -246,14 +244,6 @@ export class AgProfilesPage extends LitElement {
         this.pipelineOutputs = outputs;
     }
 
-    _startPolling() {
-        // Polling removed in favor of SSE (Phase 3)
-    }
-
-    _stopPolling() {
-        // Polling removed in favor of SSE (Phase 3)
-    }
-
     async _handleToggleProfile(e) {
         const profileId = e.detail.profileId;
         const profile = this.profiles.find(p => p.id === profileId);
@@ -288,47 +278,24 @@ export class AgProfilesPage extends LitElement {
             // An activation is pushed to the subscribed devices as "Profile Activated":
             // this one made it, and is left out by naming its own push endpoint.
             const body = action === 'activate' ? { push_endpoint: await getPushEndpoint() } : {};
-            const result = await apiPost(`/profiles/${profileId}/${action}`, body);
+            await apiPost(`/profiles/${profileId}/${action}`, body);
 
-            if (result.pending) {
-                // Fire-and-forget: SSE event will deliver the final state and toast —
-                // unless it came first, or, if it never comes, the timer stops the wait.
-                const early = this._settledEarly.get(profileId);
-                this._settledEarly.delete(profileId);
-                if (early) {
-                    this._settle(profileId, { name: profile.name, action }, early);
-                } else {
-                    // One wait per profile: a refresh can re-enable the tile while a
-                    // switch is pending, and a first wait left armed fired 75 s later
-                    // against the second request (code review, 2026-09-25).
-                    clearTimeout(this._pendingProfiles.get(profileId)?.timer);
-                    this._pendingProfiles.set(profileId, {
-                        name: profile.name,
-                        action,
-                        timer: setTimeout(() => this._pendingTimedOut(profileId), PROFILE_PENDING_TIMEOUT_MS),
-                    });
-                }
+            // The core answers at once: an SSE event will deliver the final state and
+            // toast — unless it came first, or, if it never comes, the timer stops the wait.
+            const early = this._settledEarly.get(profileId);
+            this._settledEarly.delete(profileId);
+            if (early) {
+                this._settle(profileId, { name: profile.name, action }, early);
             } else {
-                // Synchronous response (legacy fallback)
-                if (addToHistory) addToHistory('profile', `${actionLabel}d: ${profile.name}`, result.success);
-
-                if (result.success) {
-                    this._updateProfileState(profileId, result.state || (isActive ? 'inactive' : 'active'));
-                    if (EventEmitter) {
-                        EventEmitter.emit('profile-changed', {
-                            profileId: profileId,
-                            action: isActive ? 'deactivated' : 'activated',
-                            profile: profile
-                        });
-                    }
-                    if (showToast) showToast('success', isActive ? 'Profile Deactivated' : 'Profile Activated', profile.name);
-                    if (result.failed_services && result.failed_services.length > 0) {
-                        if (showToast) showToast('warning', 'Some Services Failed', result.failed_services.join(', '));
-                    }
-                } else {
-                    this._updateProfileState(profileId, isActive ? 'active' : 'inactive');
-                    throw new Error(result.message || `${actionLabel} failed`);
-                }
+                // One wait per profile: a refresh can re-enable the tile while a
+                // switch is pending, and a first wait left armed fired 75 s later
+                // against the second request (code review, 2026-09-25).
+                clearTimeout(this._pendingProfiles.get(profileId)?.timer);
+                this._pendingProfiles.set(profileId, {
+                    name: profile.name,
+                    action,
+                    timer: setTimeout(() => this._pendingTimedOut(profileId), PROFILE_PENDING_TIMEOUT_MS),
+                });
             }
         } catch (error) {
             // Revert optimistic state on error
@@ -444,14 +411,13 @@ export class AgProfilesPage extends LitElement {
                     .items=${filtered}
                     ?loading=${this.profilesFetch.loading}
                     error=${this.profilesFetch.error || ''}
-                    .renderItem=${(profile, index) => html`
+                    .renderItem=${(profile) => html`
                         <ag-profile-card
                             .profile=${profile}
                             .isActive=${this.activeProfiles.includes(profile.id)}
                             .servicesConfig=${this.services}
                             .pipelineOutputs=${this.pipelineOutputs}
-                            .profileMetrics=${this.profileMetrics[profile.id] || null}
-                            .delayIndex=${index}>
+                            .profileMetrics=${this.profileMetrics[profile.id] || null}>
                         </ag-profile-card>
                     `}
                     @toggle-profile=${this._handleToggleProfile}

@@ -50,7 +50,6 @@ export class AgConfigPage extends LitElement {
         rawContent: { type: String },
         configFormat: { type: String },
         backups: { type: Array },
-        loading: { type: Boolean },
         _provisionableIds: { state: true },
         _outputs: { state: true },
         _librarySources: { state: true },
@@ -299,7 +298,7 @@ export class AgConfigPage extends LitElement {
         ]);
         // Left meanwhile, maybe for another service: the editor holds that one's file.
         if (this.selectedServiceId !== serviceId) return;
-        this.schema = jsonConfig.config_schema || jsonConfig.schema;
+        this.schema = jsonConfig.schema;
         this.formData = jsonConfig.data || {};
         this.rawContent = rawConfig.content || '';
         this.configFormat = rawConfig.format || jsonConfig.format || 'conf';
@@ -310,8 +309,6 @@ export class AgConfigPage extends LitElement {
         const serviceId = e.detail?.serviceId;
         if (!serviceId) return;
 
-        this.loading = true;
-
         try {
             const [jsonConfig, rawConfig] = await Promise.all([
                 apiGet(`/audio_app_config/${serviceId}/config?type=structured`),
@@ -319,7 +316,7 @@ export class AgConfigPage extends LitElement {
                 this._loadAudioStatus()
             ]);
 
-            this.schema = jsonConfig.config_schema || jsonConfig.schema;
+            this.schema = jsonConfig.schema;
             this.formData = jsonConfig.data || {};
             this.rawContent = rawConfig.content || '';
             this.configFormat = rawConfig.format || jsonConfig.format || 'conf';
@@ -331,8 +328,6 @@ export class AgConfigPage extends LitElement {
         } catch (error) {
             handleError(error, `Failed to load ${serviceId} configuration`);
             this._resetState();
-        } finally {
-            this.loading = false;
         }
     }
 
