@@ -242,8 +242,7 @@ export class AgSystemDashboard extends LitElement {
                     type="connection"
                     heading="Live updates"
                     icon="icon-wifi"
-                    ?connected=${this.isConnected}
-                    connection-id=${AppState.connectionId || ''}>
+                    ?connected=${this.isConnected}>
                 </ag-system-tile>
 
                 <!-- CPU Tile -->

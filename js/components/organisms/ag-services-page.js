@@ -5,9 +5,7 @@
  * @element ag-services-page
  * 
  * @property {Array} services - List of systemd services
- * @property {Object} metrics - Real-time metrics from SSE
- * @property {Object} history - Historical metrics for sparklines
- * @property {boolean} loading - Data loading state
+ * @property {Object} metricsHistory - Each service's recent samples, by service ID, for its charts
  * 
  * @dependency ag-card-grid
  * @dependency ag-service-card
@@ -64,7 +62,6 @@ export class AgServicesPage extends LitElement {
         this._accountingOff = false;
         this._loaded = false;
 
-        this._bindAppVisible = this._handleAppVisible.bind(this);
         this._bindProfileChanged = this._handleProfileChanged.bind(this);
         this._bindHandleServiceMetricsSSE = this._handleServiceMetricsSSE.bind(this);
         this._bindServiceFocus = () => this._showFocusedService();
@@ -151,7 +148,6 @@ export class AgServicesPage extends LitElement {
         super.connectedCallback();
         window.addEventListener(SERVICE_FOCUS_EVENT, this._bindServiceFocus);
         if (EventEmitter) {
-            EventEmitter.on('app-visible', this._bindAppVisible);
             EventEmitter.on('profile-changed', this._bindProfileChanged);
 
             // The envelope is read for what only it carries: whether this
@@ -201,7 +197,6 @@ export class AgServicesPage extends LitElement {
         window.removeEventListener(SERVICE_FOCUS_EVENT, this._bindServiceFocus);
         clearTimeout(this._focusTimer);
         if (EventEmitter) {
-            EventEmitter.off('app-visible', this._bindAppVisible);
             EventEmitter.off('profile-changed', this._bindProfileChanged);
             EventEmitter.off('services-metrics', this._onServicesMetrics);
             EventEmitter.off('service-action', this._onServiceAction);
@@ -253,13 +248,6 @@ export class AgServicesPage extends LitElement {
             if (!this._loaded) {
                 this._loadServices();
             }
-        }
-    }
-
-    _handleAppVisible(currentTab) {
-        if (currentTab === 'services') {
-            // Re-fetch or re-sync if needed when coming back to foreground
-            // But usually SSE should handle it
         }
     }
 

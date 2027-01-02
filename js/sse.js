@@ -96,7 +96,6 @@ export function handleWorkerMessage(e) {
     switch (type) {
         case 'connected':
             updateConnectionStatus(true);
-            AppState.connectionId = data.connection_id;
             break;
         case 'active_users':
             window.dispatchEvent(new CustomEvent('active_users_update', { detail: data }));
@@ -234,13 +233,15 @@ export function closeSSE() {
 }
 
 /**
- * OPTIMIZATION: Visibility API to pause SSE and timers when tab is hidden
- * PERFORMANCE OPTIMIZATION (Phase 1): Now also stops uptime updates
+ * Close the stream while the page is hidden, and open it again once it is shown, saying so
+ * (`app-visible`, with the open tab) for those that read again on the way back.
+ * AgTimerManager's timers pause on their own, unless told not to (timer.js); a plain
+ * setInterval does not.
  */
 export function initVisibilityManager() {
     document.addEventListener('visibilitychange', () => {
         if (document.hidden) {
-            console.log('App hidden: stopping SSE and timers');
+            console.log('App hidden: stopping SSE');
             if (sseWorker) {
                 // The connection closed, the worker kept for a fresh connect later
                 closeSSE();
@@ -250,10 +251,6 @@ export function initVisibilityManager() {
         } else {
             console.log('App visible: restarting SSE');
             connectSSE();
-            // Restart uptime timer (Phase 1 optimization)
-            // AgTimerManager handles this automatically now, but we keep this event for other components
-
-            // Emit event to resume current tab polling
             if (window.EventEmitter || EventEmitter) {
                 (window.EventEmitter || EventEmitter).emit('app-visible', AppState.currentTab);
             }
