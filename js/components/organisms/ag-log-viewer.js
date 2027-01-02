@@ -101,8 +101,6 @@ export class AgLogViewer extends LitElement {
         window.removeEventListener('animations-changed', this._boundAnimations);
     }
 
-    // _handleAppHidden and _handleAppVisible are now handled by AgTimerManager
-
     updated(changedProperties) {
         if (changedProperties.has('logs') || changedProperties.has('activeLevels')) {
             this._scrollToTarget();

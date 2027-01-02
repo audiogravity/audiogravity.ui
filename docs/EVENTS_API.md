@@ -234,19 +234,6 @@ configCard.addEventListener('edit-config', (e) => {
 
 ---
 
-### `<ag-hqplayer-output>`
-#### `hqp-connected`
-**Fired when**: A HQPlayer instance is successfully connected  
-**Payload**: `{}`  
-**Source**: [ag-hqplayer-output.js](js/components/molecules/ag-hqplayer-output.js)
-
-#### `hqp-disconnected`
-**Fired when**: The HQPlayer connection is removed  
-**Payload**: `{}`  
-**Source**: [ag-hqplayer-output.js](js/components/molecules/ag-hqplayer-output.js)
-
----
-
 ### `<ag-event-item>`
 #### `event-click`
 **Fired when**: An SSE event item in the history list is clicked  

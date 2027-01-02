@@ -3,7 +3,7 @@ import { LitElement, html, nothing } from 'lit';
  * Network Interface Card Molecule
  * @element ag-network-card
  * 
- * @prop {Object} iface - Network interface data (name, status, ip, mac)
+ * @prop {Object} iface - Network interface data (name, is_up, ipv4, ipv6, mac)
  * 
  * @dependency css/system.css - Uses .network-interface styling
  */

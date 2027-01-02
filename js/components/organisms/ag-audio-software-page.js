@@ -5,8 +5,6 @@
  * @element ag-audio-software-page
  * 
  * @property {Array} packages - List of audio software packages
- * @property {boolean} loading - Data loading state
- * @property {string} error - Loading error message
  * @property {boolean} dryRun - Whether to simulate installations
  * 
  * @dependency ag-card-grid

@@ -84,7 +84,7 @@ Browser DOM (inherits global CSS tokens)
 
 ### Atoms — Base Elements
 Encapsulated, stateless. No data fetching.
-`ag-badge`, `ag-button`, `ag-sparkline`, `ag-stat-box`, `ag-status-indicator`, `ag-switch`, `ag-tooltip`, `ag-audio-output`, `ag-pipeline-node`, `ag-pipeline-link`, `ag-source-badge`, `ag-health-bar`, `ag-dsd-lock`…
+`ag-badge`, `ag-button`, `ag-sparkline`, `ag-stat-box`, `ag-status-indicator`, `ag-switch`, `ag-audio-output`, `ag-pipeline-node`, `ag-pipeline-link`, `ag-source-badge`, `ag-health-bar`, `ag-dsd-lock`…
 
 ### Molecules — Contextual UI
 Combinations of atoms that handle a specific data chunk. May emit CustomEvents upward.
@@ -147,7 +147,7 @@ render() {
 ```
 
 ### AgTimerManager (`js/timer.js`)
-Centralized timer registry. Automatically throttles to ×3 intervals when the tab is hidden (Visibility API).
+Centralized timer registry. Stops its timers while the app is hidden (Visibility API) and starts them again when it is shown, each after a whole interval; `pauseOnHidden: false` keeps one going. Cleared by id: `clearInterval(id)` when the component leaves the page.
 
 ### Light DOM (`createRenderRoot`)
 All components render into the host element, not a Shadow Root:

@@ -10,7 +10,6 @@
  * @prop {boolean} showMetrics - Property only: whether the metrics are shown. This
  *   device's "Top Bar Metrics" setting (AppState.topBarMetrics), followed live through
  *   the window event 'topbar-metrics-changed'
- * @attr {Object} user - Current user data
  *
  * @dependency ag-status-indicator
  * @dependency ag-hqplayer-marker - HQPlayer's logo beside the Library button, while it is the output
