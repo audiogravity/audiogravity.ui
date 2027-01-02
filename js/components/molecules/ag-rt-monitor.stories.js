@@ -5,8 +5,10 @@ export default {
     tags: ['autodocs'],
 };
 
+/** A monitor whose page is the one shown: it reads nothing otherwise. */
 const Template = () => {
     const el = document.createElement('ag-rt-monitor');
+    el.visible = true;
     return el;
 };
 
@@ -20,7 +22,7 @@ Default.args = {};
  * @returns {HTMLElement}
  */
 const withRows = (processes) => {
-    const el = document.createElement('ag-rt-monitor');
+    const el = Template();
     el._load = async () => {
         el._processes = processes;
         el._loading = false;

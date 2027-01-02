@@ -4,12 +4,13 @@
  * 
  * @element ag-performance-page
  * 
- * @property {Array} cpuData - List of CPU core data/governors
- * @property {boolean} loading - Data loading state
+ * @property {Array} cpuInfo - The processors, one per governor card
+ * @property {Object|null} cpuGeneralInfo - Model, architecture, cores and speeds, shown above the cards
  * 
  * @dependency ag-latency-test
  * @dependency ag-network-test
  * @dependency ag-governor-card
+ * @dependency ag-rt-monitor
  */
 import { LitElement, html } from 'lit';
 import {
@@ -42,7 +43,8 @@ import '../atoms/ag-stat-box.js';
 export class AgPerformancePage extends LitElement {
     static properties = {
         cpuInfo: { type: Array },
-        cpuGeneralInfo: { type: Object }
+        cpuGeneralInfo: { type: Object },
+        _shown: { state: true }
     };
 
     constructor() {
@@ -52,6 +54,8 @@ export class AgPerformancePage extends LitElement {
         this._lastChosenGovernor = null;
         this.cpuGeneralInfo = null;
         this._loaded = false;
+        /** @type {boolean} Whether the Performance tab is the one shown. */
+        this._shown = false;
         this._cpuMetricsMap = new Map(); // Store real-time metrics and history
         /** @type {number[]} Arrival time (ms) of each sample the cores' histories hold. */
         this._historyTimes = [];
@@ -132,7 +136,8 @@ export class AgPerformancePage extends LitElement {
     }
 
     _handleTabChanged(data) {
-        if (data.active === 'performance' && !this._loaded) {
+        this._shown = data.active === 'performance';
+        if (this._shown && !this._loaded) {
             this._loadData();
         }
     }
@@ -351,7 +356,7 @@ export class AgPerformancePage extends LitElement {
                 ` : ''}
 
                 <!-- RT Process Monitor -->
-                <ag-rt-monitor></ag-rt-monitor>
+                <ag-rt-monitor ?visible=${this._shown}></ag-rt-monitor>
             </div>
         `;
     }

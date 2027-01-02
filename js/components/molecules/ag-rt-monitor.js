@@ -1,23 +1,36 @@
 /**
  * @module AgRtMonitor
  * @description RT Process Monitor — displays real-time scheduling status for audio processes.
- * Polls GET /performance/rt-processes periodically and shows per-process SCHED_FIFO/OTHER badges.
+ * Reads GET /performance/rt-processes and shows per-process SCHED_FIFO/OTHER badges.
+ *
+ * Read while it is shown, and only then: at once, then every POLL_INTERVAL_MS. The page
+ * that holds it stays mounted once opened, whatever tab is shown, and the box was asked
+ * every 10 s from then on, behind the library as with the app in the background.
  *
  * @element ag-rt-monitor
  *
+ * @attr {boolean} visible - Whether the page that holds it is the one shown.
+ *
  * @dependency css/performance.css - .rt-monitor-* styles
  * @dependency js/api.js - apiGet
+ * @dependency js/timer.js - AgTimerManager, which also holds the reads while the app is hidden
  */
 
 import { LitElement, html, nothing } from 'lit';
 import { getUserFriendlyError } from '../../ui-helpers.js';
 import { apiGet } from '../../api.js';
+import { AgTimerManager } from '../../timer.js';
 import { iconSpinner } from '../../ag-icons.js';
 
+/** How often the table is read again while it is shown. */
 const POLL_INTERVAL_MS = 10000;
+
+/** The reads' name in the timer manager: the app holds one monitor. */
+const TIMER_ID = 'rt-monitor';
 
 export class AgRtMonitor extends LitElement {
     static properties = {
+        visible: { type: Boolean },
         _processes: { type: Array, state: true },
         _loading: { type: Boolean, state: true },
         _error: { type: String, state: true }
@@ -25,10 +38,13 @@ export class AgRtMonitor extends LitElement {
 
     constructor() {
         super();
+        this.visible = false;
         this._processes = [];
         this._loading = true;
         this._error = null;
-        this._timer = null;
+        // Back from the background, the timer manager waits a whole interval before its
+        // next read: the table would stand as it was left, hours ago perhaps.
+        this._onAppVisible = () => { if (this.visible) this._load(); };
     }
 
     createRenderRoot() {
@@ -37,16 +53,29 @@ export class AgRtMonitor extends LitElement {
 
     connectedCallback() {
         super.connectedCallback();
-        this._load();
-        this._timer = setInterval(() => this._load(), POLL_INTERVAL_MS);
+        window.EventEmitter?.on('app-visible', this._onAppVisible);
+        this.requestUpdate('visible'); // put back in the page, it reads again (willUpdate)
     }
 
     disconnectedCallback() {
         super.disconnectedCallback();
-        clearInterval(this._timer);
-        this._timer = null;
+        window.EventEmitter?.off('app-visible', this._onAppVisible);
+        AgTimerManager.clearInterval(TIMER_ID);
     }
 
+    /**
+     * Start reading when shown, stop when not.
+     * @param {Map<string, unknown>} changed - Lit's changed-properties map.
+     */
+    willUpdate(changed) {
+        if (!changed.has('visible')) return;
+        AgTimerManager.clearInterval(TIMER_ID);
+        if (!this.visible || !this.isConnected) return;
+        AgTimerManager.setInterval(TIMER_ID, () => this._load(), POLL_INTERVAL_MS);
+        this._load();
+    }
+
+    /** Read the processes from the core. */
     async _load() {
         try {
             const data = await apiGet('/performance/rt-processes');
